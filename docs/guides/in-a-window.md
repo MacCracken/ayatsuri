@@ -38,6 +38,8 @@ A bone that is taken out leaves its children to its parent, and what followed it
 
 `ayatsuri_keys` and `ayatsuri_key_get` read the keys, for a line of time with a mark for each.
 
+For a menu or a history: `ayatsuri_edits_done` is how many steps are done, `ayatsuri_edits_kept` how many there are with those that can be done again, and `ayatsuri_edits_kind` and `ayatsuri_edits_name` say what each does and to what. `ayatsuri_step_word` has a word for the kind. `ayatsuri_edits_drop` frees the list.
+
 ## The mouse
 
 The mouse takes hold of the forearm at a point of the surface, and moves. Each time, the step before is taken back and done again with the new place. So a drag is one step in the end, however long it was:
@@ -157,6 +159,15 @@ The kinds and their keys:
 | `handle-remove` | `name` |
 
 Every step can have `together = true`: it is taken back with the one before it. A part of the mesh is called by its name, or by its number when another part before it has the same.
+
+## Without a list
+
+A program that comes back to a rig without wanting anything taken back calls the functions themselves. They keep their errors in the rig and the skin, as all others do:
+
+- `ayatsuri_bone_to`, `_bone_rename`, `_bone_hang`, `_bone_remove`
+- `ayatsuri_clip_rename`, `_clip_lasts`, `_clip_remove`, `ayatsuri_mark_remove`
+- `ayatsuri_key_set`, `_key_when`, `_key_ease`, `_key_remove`. `ayatsuri_key_set` says what a key is, where `ayatsuri_key_turn` and its like add to what is there
+- `ayatsuri_bind_weight` for one vertex
 
 ## In a game's build
 
