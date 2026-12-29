@@ -4,6 +4,7 @@ include "lib/sort.cyr"
 include "lib/args.cyr"
 include "lib/hisab.cyr"
 include "lib/katachi.cyr"
+include "lib/sharira-f64.cyr"
 include "src/rig.cyr"
 include "tests/tell.cyr"
 
@@ -163,4 +164,15 @@ fn volume(m: *KatachiMesh, part): f64 {
         }
     }
     return sum / 6.0;
+}
+
+# Frees what sharira keeps for its next call, so that a suite can count what is left. Nothing may be in use.
+fn settle() {
+    assert_eq(_shar_scratch_claimed(), 0, "sharira is done with what it borrowed");
+    for (var i = 0; i < _SHAR_SCR_SLOTS; i = i + 1) {
+        _shar_free(_shar_scr_ptr[i]);
+        _shar_scr_ptr[i] = 0;
+        _shar_scr_cap[i] = 0;
+    }
+    return 0;
 }

@@ -17,3 +17,4 @@ Not decisions (those live in [`../adr/`](../adr/)) and not guides (those live in
 | [007](007-what-f32-joints-cost.md) | What f32 joints cost | drawing, and files |
 | [008](008-a-folded-face-cant-be-written.md) | A folded face can't be written | a model in a pose |
 | [009](009-what-blender-leaves-out.md) | What Blender leaves out of a movement | files that are opened in Blender |
+| [010](010-how-sharira-is-asked.md) | How sharira is asked for the bend of a limb | reaching |

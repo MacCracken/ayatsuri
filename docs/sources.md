@@ -17,6 +17,8 @@ The methods that ayatsuri's code will follow, and those that its probes follow a
 | The probe's figure | Gibson, *Constrained Elastic Surface Nets*, MICCAI 1998 | M0 |
 | Turns between two keys | Shoemake, *Animating Rotation with Quaternion Curves*, SIGGRAPH 1985; as in the specification's appendix C | M0, 2.1 |
 | Easings | the cubic curves of Hermite, as in the specification's appendix C.5; which slopes, is ours ([ADR 0012](adr/0012-a-movement-is-what-gltf-can-hold.md)) | 2.1 |
+| The bend of a limb of two bones | sharira's `shar64_solve_two_bone`, and the law of cosines; which way its bones turn, is ours ([ADR 0020](adr/0020-a-joint-has-one-side.md)) | 4.1 |
+| From a matrix to a quaternion | Shepperd, *Quaternion from Rotation Matrix*, Journal of Guidance and Control 1(3), 1978 | 4.1 |
 | The middle of several turns | Markley, Cheng, Crassidis and Oshman, *Averaging Quaternions*, Journal of Guidance, Control, and Dynamics 30(4), 2007 | 5.1 |
 | Fades that need only one movement | Bollo, *Inertialization: High-Performance Animation Transitions in Gears of War*, GDC 2018 | 5.4 |
 

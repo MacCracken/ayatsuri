@@ -34,6 +34,10 @@ enum AyatsuriErrorCode {
     AYATSURI_ERR_RATE = 24;          # fewer than one key a second, or more than 1000
     AYATSURI_ERR_END = 25;           # a bone at the end of a limb whose own end nobody said
     AYATSURI_ERR_COLD = 26;          # a piece of the surface that no bone sees, or no bone at all that warms
+    AYATSURI_ERR_LIMB = 27;          # bones that are no limb: two with a length, and a third at their end
+    AYATSURI_ERR_SIDE = 28;          # no side for a joint to bend to, or one that lies along the limb
+    AYATSURI_ERR_FAR = 29;           # a place that is farther away than the limb is long
+    AYATSURI_ERR_FOLD = 30;          # a place for which the joint would bend farther than it may
 }
 
 # The text for a code, in lower case and without a full stop.
@@ -68,5 +72,9 @@ fn ayatsuri_error_text(code): cstring {
     if (code == AYATSURI_ERR_RATE) { return "a movement is written with 1 to 1000 keys a second"; }
     if (code == AYATSURI_ERR_END) { return "nothing hangs on this bone, and its end isn't said"; }
     if (code == AYATSURI_ERR_COLD) { return "no bone can be seen from this piece of the surface"; }
+    if (code == AYATSURI_ERR_LIMB) { return "these bones aren't a limb: two with a length, and a third at their end"; }
+    if (code == AYATSURI_ERR_SIDE) { return "a joint has no side to bend to, or one that lies along its limb"; }
+    if (code == AYATSURI_ERR_FAR) { return "a place is farther away than the limb is long"; }
+    if (code == AYATSURI_ERR_FOLD) { return "a place is so near that the joint would bend farther than it may"; }
     return "unknown error";
 }

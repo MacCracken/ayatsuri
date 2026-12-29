@@ -33,7 +33,7 @@ tag = "0.2.0"
 modules = ["dist/ayatsuri.cyr"]
 ```
 
-A model with bones takes the second bundle, which has all of the first in it, and hisab and katachi in front of it:
+A model with bones takes the second bundle, which has all of the first in it, and hisab, katachi and sharira in front of it:
 
 ```toml
 [deps]
@@ -55,6 +55,11 @@ git = "https://github.com/MacCracken/katachi.git"
 tag = "0.1.2"
 modules = ["dist/katachi.cyr"]
 
+[deps.sharira]
+git = "https://github.com/MacCracken/sharira.git"
+tag = "2.2.0"
+modules = ["dist/sharira-f64.cyr"]
+
 [deps.ayatsuri]
 git = "https://github.com/MacCracken/ayatsuri.git"
 tag = "0.2.0"
@@ -69,11 +74,11 @@ modules = ["dist/ayatsuri-rig.cyr"]
 - `tests/reference/` — the second calculations, in Python, and the tables of expected values that they write. `warm.py` works out again what `tests/warmth.cyr` writes
 - `docs/examples/` — programs that use the bundle, each with the output it must print
 - `scripts/probes/` — the [programs that answered M0's questions](../../scripts/probes/README.md). They have a manifest of their own and are no part of the library
-- `dist/ayatsuri.cyr` — the library for games in one file, and `dist/ayatsuri-rig.cyr`, all of it and what is needed for making ([ADR 0004](../adr/0004-two-bundles.md)). `cyrius distlib --all` makes both
+- `dist/ayatsuri.cyr` — the library for games in one file, and `dist/ayatsuri-rig.cyr`, all of it and what is needed for making ([ADR 0004](../adr/0004-two-bundles.md)). `cyrius distlib --all --features rig` makes both
 
 ## A change
 
 1. Write the test first. Its expected value comes from a formula, a source or a second calculation, never from a run of ayatsuri.
-2. Change `src/`, then run `cyrius distlib --all`.
+2. Change `src/`, then run `cyrius distlib --all --features rig`.
 3. Run `bash scripts/gates.sh`.
 4. Add a CHANGELOG entry, and an [ADR](../adr/template.md) when a choice deserves one.

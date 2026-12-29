@@ -40,7 +40,7 @@ cyrius deps                          # resolve sibling deps
 cyrius build programs/smoke.cyr build/ayatsuri-smoke
 cyrius test                          # run [test] files + tests/*.tcyr
 bash scripts/gates.sh                # everything CI runs, on three targets
-cyrius distlib --all                 # refresh dist/ after a change in src/
+cyrius distlib --all --features rig                 # refresh dist/ after a change in src/
 ```
 
 ## Key Principles

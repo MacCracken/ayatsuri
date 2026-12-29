@@ -26,7 +26,7 @@ What a phase waits for that isn't in our hands. None of it is worked on from her
 |---|---|---|---|
 | **W1** ✅ A public way to read a mesh (R1) | katachi, its phase 4.1 | — | open since 2026-12-29: katachi 0.1.2 has it, and the second bundle takes that |
 | **W2** ✅ Move one vertex (R2) | katachi, its phase 4.1 | — | open since 2026-12-29, with W1: `katachi_vertex_to` |
-| **W3** The bend for angles under 1.41 mrad, and knees that bend one way (R6) | sharira, its 2.3 | nothing. Without it a foot is off by up to 1.41 mrad × the leg's length: 0.4 mm in the probe, 2 mm at worst for a leg of 1.4 m | planned there |
+| **W3** The bend for angles under 1.41 mrad, and knees that bend one way (R6) | sharira, its 2.3 | nothing any more: 4.1 found a way to ask that keeps clear of it | planned there |
 | **W4** Feet that don't slide in every gait (R6) | sharira, its 2.4 | 4.4 | planned there |
 | **W5** Is a model from the window a program, a list of edits, or both? | katachi, its phase 7.2, and hada, its 7.4 | 6.1 | open; one answer for all three |
 | **W6** The frontend's first window | a repository of its own | the end of 0.5.0 | not begun |
@@ -88,10 +88,8 @@ It starts when a figure needs soft skin: the rider's 20 triangles don't.
 
 *Done when* a four-legged figure trots, and no foot moves by more than 1 mm while it is down.
 
-- [ ] **4.1 Reaching.** A hand or a foot at a point, with the side to which the elbow or knee bends; through sharira.
-  - *Done when* at 10,000 random places in reach, the tip of a two-boned limb is no farther from the point than 1.41 mrad × the limb's length, by a second formula, and within 1e-9 m once W3 is there; knees forwards and backwards both keep to limits of their own; and a
-    point out of reach is an error and no stretched arm.
-  - *Waits for* 1.1. **W3** makes it better.
+- [x] **4.1 Reaching** (2026-12-29, [ADR 0020](../adr/0020-a-joint-has-one-side.md)). A hand or a foot at a point, with the side to which the elbow or knee bends; the angle comes from sharira. At 20,000 random places the end is no farther from its place than 2.4e-14 of the limb's length,
+      by a second formula. That is without W3: how sharira is asked keeps clear of its gap ([note 010](../architecture/010-how-sharira-is-asked.md)). Joints keep to a range of their own, forwards and backwards, and a point out of reach is an error. A limb may have a half-turned bone in its joint.
 - [ ] **4.2 Steps into a movement.** Keys where each foot is put down and lifted, and enough between them ([note 004](../architecture/004-what-keeps-a-foot-still.md)).
   - *Done when* a foot slides by less than 1 mm on the trot between and at the keys, with the number of keys that it takes stated; the movement's end is its beginning, bit for bit; and after ten hours of game time the foot is as still as in the first second.
   - *Waits for* 4.1 and 2.1.

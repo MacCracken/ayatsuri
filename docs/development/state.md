@@ -52,7 +52,7 @@ the [notes](../architecture/README.md).
 
 - stdlib — see `cyrius.cyml`
 - soorat 2.1.0, its core: joints and matrices ([ADR 0006](../adr/0006-soorats-bones-and-keys.md))
-- For the second bundle only: katachi 0.1.2 with hisab 3.6.0, behind the feature `rig`. From 0.3.0: sharira 2.2.0
+- For the second bundle only, behind the feature `rig`: katachi 0.1.2 with hisab 3.6.0, and sharira 2.2.0 in f64 for reaching and steps
 - The probes have a manifest of their own with all four, and katachi 0.1.0 in it
 
 ## Users

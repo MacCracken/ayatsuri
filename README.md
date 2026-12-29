@@ -25,7 +25,7 @@ tag = "0.2.0"
 modules = ["dist/ayatsuri.cyr"]
 ```
 
-A program that makes models takes `dist/ayatsuri-rig.cyr` in place of `dist/ayatsuri.cyr`, and in front of it hisab 3.6.0 (`dist/hisab.cyr`) and katachi 0.1.2 (`dist/katachi.cyr`). [Getting started](docs/guides/getting-started.md#in-a-project) has both manifests whole.
+A program that makes models takes `dist/ayatsuri-rig.cyr` in place of `dist/ayatsuri.cyr`, and in front of it hisab 3.6.0 (`dist/hisab.cyr`), katachi 0.1.2 (`dist/katachi.cyr`) and sharira 2.2.0 (`dist/sharira-f64.cyr`). [Getting started](docs/guides/getting-started.md#in-a-project) has both manifests whole.
 
 ## An arm
 

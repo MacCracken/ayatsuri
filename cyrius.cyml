@@ -41,6 +41,7 @@ modules = [
     "src/soft.cyr",
     "src/bend.cyr",
     "src/check.cyr",
+    "src/reach.cyr",
     "src/glb.cyr",
     "src/run.cyr",
 ]
@@ -65,9 +66,17 @@ tag = "0.1.2"
 modules = ["dist/katachi.cyr"]
 optional = true
 
+# Also for the second bundle only: sharira 2.2.0 in f64, which finds how a limb bends and knows when and where each foot
+# is down (ADR 0007). It comes and goes with katachi.
+[deps.sharira]
+git = "https://github.com/MacCracken/sharira.git"
+tag = "2.2.0"
+modules = ["dist/sharira-f64.cyr"]
+optional = true
+
 [features]
 default = []
-rig = ["katachi"]
+rig = ["katachi", "sharira"]
 
 [test]
 stdlib = ["assert", "bench"]

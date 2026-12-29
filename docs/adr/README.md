@@ -40,3 +40,4 @@ Decisions about ayatsuri — what we chose, the context, and the consequences we
 | [0017](0017-less-the-fifth-and-the-rest-by-squares.md) | Down to four bones: less the fifth, and the rest by squares | D6 |
 | [0018](0018-what-lies-on-a-body-is-bound-like-it.md) | What lies on a body is bound like it | D6 |
 | [0019](0019-what-is-wrong-with-a-rig.md) | What is wrong with a rig, in numbers | — |
+| [0020](0020-a-joint-has-one-side.md) | A joint has one side, and a place out of reach is an error | D8 |

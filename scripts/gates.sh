@@ -38,18 +38,18 @@ part_hygiene() {
     diff <(included src/lib.cyr; included src/rig.cyr | grep -v '^src/lib.cyr$') <(listed 'lib\.rig') \
         || bad "src/rig.cyr and [lib.rig] differ"
     # The tables of expected values are what their scripts write.
-    for f in pose clip bind; do
+    for f in pose clip bind reach; do
         python3 "tests/reference/$f.py" --check > "$OUT/reference.log" || { cat "$OUT/reference.log"; bad "a table of expected values"; }
     done
     # The examples print what is written beside them.
     for f in docs/examples/*.cyr; do
         cyrius fmt --check "$f" > /dev/null 2>&1 || bad "format of $f"
-        # Those that take the second bundle get hisab and katachi in front of it.
+        # Those that take the second bundle get hisab, katachi and sharira in front of it.
         cyrius build --features rig "$f" "$OUT/example" > "$OUT/example.log" 2>&1 || { tail -5 "$OUT/example.log"; bad "building $f"; }
         ! grep 'warning:' "$OUT/example.log" || bad "warnings in $f"
         "$OUT/example" | diff - "${f%.cyr}.out" || bad "$f prints something else"
     done
-    cyrius distlib --all --check > "$OUT/dist.log" 2>&1 || { tail -5 "$OUT/dist.log"; bad "dist/ is not current"; }
+    cyrius distlib --all --features rig --check > "$OUT/dist.log" 2>&1 || { tail -5 "$OUT/dist.log"; bad "dist/ is not current"; }
     cyrius build programs/smoke.cyr "$OUT/smoke" > "$OUT/smoke.log" 2>&1 || { tail -5 "$OUT/smoke.log"; bad "the smoke program"; }
     ! grep 'warning:' "$OUT/smoke.log" || bad "warnings in the smoke program"
     "$OUT/smoke" > /dev/null || bad "running the smoke program"

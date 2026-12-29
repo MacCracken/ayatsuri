@@ -1,5 +1,6 @@
 # rig.cyr — the modules of the second bundle, ayatsuri-rig, in the order of [lib.rig] in cyrius.cyml: those of the first
-# and the ones for making. They call katachi, so what includes this file has hisab and katachi in front of it.
+# and the ones for making. They call katachi and sharira, so what includes this file has hisab,
+# katachi and sharira in front of it.
 
 include "src/lib.cyr"
 include "src/bind.cyr"
@@ -7,5 +8,6 @@ include "src/warm.cyr"
 include "src/soft.cyr"
 include "src/bend.cyr"
 include "src/check.cyr"
+include "src/reach.cyr"
 include "src/glb.cyr"
 include "src/run.cyr"
