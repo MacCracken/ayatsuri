@@ -176,3 +176,57 @@ fn settle() {
     }
     return 0;
 }
+
+# A body on straight legs of two bones and a foot each, hips `hip` metres above the ground: its number. With `n` 4 the
+# legs in front bend back at the elbow and those behind bend forwards at the knee, and with 2 both bend forwards. half:
+# how much of a leg lies in its joint as a bone of its own, or 0. legs: room for `n` AyatsuriLimb, in the order of a
+# gait.
+fn legs_of(r: *AyatsuriRig, legs, n, hip: f64, half: f64): i64 {
+    var body = ayatsuri_bone(r, "body", 0, 0.0, 1.05 * hip, 0.0);
+    for (var i = 0; i < n; i = i + 1) {
+        var text: u8[32];
+        var x: f64 = hip * 0.16;                     # left is where X is, for a body that looks along Z
+        var z: f64 = 0.0;
+        var side: f64 = 1.0;
+        if (i % 2 == 1) { x = -x; }
+        if (n == 4) { z = hip * 0.5; }
+        if (n == 4 && i > 1) { z = -z; }
+        if (n == 4 && i < 2) { side = -1.0; }
+        memcpy(&text, "0 upper", 8);
+        store8(&text, 48 + i);
+        var upper = ayatsuri_bone(r, &text, body, x, hip, z);
+        var above = upper;
+        if (half > 0.0) {
+            memcpy(&text, "0 joint", 8);
+            store8(&text, 48 + i);
+            above = ayatsuri_bone(r, &text, upper, x, hip * 0.54, z);
+        }
+        memcpy(&text, "0 lower", 8);
+        store8(&text, 48 + i);
+        var lower = ayatsuri_bone(r, &text, above, x, hip * (0.54 - half), z);
+        memcpy(&text, "0 foot", 7);
+        store8(&text, 48 + i);
+        var foot = ayatsuri_bone(r, &text, lower, x, hip * 0.08, z);
+        var l: *AyatsuriLimb = _ayatsuri_leg_at(legs, i);
+        ayatsuri_limb(l, r, upper, foot, 0.0, 0.0, side);
+        ayatsuri_limb_level(l);
+    }
+    return body;
+}
+
+# Lets the body go down by `low` for the whole movement.
+fn lowered(c: *AyatsuriClip, body, low: f64) {
+    ayatsuri_key_move(c, body, 0.0, 0.0, -low, 0.0);
+    return ayatsuri_key_move(c, body, ayatsuri_clip_length(c), 0.0, -low, 0.0);
+}
+
+# How many keys the turns of bone `id` have in the movement.
+fn turn_keys(c: *AyatsuriClip, id): i64 {
+    var b: *AyatsuriBuf = _ayatsuri_tracks(c);
+    for (var i = 0; i < b.len; i = i + 1) {
+        var t: *AyatsuriTrack = _ayatsuri_track_at(c, i);
+        var keys: *AyatsuriBuf = _ayatsuri_keys(t);
+        if (t.bone == id && t.part == AYATSURI_TURN) { return keys.len; }
+    }
+    return 0;
+}

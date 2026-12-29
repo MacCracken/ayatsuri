@@ -1,0 +1,257 @@
+# hold.cyr — an end of a limb that stays where it is, or goes along a path, while the movement goes on.
+#
+#     ayatsuri_key_turn(c, hips, 1.0, AYATSURI_X, 20.0);               # the figure leans forwards and comes back,
+#     ayatsuri_hold(c, &arm, 0.0, 2.0, 0.4, 1.1, 0.3, 0.001);          # its hand stays on the lever, within 1 mm
+#
+# Between two keys each bone turns evenly, and the end of a limb leaves its place: four times less for twice the keys.
+# So there are as many keys as it takes. The movement is asked, as a player plays it, how far the end gets from its
+# place, and is given more keys until that is near enough. Whatever else moves in it, moves first: what comes after the
+# call is not followed.
+
+# An end on its way. way: the address of a function f(with, seconds, out) that says where the end is after `seconds`,
+# the address of an f64, as 3 f64 at `out`, and in a fourth how far it may get from there between two keys. Or 0 when
+# it stays at `place`, and may get as far as `within`.
+struct AyatsuriPath { clip: *AyatsuriClip; limb: *AyatsuriLimb; way; with; place: f64[3]; within: f64; }
+
+# The turns of the limb's four bones at a time, the bits of an f32: the upper one, the one in the joint, the lower one
+# and the one at its end; as they are, and as soorat has them.
+struct AyatsuriKnot { time; turns: f64[16]; small: u8[64]; }
+
+const _AYATSURI_DENSE = 0.0001;                      # seconds: the least from one key to the next
+
+fn _ayatsuri_knot_at(b: *AyatsuriBuf, i): *AyatsuriKnot { return b.ptr + i * sizeof(AyatsuriKnot); }
+fn _ayatsuri_knot_turns(k: *AyatsuriKnot): *f64 { var a = k; return a + offsetof(AyatsuriKnot, turns); }
+fn _ayatsuri_knot_small(k: *AyatsuriKnot): i64 { var a = k; return a + offsetof(AyatsuriKnot, small); }
+
+# Where the end has to be at `seconds`, and how far it may be from there: 4 f64 at `out`.
+fn _ayatsuri_due(h: *AyatsuriPath, seconds: f64, out: *f64): i64 {
+    var a = h;
+    if (h.way == 0) { return memcpy(out, a + offsetof(AyatsuriPath, place), 32); }
+    var t: f64 = seconds;
+    return fncall3(h.way, h.with, &t, out);
+}
+
+# Bone number `i` of the limb, from 0: the upper one, the one in the joint, the lower one, and the one at its end when
+# that stays level. 0 for one that is not turned.
+fn _ayatsuri_limb_bone(l: *AyatsuriLimb, i): i64 {
+    if (i == 0) { return l.upper; }
+    if (i == 1) { return l.half; }
+    if (i == 2) { return l.lower; }
+    if (l.level == 1) { return l.tip; }
+    return 0;
+}
+
+# Makes the knot for the time k.time, with `p` as room for a pose. An error code.
+fn _ayatsuri_knot(h: *AyatsuriPath, p: *AyatsuriPose, k: *AyatsuriKnot): i64 {
+    var seconds: f64 = f32_to(k.time);
+    var l: *AyatsuriLimb = h.limb;
+    var q: *f64 = _ayatsuri_knot_turns(k);
+    var to: f64[4];
+    var bad = ayatsuri_at(h.clip, seconds, p);
+    if (bad != AYATSURI_ERR_NONE) { return bad; }
+    _ayatsuri_due(h, seconds, &to);
+    bad = _ayatsuri_limb_turns(p, l, &to, 0, q);
+    if (bad != AYATSURI_ERR_NONE) { return bad; }
+    _ayatsuri_bend_to(p, l, q);
+    memset(q + 12, 0, 32);
+    q[15] = 1.0;
+    if (l.level == 1) { _ayatsuri_upright(p, l.tip, q + 12); }
+    for (var i = 0; i < 4; i = i + 1) {
+        _ayatsuri_put_turn(_ayatsuri_knot_small(k) + 16 * i, q[4 * i], q[4 * i + 1], q[4 * i + 2], q[4 * i + 3]);
+    }
+    return AYATSURI_ERR_NONE;
+}
+
+# The farthest that the end gets from its place between two knots, as part of what it may: looked at three times on the
+# way, as soorat plays it.
+fn _ayatsuri_strays(h: *AyatsuriPath, p: *AyatsuriPose, a: *AyatsuriKnot, b: *AyatsuriKnot): f64 {
+    var l: *AyatsuriLimb = h.limb;
+    var from: f64 = f32_to(a.time);
+    var to: f64 = f32_to(b.time);
+    var worst: f64 = 0.0;
+    for (var j = 1; j < 4; j = j + 1) {
+        var seconds: f64 = f32_to(f32_from(from + (to - from) * f64_from(j) / 4.0));
+        var part = f32_from((seconds - from) / (to - from));
+        ayatsuri_at(h.clip, seconds, p);
+        for (var i = 0; i < 4; i = i + 1) {
+            var id = _ayatsuri_limb_bone(l, i);
+            if (id == 0) { continue; }
+            var q: u8[16];
+            sr_slerp(_ayatsuri_knot_small(a) + 16 * i, _ayatsuri_knot_small(b) + 16 * i, part, &q);
+            var turn: *f64 = _ayatsuri_f64s(_ayatsuri_turn_at(_ayatsuri_change_at(p, id)));
+            for (var k = 0; k < 4; k = k + 1) { turn[k] = f32_to(load32(&q + 4 * k)); }
+        }
+        var due: f64[4];
+        var is: f64[3];
+        _ayatsuri_due(h, seconds, &due);
+        ayatsuri_where(p, l.tip, &is);
+        for (var k = 0; k < 3; k = k + 1) { is[k] = is[k] - due[k]; }
+        var off: f64 = _ayatsuri_unit3(&is) / due[3];
+        if (off > worst || off != off) { worst = off; }
+    }
+    return worst;
+}
+
+# Adds the knot `b` to `knots`, behind `a`, which is there, and as many between them as it takes: where the end strays,
+# the way is cut into two or three, and those again. An error code.
+fn _ayatsuri_piece(h: *AyatsuriPath, p: *AyatsuriPose, knots: *AyatsuriBuf, a: *AyatsuriKnot, b: *AyatsuriKnot): i64 {
+    var off: f64 = _ayatsuri_strays(h, p, a, b);
+    if (off <= 1.0) {
+        var at = _ayatsuri_buf_add(knots, 1, sizeof(AyatsuriKnot));
+        if (at == 0) { return AYATSURI_ERR_MEMORY; }
+        memcpy(at, b, sizeof(AyatsuriKnot));
+        return AYATSURI_ERR_NONE;
+    }
+    var from: f64 = f32_to(a.time);
+    var long: f64 = f32_to(b.time) - from;
+    var parts = 2;                                   # how far it strays goes with the square of the time
+    if (off > 4.0) { parts = 3; }
+    if (!(long / f64_from(parts) >= _AYATSURI_DENSE)) { return AYATSURI_ERR_CLOSE; }
+    var last: AyatsuriKnot;
+    var next: AyatsuriKnot;
+    memcpy(&last, a, sizeof(AyatsuriKnot));
+    for (var i = 1; i <= parts; i = i + 1) {
+        memcpy(&next, b, sizeof(AyatsuriKnot));
+        var bad = AYATSURI_ERR_NONE;
+        if (i < parts) {
+            next.time = f32_from(from + long * f64_from(i) / f64_from(parts)) & 0xFFFFFFFF;
+            if (next.time <= last.time || next.time >= b.time) { return AYATSURI_ERR_CLOSE; }
+            bad = _ayatsuri_knot(h, p, &next);
+        }
+        if (bad == AYATSURI_ERR_NONE) { bad = _ayatsuri_piece(h, p, knots, &last, &next); }
+        if (bad != AYATSURI_ERR_NONE) { return bad; }
+        memcpy(&last, &next, sizeof(AyatsuriKnot));
+    }
+    return AYATSURI_ERR_NONE;
+}
+
+# Puts the time, an f32's bits, into the times at `b`, 8 bytes each, in their order and once. 1, or 0 when memory is
+# refused.
+fn _ayatsuri_time_add(b: *AyatsuriBuf, time): i64 {
+    var at = b.len;
+    while (at > 0 && load64(b.ptr + 8 * (at - 1)) >= time) { at = at - 1; }
+    if (at < b.len && load64(b.ptr + 8 * at) == time) { return 1; }
+    if (_ayatsuri_buf_add(b, 1, 8) == 0) { return 0; }
+    for (var i = b.len - 1; i > at; i = i - 1) { store64(b.ptr + 8 * i, load64(b.ptr + 8 * (i - 1))); }
+    store64(b.ptr + 8 * at, time);
+    return 1;
+}
+
+# Adds to the times at `b` those between its first and its last at which something that the limb hangs on has a key:
+# there the way may have a corner. 1, or 0 when memory is refused.
+fn _ayatsuri_corners(c: *AyatsuriClip, l: *AyatsuriLimb, b: *AyatsuriBuf): i64 {
+    var from = load64(b.ptr);
+    var to = load64(b.ptr + 8 * (b.len - 1));
+    var tracks: *AyatsuriBuf = _ayatsuri_tracks(c);
+    for (var i = 0; i < tracks.len; i = i + 1) {
+        var t: *AyatsuriTrack = _ayatsuri_track_at(c, i);
+        var above = 0;
+        for (var id = l.tip; id != 0; id = ayatsuri_bone_parent(l.rig, id)) { if (id == t.bone) { above = 1; } }
+        for (var j = 0; j < 4; j = j + 1) {          # its own turns are made anew
+            if (t.part == AYATSURI_TURN && t.bone == _ayatsuri_limb_bone(l, j)) { above = 0; }
+        }
+        if (above == 0) { continue; }
+        var keys: *AyatsuriBuf = _ayatsuri_keys(t);
+        for (var j = 0; j < keys.len; j = j + 1) {
+            var k: *AyatsuriKey = _ayatsuri_key_at(t, j);
+            if (k.time > from && k.time < to) { if (_ayatsuri_time_add(b, k.time) == 0) { return 0; } }
+        }
+    }
+    return 1;
+}
+
+# Gives bone number `i` of the limb the turns of the knots, in place of the keys that it has between the first and the
+# last of them. An error code.
+fn _ayatsuri_tie(h: *AyatsuriPath, knots: *AyatsuriBuf, i): i64 {
+    var c: *AyatsuriClip = h.clip;
+    var first: *AyatsuriKnot = _ayatsuri_knot_at(knots, 0);
+    var final: *AyatsuriKnot = _ayatsuri_knot_at(knots, knots.len - 1);
+    var t: *AyatsuriTrack = _ayatsuri_track(c, _ayatsuri_limb_bone(h.limb, i), AYATSURI_TURN);
+    if (t == 0) { return AYATSURI_ERR_MEMORY; }
+    var keys: *AyatsuriBuf = _ayatsuri_keys(t);
+    var kept = 0;
+    for (var j = 0; j < keys.len; j = j + 1) {
+        var k: *AyatsuriKey = _ayatsuri_key_at(t, j);
+        if (k.time >= first.time && k.time <= final.time) { continue; }
+        memcpy(_ayatsuri_key_at(t, kept), k, sizeof(AyatsuriKey));
+        kept = kept + 1;
+    }
+    keys.len = kept;
+    for (var j = 0; j < knots.len; j = j + 1) {
+        var from: *AyatsuriKnot = _ayatsuri_knot_at(knots, j);
+        var k: *AyatsuriKey = _ayatsuri_key(c, t, from.time);
+        if (k == 0) { return AYATSURI_ERR_MEMORY; }
+        memcpy(_ayatsuri_key_numbers(k), _ayatsuri_knot_turns(from) + 4 * i, 32);
+        k.ease = AYATSURI_EVEN;
+        if (j == 0) { k.ease = c.ease; }
+    }
+    return AYATSURI_ERR_NONE;
+}
+
+# Takes the end of the limb along its way from the first to the last of the times at `times`, each of which gets a key.
+# An error code.
+fn _ayatsuri_along_path(h: *AyatsuriPath, times: *AyatsuriBuf): i64 {
+    var l: *AyatsuriLimb = h.limb;
+    var p: AyatsuriPose;
+    var knots: AyatsuriBuf;
+    memset(&knots, 0, sizeof(AyatsuriBuf));
+    if (_ayatsuri_corners(h.clip, l, times) == 0) { return AYATSURI_ERR_MEMORY; }
+    var bad = ayatsuri_pose(&p, l.rig);
+    if (bad != AYATSURI_ERR_NONE) { return bad; }
+    var last: AyatsuriKnot;
+    var next: AyatsuriKnot;
+    last.time = load64(times.ptr);
+    bad = _ayatsuri_knot(h, &p, &last);
+    var at = _ayatsuri_buf_add(&knots, 1, sizeof(AyatsuriKnot));
+    if (at == 0) { bad = AYATSURI_ERR_MEMORY; } else { memcpy(at, &last, sizeof(AyatsuriKnot)); }
+    for (var i = 1; i < times.len && bad == AYATSURI_ERR_NONE; i = i + 1) {
+        next.time = load64(times.ptr + 8 * i);
+        bad = _ayatsuri_knot(h, &p, &next);
+        if (bad == AYATSURI_ERR_NONE) { bad = _ayatsuri_piece(h, &p, &knots, &last, &next); }
+        memcpy(&last, &next, sizeof(AyatsuriKnot));
+    }
+    for (var i = 0; i < 4 && bad == AYATSURI_ERR_NONE; i = i + 1) {
+        if (_ayatsuri_limb_bone(l, i) != 0) { bad = _ayatsuri_tie(h, &knots, i); }
+    }
+    _ayatsuri_unready(h.clip);
+    _ayatsuri_buf_drop(&knots);
+    ayatsuri_pose_drop(&p);
+    return bad;
+}
+
+# Keeps the end of the limb at (x, y, z), a place in the model, from `from` to `to` seconds, whatever its body does in
+# the movement by then. It never gets farther away than `within` metres, and there are as many keys as that takes; what
+# keys the limb had in that time are gone. The end gets to its place as ayatsuri_ease says, and with `from` and `to` the
+# same it is one key. An error code, which the rig keeps: AYATSURI_ERR_CLOSE when it would take more than 10,000 keys a
+# second.
+fn ayatsuri_hold(c: *AyatsuriClip, l: *AyatsuriLimb, from: f64, to: f64, x: f64, y: f64, z: f64, within: f64): i64 {
+    if (c == 0) { return AYATSURI_ERR_RIG; }
+    var r: *AyatsuriRig = c.rig;
+    if (r.error != AYATSURI_ERR_NONE) { return r.error; }
+    var h: AyatsuriPath;
+    var place: *f64 = _ayatsuri_f64s(&h + offsetof(AyatsuriPath, place));
+    if (_ayatsuri_limb_of(l, r) == 0) { return _ayatsuri_blame(r, AYATSURI_ERR_LIMB, c.name, 0); }
+    if (!(f32_to(f32_from(from)) >= 0.0 && from <= to && f32_to(f32_from(to)) <= c.length)) {
+        return _ayatsuri_blame(r, AYATSURI_ERR_TIME, c.name, l.tip);
+    }
+    if (_ayatsuri_near(x) == 0 || _ayatsuri_near(y) == 0 || _ayatsuri_near(z) == 0) {
+        return _ayatsuri_blame(r, AYATSURI_ERR_PLACE, c.name, l.tip);
+    }
+    if (!(within > 0.0)) { return _ayatsuri_blame(r, AYATSURI_ERR_CLOSE, c.name, l.tip); }
+    h.clip = c;
+    h.limb = l;
+    h.way = 0;
+    h.with = 0;
+    h.within = within;
+    place[0] = x;
+    place[1] = y;
+    place[2] = z;
+    var times: AyatsuriBuf;
+    memset(&times, 0, sizeof(AyatsuriBuf));
+    var bad = AYATSURI_ERR_MEMORY;
+    if (_ayatsuri_time_add(&times, f32_from(from + 0.0) & 0xFFFFFFFF) == 1
+      && _ayatsuri_time_add(&times, f32_from(to + 0.0) & 0xFFFFFFFF) == 1) { bad = _ayatsuri_along_path(&h, &times); }
+    _ayatsuri_buf_drop(&times);
+    if (bad != AYATSURI_ERR_NONE) { return _ayatsuri_blame(r, bad, c.name, l.tip); }
+    return AYATSURI_ERR_NONE;
+}

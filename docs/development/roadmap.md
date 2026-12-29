@@ -27,7 +27,7 @@ What a phase waits for that isn't in our hands. None of it is worked on from her
 | **W1** ✅ A public way to read a mesh (R1) | katachi, its phase 4.1 | — | open since 2026-12-29: katachi 0.1.2 has it, and the second bundle takes that |
 | **W2** ✅ Move one vertex (R2) | katachi, its phase 4.1 | — | open since 2026-12-29, with W1: `katachi_vertex_to` |
 | **W3** The bend for angles under 1.41 mrad, and knees that bend one way (R6) | sharira, its 2.3 | nothing any more: 4.1 found a way to ask that keeps clear of it | planned there |
-| **W4** Feet that don't slide in every gait (R6) | sharira, its 2.4 | 4.4 | planned there |
+| **W4** Feet that don't slide in every gait (R6) | sharira, its 2.4 | nothing any more: 4.2 found out what to tell it | planned there |
 | **W5** Is a model from the window a program, a list of edits, or both? | katachi, its phase 7.2, and hada, its 7.4 | 6.1 | open; one answer for all three |
 | **W6** The frontend's first window | a repository of its own | the end of 0.5.0 | not begun |
 | **W7** kiran in Cyrius | kiran's port | 0.6.0 | begun on 2026-12-29 |
@@ -90,15 +90,12 @@ It starts when a figure needs soft skin: the rider's 20 triangles don't.
 
 - [x] **4.1 Reaching** (2026-12-29, [ADR 0020](../adr/0020-a-joint-has-one-side.md)). A hand or a foot at a point, with the side to which the elbow or knee bends; the angle comes from sharira. At 20,000 random places the end is no farther from its place than 2.4e-14 of the limb's length,
       by a second formula. That is without W3: how sharira is asked keeps clear of its gap ([note 010](../architecture/010-how-sharira-is-asked.md)). Joints keep to a range of their own, forwards and backwards, and a point out of reach is an error. A limb may have a half-turned bone in its joint.
-- [ ] **4.2 Steps into a movement.** Keys where each foot is put down and lifted, and enough between them ([note 004](../architecture/004-what-keeps-a-foot-still.md)).
-  - *Done when* a foot slides by less than 1 mm on the trot between and at the keys, with the number of keys that it takes stated; the movement's end is its beginning, bit for bit; and after ten hours of game time the foot is as still as in the first second.
-  - *Waits for* 4.1 and 2.1.
+- [x] **4.2 Steps into a movement** (2026-12-29, [ADR 0021](../adr/0021-feet-stay-in-every-gait.md)). Keys where each foot is put down and lifted, and as many between them as it takes ([note 004](../architecture/004-what-keeps-a-foot-still.md)): 55 for each leg in a trot of 0.8 s, and a foot is never
+      farther than 0.54 mm from where it was put down. The end is the beginning, bit for bit, and after ten hours it is the same. What the body does in the meantime, the legs allow for. A hand stays on a lever by the same way.
 - [ ] **4.3 sharira's bodies as rigs.** A skeleton for a body plan and a mass, with names that people use.
   - *Done when* the skeletons of the four-legged plan and of the two-legged one stand as rigs with every bone named, for a cat's mass and a horse's, and the trot of 4.2 runs on both four-legged ones.
   - *Waits for* 4.2. Two-legged figures have no arms until sharira gives them some (R10); then their legs are what is tested.
-- [ ] **4.4 The other gaits**: walk, canter and gallop, and a person's walk and run.
-  - *Done when* all six keep the limit of 4.2.
-  - *Waits for* **W4**. If it isn't there when the rest is, 0.3.0 is released with the trot, and this phase moves to a 0.3.x.
+- [x] **4.4 The other gaits** (2026-12-29, with 4.2): walk, canter and gallop, and a person's walk and run. All six keep the limit of 4.2, with 0.42 to 0.58 mm. W4 wasn't needed: sharira is told a stride with which its feet stay.
 - [ ] **Release 0.3.0**
 
 ## 0.4.0 — Mixing

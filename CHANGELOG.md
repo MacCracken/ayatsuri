@@ -7,6 +7,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Added
 - **Reaching** (`ayatsuri_limb`, `ayatsuri_reach`, `ayatsuri_reach_side`): a limb of two bones bends so that its end is at a place, its joint to one side only and within a range (`ayatsuri_limb_range`). A place out of reach is an error ([ADR 0020](docs/adr/0020-a-joint-has-one-side.md)). A
   half-turned bone in the joint belongs to it. A foot stays level (`ayatsuri_limb_level`, `ayatsuri_level`).
+- **Steps** (`ayatsuri_gait`, `ayatsuri_steps`): walk and run on two legs, and walk, trot, canter and gallop on four, for figures of any size. A foot that is down is within 0.6 mm of where it was put, and the movement gets as many keys as that takes
+  ([ADR 0021](docs/adr/0021-feet-stay-in-every-gait.md)). How far the body has to go down for it (`ayatsuri_gait_low`), and how fast the figure goes (`ayatsuri_steps_speed`).
+- **A hand that stays where it is** while the body moves (`ayatsuri_hold`), within a distance that is asked for.
 
 ### Changed
 - **Breaking:** the second bundle, `dist/ayatsuri-rig.cyr`, takes sharira 2.2.0 (`dist/sharira-f64.cyr`) as well. A program that makes models adds it to its manifest, in front of ayatsuri ([getting started](docs/guides/getting-started.md#in-a-project)). The first bundle, for games, is as it was.

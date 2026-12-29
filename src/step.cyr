@@ -1,0 +1,260 @@
+# step.cyr — steps: walk, run, trot, canter and gallop on the spot, with feet that stay where they are put down.
+#
+#     var g: AyatsuriGait;
+#     ayatsuri_gait(&g, AYATSURI_TROT, 1.2);                           # for hips 1.2 m above the ground
+#     var c: *AyatsuriClip = ayatsuri_clip(&r, "trot", g.seconds);
+#     var low: f64 = ayatsuri_gait_low(&g, &legs, 4, 10.0);            # how far the body goes down for that
+#     ayatsuri_key_move(c, body, 0.0, 0.0, -low, 0.0);
+#     ayatsuri_key_move(c, body, g.seconds, 0.0, -low, 0.0);
+#     ayatsuri_steps(c, &g, &legs, 4);
+#
+# The movement is one cycle, in which every foot is put down once, and its end is its beginning. The figure stays where
+# it is, and its feet go back under it as the ground does. A game moves it ahead by ayatsuri_steps_speed(c, &g) metres
+# a second, and then a foot that is down stays where it is.
+#
+# **When and where each foot is comes from sharira** (ADR 0007). A foot that is down has to go back as far as the body
+# goes ahead in that time, `down` times the stride. sharira 2.2.0 takes it back by half of the stride that it is told,
+# which is the same only for the trot. So it is told 2 `down` times the stride, and then it is right for all of them
+# (ADR 0021). Between two keys a foot strays, so there are as many as it takes (src/hold.cyr).
+
+enum AyatsuriGaitKind {
+    AYATSURI_WALK = 0;               # on two legs, the left one first
+    AYATSURI_RUN = 1;
+    AYATSURI_WALK_ON_FOUR = 2;       # on four: left and right in front, then left and right behind
+    AYATSURI_TROT = 3;
+    AYATSURI_CANTER = 4;
+    AYATSURI_GALLOP = 5;
+}
+
+# feet: how many. seconds: for one cycle. stride: how far the body gets in it, in metres. down: for how much of it a
+# foot is down. lift: how high a foot is lifted. within: how far a foot that is down may slip between two keys. (x, z):
+# where it goes, of any length. when: at which part of the cycle each foot is put down. Each may be changed before it
+# is used.
+struct AyatsuriGait {
+    kind;
+    feet;
+    seconds: f64;
+    stride: f64;
+    down: f64;
+    lift: f64;
+    within: f64;
+    x: f64;
+    z: f64;
+    when: f64[4];
+}
+
+# A foot on its way: where it is at rest, when it is put down, and how much of sharira's height is as high as it goes.
+struct AyatsuriFoot { gait: *AyatsuriGait; steps; length: f64; when: f64; rise: f64; rest: f64[3]; x: f64; z: f64; }
+
+const _AYATSURI_HIP_TWO = 0.9;                       # metres: how high the hips are for which sharira's gaits are, of
+const _AYATSURI_HIP_FOUR = 1.2;                      # a person and of a horse
+
+# sharira's gait of this kind, at `out`: 1, or 0 when memory is refused.
+fn _ayatsuri_gait_of(kind, out: *Shar64Gait): i64 {
+    var t = Err;
+    var e = 0;
+    if (kind == AYATSURI_WALK) { t, e = shar64_gait_human_walk(out); }
+    if (kind == AYATSURI_RUN) { t, e = shar64_gait_human_run(out); }
+    if (kind == AYATSURI_WALK_ON_FOUR) { t, e = shar64_gait_quadruped_walk(out); }
+    if (kind == AYATSURI_TROT) { t, e = shar64_gait_quadruped_trot(out); }
+    if (kind == AYATSURI_CANTER) { t, e = shar64_gait_quadruped_canter(out); }
+    if (kind == AYATSURI_GALLOP) { t, e = shar64_gait_quadruped_gallop(out); }
+    return t != Err;
+}
+
+# Makes `g` a gait for a figure whose hips are `hip` metres above the ground. The numbers are sharira's, for a person
+# or a horse; for a smaller figure steps get shorter with the hips' height and quicker with its root, so that they look
+# alike (Alexander and Jayes, "A dynamic similarity hypothesis for the gaits of quadrupedal mammals", 1983). A foot is
+# lifted by 5 cm at that size, and slips by a two thousandth of the hips' height at most. It goes along Z. An error
+# code.
+fn ayatsuri_gait(g: *AyatsuriGait, kind, hip: f64): i64 {
+    memset(g, 0, sizeof(AyatsuriGait));
+    if (kind < AYATSURI_WALK || kind > AYATSURI_GALLOP) { return AYATSURI_ERR_GAIT; }
+    if (!(hip >= 0.001 && hip <= 1000.0)) { return AYATSURI_ERR_GAIT; }
+    var from: Shar64Gait;
+    if (_ayatsuri_gait_of(kind, &from) == 0) { return AYATSURI_ERR_MEMORY; }
+    var cycle: *Shar64GaitCycle = shar64_gait_cycle(&from);
+    var by: f64 = hip / _AYATSURI_HIP_FOUR;
+    if (kind <= AYATSURI_RUN) { by = hip / _AYATSURI_HIP_TWO; }
+    g.kind = kind;
+    g.feet = shar64_gait_cycle_offset_count(cycle);
+    g.seconds = cycle.cycle_duration_s * f64_sqrt(by);
+    g.stride = cycle.stride_length_m * by;
+    g.down = cycle.duty_factor;
+    g.lift = 0.05 * by;
+    g.within = hip / 2000.0;
+    g.z = 1.0;
+    var at = g;                                      # its address, to count in bytes
+    memcpy(at + offsetof(AyatsuriGait, when), shar64_gait_cycle_offsets(cycle), 8 * g.feet);
+    shar64_gait_drop(&from);
+    return AYATSURI_ERR_NONE;
+}
+
+# How fast the figure has to go for its feet to stay where they are put down, in metres a second.
+#must_use
+fn ayatsuri_steps_speed(c: *AyatsuriClip, g: *AyatsuriGait): f64 { return g.stride / c.length; }
+
+# What is wrong with the gait `g` for `n` legs, or AYATSURI_ERR_NONE.
+fn _ayatsuri_gait_ok(g: *AyatsuriGait, n): i64 {
+    if (n != g.feet || n < 1 || n > 4) { return AYATSURI_ERR_GAIT; }
+    if (!(g.stride >= 0.0 && g.lift >= 0.0 && g.within > 0.0 && g.down >= 0.01 && g.down <= 0.99)) {
+        return AYATSURI_ERR_GAIT;
+    }
+    if (_ayatsuri_near(g.stride) == 0 || _ayatsuri_near(g.lift) == 0 || _ayatsuri_near(g.x) == 0
+      || _ayatsuri_near(g.z) == 0) { return AYATSURI_ERR_GAIT; }
+    if (!(f64_abs(g.x) + f64_abs(g.z) > 0.000000001)) { return AYATSURI_ERR_GAIT; }
+    for (var i = 0; i < n; i = i + 1) { if (!(g.when[i] >= 0.0 && g.when[i] < 1.0)) { return AYATSURI_ERR_GAIT; } }
+    return AYATSURI_ERR_NONE;
+}
+
+# Where the gait goes, as x and z of a way that is 1 long.
+fn _ayatsuri_ahead(g: *AyatsuriGait): (f64, f64) {
+    var way: f64[3];
+    way[0] = g.x;
+    way[1] = 0.0;
+    way[2] = g.z;
+    _ayatsuri_unit3(&way);
+    return (way[0], way[2]);
+}
+
+# Leg `i` of those at `legs`, from 0.
+fn _ayatsuri_leg_at(legs, i): *AyatsuriLimb { return legs + i * sizeof(AyatsuriLimb); }
+
+# How far the body has to go down, in metres, for every leg to reach the ground at both ends of its step with a knee
+# that is still bent by `bend` degrees: 0 when it needn't. Straight legs reach nothing but what is right under them.
+# legs: an array of `n` AyatsuriLimb, in the order of the gait's feet. When a leg is too short for the stride the
+# answer is 0, too, and the rig has the error AYATSURI_ERR_FAR.
+fn ayatsuri_gait_low(g: *AyatsuriGait, legs, n, bend: f64): f64 {
+    var low: f64 = 0.0;
+    if (_ayatsuri_gait_ok(g, n) != AYATSURI_ERR_NONE) { return low; }
+    var ahead, beside = _ayatsuri_ahead(g);
+    var c: f64 = ganita_f64_cos_cr(bend / 2.0 * _AYATSURI_TO_ARC);
+    for (var i = 0; i < n; i = i + 1) {
+        var l: *AyatsuriLimb = _ayatsuri_leg_at(legs, i);
+        if (_ayatsuri_limb_of(l, l.rig) == 0) { continue; }
+        var way: f64[3];
+        var hip: f64[3];
+        var foot: f64[3];
+        var next = l.lower;
+        var h: f64 = 0.0;
+        if (l.half != 0) {
+            next = l.half;
+            h = _ayatsuri_link(l.rig, l.half, l.lower, &way);
+        }
+        var a: f64 = _ayatsuri_link(l.rig, l.upper, next, &way);
+        var b: f64 = _ayatsuri_link(l.rig, l.lower, l.tip, &way);
+        # How far it reaches: see _ayatsuri_half_bend, for h = 0 the law of cosines.
+        var far: f64 = 4.0 * a * b * c * c + 2.0 * h * (a + b) * c + (a - b) * (a - b) + h * h;
+        _ayatsuri_rest(l.rig, l.upper, &hip);
+        _ayatsuri_rest(l.rig, l.tip, &foot);
+        for (var end = -1; end < 2; end = end + 2) {
+            var step: f64 = f64_from(end) * g.down * g.stride / 2.0;
+            var x: f64 = foot[0] - hip[0] + step * ahead;
+            var z: f64 = foot[2] - hip[2] + step * beside;
+            var left: f64 = far - x * x - z * z;
+            if (!(left > 0.0)) {
+                _ayatsuri_blame(l.rig, AYATSURI_ERR_FAR, 0, l.tip);
+                return 0.0;
+            }
+            var down: f64 = hip[1] - foot[1] - f64_sqrt(left);
+            if (down > low) { low = down; }
+        }
+    }
+    return low;
+}
+
+# Where sharira has a foot at the part `s` of its cycle, from 0 when it is put down, and in the cycles before and after:
+# how far ahead of its middle, and how high.
+fn _ayatsuri_tread(steps: *Shar64Gait, s: f64): (f64, f64) {
+    var under: Shar64Vec3;
+    var ahead: Shar64Vec3;
+    var foot: Shar64FootPlacement;
+    shar64_vec3_zero(&under);
+    shar64_vec3_new(&ahead, 0.0, 0.0, 1.0);
+    shar64_gait_foot_placements(steps, s, &under, &ahead, &foot, 1);
+    var at: *Shar64Vec3 = _shar64_foot_placement_ground_position_at(&foot);
+    return (at.z, at.y);
+}
+
+# Where the foot `f` is after `seconds`, the address of an f64, and how far it may get from there: 4 f64 at `out`, a way
+# for AyatsuriPath. In the air a tenth of its height comes on top, so that it still doesn't go into the ground.
+fn _ayatsuri_foot_way(f: *AyatsuriFoot, seconds: *f64, out: *f64): i64 {
+    var ahead, high = _ayatsuri_tread(f.steps, seconds[0] / f.length - f.when);
+    out[0] = f.rest[0] + ahead * f.x;
+    out[1] = f.rest[1] + high * f.rise;
+    out[2] = f.rest[2] + ahead * f.z;
+    var g: *AyatsuriGait = f.gait;
+    out[3] = g.within + high * f.rise / 10.0;
+    return 0;
+}
+
+# The time at the part `s` of a cycle of `long` seconds, as an f32's bits.
+fn _ayatsuri_part_time(long: f64, s: f64): i64 {
+    var part: f64 = s;
+    if (part >= 1.0) { part = part - 1.0; }
+    return f32_from(long * part + 0.0) & 0xFFFFFFFF;
+}
+
+# Lets the leg `l` step in the movement `c`, as foot `i` of the gait `g` and as sharira's `steps` says. An error code.
+fn _ayatsuri_leg_steps(c: *AyatsuriClip, g: *AyatsuriGait, l: *AyatsuriLimb, i, steps: *Shar64Gait): i64 {
+    var f: AyatsuriFoot;
+    var h: AyatsuriPath;
+    var times: AyatsuriBuf;
+    memset(&h, 0, sizeof(AyatsuriPath));
+    memset(&times, 0, sizeof(AyatsuriBuf));
+    f.gait = g;
+    f.steps = steps;
+    f.length = c.length;
+    f.when = g.when[i];
+    f.rise = 0.0;
+    var ahead, high = _ayatsuri_tread(steps, (1.0 + g.down) / 2.0);      # in the middle of its way through the air
+    if (high > 0.0) { f.rise = g.lift / high; }
+    var x, z = _ayatsuri_ahead(g);
+    f.x = x;
+    f.z = z;
+    _ayatsuri_rest(l.rig, l.tip, _ayatsuri_f64s(&f + offsetof(AyatsuriFoot, rest)));
+    h.clip = c;
+    h.limb = l;
+    h.way = &_ayatsuri_foot_way;
+    h.with = &f;
+    # A key at both ends, and where the foot is put down and lifted.
+    var ok = _ayatsuri_time_add(&times, 0) == 1 && _ayatsuri_time_add(&times, f32_from(c.length) & 0xFFFFFFFF) == 1
+    && _ayatsuri_time_add(&times, _ayatsuri_part_time(c.length, g.when[i])) == 1
+    && _ayatsuri_time_add(&times, _ayatsuri_part_time(c.length, g.when[i] + g.down)) == 1;
+    var bad = AYATSURI_ERR_MEMORY;
+    if (ok == 1) { bad = _ayatsuri_along_path(&h, &times); }
+    _ayatsuri_buf_drop(&times);
+    return bad;
+}
+
+# Lets the `n` legs at `legs`, an array of AyatsuriLimb in the order of the gait's feet, step once each in the movement
+# `c`, which is one cycle of the gait, however long it is. The feet go around where they are at rest, on the ground.
+# What the body does in the movement by then, they allow for. An error code, which the rig keeps with the foot that it
+# is about: AYATSURI_ERR_FAR when the body stands too high (see ayatsuri_gait_low).
+fn ayatsuri_steps(c: *AyatsuriClip, g: *AyatsuriGait, legs, n): i64 {
+    if (c == 0) { return AYATSURI_ERR_RIG; }
+    var r: *AyatsuriRig = c.rig;
+    if (r.error != AYATSURI_ERR_NONE) { return r.error; }
+    var bad = _ayatsuri_gait_ok(g, n);
+    if (bad != AYATSURI_ERR_NONE) { return _ayatsuri_blame(r, bad, c.name, 0); }
+    var cycle: Shar64GaitCycle;
+    var steps: Shar64Gait;
+    shar64_gait_cycle_new(&cycle, 0, 1.0, g.down, 2.0 * g.down * g.stride);
+    var t, e = shar64_gait_cycle_push_offset(&cycle, 0.0);
+    if (t == Err) { return _ayatsuri_blame(r, AYATSURI_ERR_MEMORY, c.name, 0); }
+    t, e = shar64_gait_new(&steps, "steps", 5, 0, 0.0, 0.0, &cycle);
+    if (t == Err) {
+        shar64_gait_cycle_drop(&cycle);
+        return _ayatsuri_blame(r, AYATSURI_ERR_MEMORY, c.name, 0);
+    }
+    for (var i = 0; i < n && bad == AYATSURI_ERR_NONE; i = i + 1) {
+        var l: *AyatsuriLimb = _ayatsuri_leg_at(legs, i);
+        if (_ayatsuri_limb_of(l, r) == 0) { bad = _ayatsuri_blame(r, AYATSURI_ERR_LIMB, c.name, 0); }
+        else {
+            bad = _ayatsuri_leg_steps(c, g, l, i, &steps);
+            if (bad != AYATSURI_ERR_NONE) { _ayatsuri_blame(r, bad, c.name, l.tip); }
+        }
+    }
+    shar64_gait_drop(&steps);
+    return bad;
+}

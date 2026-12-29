@@ -1,0 +1,430 @@
+# step.tcyr — feet that stay where they are put down, in six gaits, and hands that stay where they are held. Where a
+# foot has to be comes from a formula and not from sharira: in the world, a foot that is down doesn't move.
+
+include "tests/model.cyr"
+
+# The names of the gaits, by their numbers.
+fn gait_name(kind): cstring {
+    if (kind == AYATSURI_WALK) { return "walk"; }
+    if (kind == AYATSURI_RUN) { return "run"; }
+    if (kind == AYATSURI_WALK_ON_FOUR) { return "walk on four"; }
+    if (kind == AYATSURI_TROT) { return "trot"; }
+    if (kind == AYATSURI_CANTER) { return "canter"; }
+    return "gallop";
+}
+
+# What `slip` found: how far a foot that is down was from its place, and its toe, a quarter of the leg away; and the
+# lowest and the highest that one in the air was.
+struct Slip { off: f64; toe: f64; low: f64; high: f64; }
+
+# Looks at every foot of the movement at `looks` moments while it is down and as many while it isn't, in the cycle that
+# begins at `start` seconds. A foot that is down stays at (its place at rest) + (speed times the moment it was put down)
+# + down * stride / 2 on the way. The time in the cycle is taken as a game does, from the seconds since it began.
+fn slip(c: *AyatsuriClip, g: *AyatsuriGait, legs, looks, start: f64, s: *Slip) {
+    var r: *AyatsuriRig = c.rig;
+    var p: AyatsuriPose;
+    ayatsuri_pose(&p, r);
+    s.off = 0.0;
+    s.toe = 0.0;
+    s.low = 1000.0;
+    s.high = 0.0;
+    var long: f64 = ayatsuri_clip_length(c);
+    var speed: f64 = ayatsuri_steps_speed(c, g);
+    var norm: f64 = f64_sqrt(g.x * g.x + g.z * g.z);
+    for (var i = 0; i < g.feet; i = i + 1) {
+        var l: *AyatsuriLimb = _ayatsuri_leg_at(legs, i);
+        var rest: f64[3];
+        ayatsuri_bone_place(r, l.tip, &rest);
+        var hip: f64[3];
+        ayatsuri_bone_place(r, l.upper, &hip);
+        var on: f64 = (hip[1] - rest[1]) / 4.0 * l.z;                    # they hang down, with knees along Z
+        for (var k = 0; k < looks; k = k + 1) {
+            var part: f64 = (f64_from(k) + 0.5) / f64_from(looks);
+            var since: f64 = part * g.down * long;                       # that the foot is down
+            var time: f64 = start + g.when[i] * long + since;
+            var x: f64[3];
+            var toe: f64[3];
+            ayatsuri_at(c, time - f64_floor(time / long) * long, &p);
+            ayatsuri_where(&p, l.tip, &x);
+            ayatsuri_follow(&p, l.tip, rest[0], rest[1], rest[2] + on, &toe);
+            var ahead: f64 = g.down * g.stride / 2.0 - speed * since;    # of its place at rest
+            var dx: f64 = x[0] - rest[0] - ahead * g.x / norm;
+            var dy: f64 = x[1] - rest[1];
+            var dz: f64 = x[2] - rest[2] - ahead * g.z / norm;
+            s.off = worse(s.off, f64_sqrt(dx * dx + dy * dy + dz * dz));
+            dx = toe[0] - rest[0] - ahead * g.x / norm;
+            dy = toe[1] - rest[1];
+            dz = toe[2] - rest[2] - on - ahead * g.z / norm;
+            s.toe = worse(s.toe, f64_sqrt(dx * dx + dy * dy + dz * dz));
+            time = start + (g.when[i] + g.down) * long + part * (1.0 - g.down) * long;
+            ayatsuri_at(c, time - f64_floor(time / long) * long, &p);
+            ayatsuri_where(&p, l.tip, &x);
+            if (x[1] - rest[1] < s.low) { s.low = x[1] - rest[1]; }
+            if (x[1] - rest[1] > s.high) { s.high = x[1] - rest[1]; }
+        }
+    }
+    ayatsuri_pose_drop(&p);
+    return 0;
+}
+
+# The bend of the limb in the pose, in degrees from straight.
+fn bend_of(p: *AyatsuriPose, l: *AyatsuriLimb): f64 {
+    var a: f64[3];
+    var b: f64[3];
+    var k: f64[3];
+    ayatsuri_where(p, l.upper, &a);
+    ayatsuri_where(p, l.lower, &k);
+    var j: f64[3];                                   # where the upper bone ends
+    memcpy(&j, &k, 24);
+    if (l.half != 0) { ayatsuri_where(p, l.half, &j); }
+    ayatsuri_where(p, l.tip, &b);
+    for (var i = 0; i < 3; i = i + 1) { a[i] = j[i] - a[i]; b[i] = b[i] - k[i]; }
+    _ayatsuri_unit3(&a);
+    _ayatsuri_unit3(&b);
+    return ganita_f64_acos_cr(_ayatsuri_dot3(&a, &b)) / 0.017453292519943295;
+}
+
+# 1 when the turns of bone `id` have a key within a microsecond of `seconds`.
+fn key_near(c: *AyatsuriClip, id, seconds: f64): i64 {
+    var b: *AyatsuriBuf = _ayatsuri_tracks(c);
+    for (var i = 0; i < b.len; i = i + 1) {
+        var t: *AyatsuriTrack = _ayatsuri_track_at(c, i);
+        if (t.bone != id || t.part != AYATSURI_TURN) { continue; }
+        for (var j = 0; j < turn_keys(c, id); j = j + 1) {
+            var k: *AyatsuriKey = _ayatsuri_key_at(t, j);
+            if (f64_abs(f32_to(k.time) - seconds) < 0.000001) { return 1; }
+        }
+    }
+    return 0;
+}
+
+# Every gait with legs for it.
+fn gaits() {
+    for (var kind = 0; kind < 6; kind = kind + 1) {
+        var r: AyatsuriRig;
+        var g: AyatsuriGait;
+        var legs: u8[512];
+        var s: Slip;
+        ayatsuri_init(&r);
+        test_group(gait_name(kind));
+        var n = 4;
+        var hip: f64 = 1.2;
+        if (kind < 2) { n = 2; hip = 0.9; }
+        var body = legs_of(&r, &legs, n, hip, 0.0);
+        assert_eq(ayatsuri_gait(&g, kind, hip), 0, "there is such a gait");
+        assert_eq(g.feet, n, "for so many feet");
+        var c: *AyatsuriClip = ayatsuri_clip(&r, gait_name(kind), g.seconds);
+        var low: f64 = ayatsuri_gait_low(&g, &legs, n, 15.0);
+        lowered(c, body, low);
+        assert_eq(ayatsuri_steps(c, &g, &legs, n), 0, "and these legs can do it");
+        slip(c, &g, &legs, 2000, 0.0, &s);
+        var foot: *AyatsuriLimb = _ayatsuri_leg_at(&legs, 0);
+        told("speed in metres a second", ayatsuri_steps_speed(c, &g));
+        told("the body goes down by, in millimetres", low * 1000.0);
+        told("keys of a leg", f64_from(turn_keys(c, foot.upper)));
+        told("a foot that is down slips by, in millimetres", s.off * 1000.0);
+        told("the lowest that one in the air is, in millimetres", s.low * 1000.0);
+        told("the highest, in millimetres", s.high * 1000.0);
+        assert(s.off <= g.within * 1.02, "a foot that is down stays where it is, within what was asked");
+        assert(s.off < 0.001, "and within a millimetre");
+        assert(s.toe <= g.within * 1.02, "and its toe with it");
+        assert(turn_keys(c, foot.upper) < 70, "without more keys than it takes");
+        assert(s.low >= -g.within, "one in the air doesn't go into the ground");
+        assert(f64_abs(s.high - g.lift) < 0.11 * g.lift + g.within, "and is lifted as high as it should");
+        # Where it is put down the knee is as straight as it gets, and that is what the body went down for.
+        var p: AyatsuriPose;
+        ayatsuri_pose(&p, &r);
+        ayatsuri_at(c, g.when[0] * ayatsuri_clip_length(c), &p);
+        assert(f64_abs(bend_of(&p, foot) - 15.0) < 0.001, "the knee bends by 15 degrees when the foot comes down");
+        # The end is the beginning.
+        var one = fl_alloc(sizeof(SrJoint) * ayatsuri_bones(&r));
+        var two = fl_alloc(sizeof(SrJoint) * ayatsuri_bones(&r));
+        ayatsuri_at(c, 0.0, &p);
+        ayatsuri_joints(&p, one);
+        ayatsuri_at(c, ayatsuri_clip_length(c), &p);
+        ayatsuri_joints(&p, two);
+        assert_eq(memeq(one, two, sizeof(SrJoint) * ayatsuri_bones(&r)), 1, "its end is its beginning, bit for bit");
+        fl_free(one);
+        fl_free(two);
+        # After ten hours, in the first cycle that begins then.
+        var first: f64 = s.off;
+        var long: f64 = ayatsuri_clip_length(c);
+        slip(c, &g, &legs, 2000, f64_ceil(36000.0 / long) * long, &s);
+        assert(f64_abs(s.off - first) < 0.0000001, "after ten hours a foot is as still as at the beginning");
+        ayatsuri_pose_drop(&p);
+        ayatsuri_drop(&r);
+    }
+    return 0;
+}
+
+# The farthest that the end of the limb is from (x, y, z) between two times of the movement, at 1000 moments.
+fn holds(c: *AyatsuriClip, l: *AyatsuriLimb, from: f64, to: f64, x: f64, y: f64, z: f64): f64 {
+    var p: AyatsuriPose;
+    ayatsuri_pose(&p, c.rig);
+    var worst: f64 = 0.0;
+    for (var i = 0; i <= 1000; i = i + 1) {
+        var a: f64[3];
+        ayatsuri_at(c, from + (to - from) * f64_from(i) / 1000.0, &p);
+        ayatsuri_where(&p, l.tip, &a);
+        a[0] = a[0] - x;
+        a[1] = a[1] - y;
+        a[2] = a[2] - z;
+        worst = worse(worst, f64_sqrt(_ayatsuri_dot3(&a, &a)));
+    }
+    ayatsuri_pose_drop(&p);
+    return worst;
+}
+
+# A trunk that leans, with an arm: the number of its hips.
+fn trunk(r: *AyatsuriRig, arm: *AyatsuriLimb): i64 {
+    ayatsuri_drop(r);
+    var hips = ayatsuri_bone(r, "hips", 0, 0.0, 1.0, 0.0);
+    var upper = ayatsuri_bone(r, "upper arm", hips, 0.2, 1.5, 0.0);
+    var fore = ayatsuri_bone(r, "forearm", upper, 0.5, 1.5, 0.0);
+    var hand = ayatsuri_bone(r, "hand", fore, 0.75, 1.5, 0.0);
+    ayatsuri_limb(arm, r, upper, hand, 0.0, 0.0, -1.0);
+    return hips;
+}
+
+# Runs the suite.
+fn main() {
+    begin();
+    var r: AyatsuriRig;
+    var g: AyatsuriGait;
+    var s: Slip;
+    var legs: u8[512];
+    var p: AyatsuriPose;
+    var x: f64[3];
+    ayatsuri_init(&r);
+    gaits();
+
+    test_group("steps for any size");
+    ayatsuri_gait(&g, AYATSURI_TROT, 1.2);
+    assert(g.stride == 2.5 && g.seconds == 0.8 && g.down == 0.5, "sharira's trot for a horse");
+    ayatsuri_gait(&g, AYATSURI_TROT, 0.3);
+    assert(f64_abs(g.stride - 0.625) < 0.000000000000001 && f64_abs(g.seconds - 0.4) < 0.000000000000001,
+        "a quarter of its size: a quarter of the way in half of the time");
+    assert(f64_abs(g.lift - 0.0125) < 0.000000000000001, "and a quarter as high");
+    ayatsuri_gait(&g, AYATSURI_WALK, 0.9);
+    assert(g.stride == 1.4 && g.seconds == 1.0 && g.down == 0.6, "sharira's walk for a person");
+    # Legs that are ten times and a tenth as long, to the side, askew, and with a bone in each joint.
+    for (var way = 0; way < 4; way = way + 1) {
+        ayatsuri_drop(&r);
+        var hip: f64 = 1.2;
+        var half: f64 = 0.0;
+        if (way == 0) { hip = 12.0; }
+        if (way == 1) { hip = 0.12; }
+        if (way == 3) { half = 0.1; }
+        var body = legs_of(&r, &legs, 4, hip, half);
+        ayatsuri_gait(&g, AYATSURI_CANTER, hip);
+        if (way == 2) { g.x = -3.0; g.z = 1.0; }
+        var c: *AyatsuriClip = ayatsuri_clip(&r, "canter", g.seconds);
+        lowered(c, body, ayatsuri_gait_low(&g, &legs, 4, 20.0));
+        assert_eq(ayatsuri_steps(c, &g, &legs, 4), 0, "any legs can do it");
+        slip(c, &g, &legs, 500, 0.0, &s);
+        assert(s.off <= g.within * 1.02, "and their feet stay");
+        assert(s.toe <= g.within * 1.02, "with their toes");
+        # The body goes down for just what was said.
+        ayatsuri_pose(&p, &r);
+        ayatsuri_at(c, g.when[2] * ayatsuri_clip_length(c), &p);
+        assert(f64_abs(bend_of(&p, _ayatsuri_leg_at(&legs, 2)) - 20.0) < 0.001, "the knee bends by 20 degrees");
+        ayatsuri_pose_drop(&p);
+    }
+
+    test_group("a body that moves");
+    ayatsuri_drop(&r);
+    var body = legs_of(&r, &legs, 4, 1.2, 0.0);
+    ayatsuri_gait(&g, AYATSURI_TROT, 1.2);
+    var c: *AyatsuriClip = ayatsuri_clip(&r, "trot", g.seconds);
+    var low: f64 = ayatsuri_gait_low(&g, &legs, 4, 15.0) + 0.1;
+    # Up and down twice, and a nod and a sway in the meantime, softly.
+    ayatsuri_ease(c, AYATSURI_SOFT);
+    for (var i = 0; i < 5; i = i + 1) {
+        var sign: f64 = f64_from(1 - 2 * (i % 2));
+        ayatsuri_key_move(c, body, g.seconds * f64_from(i) / 4.0, 0.01 * sign, 0.02 * sign - low, 0.0);
+    }
+    ayatsuri_key_turn(c, body, g.seconds / 2.0, AYATSURI_X, 2.0);
+    ayatsuri_key_turn(c, body, g.seconds / 2.0, AYATSURI_Y, 9.0);
+    assert_eq(ayatsuri_steps(c, &g, &legs, 4), 0, "the legs follow it");
+    slip(c, &g, &legs, 2000, 0.0, &s);
+    told("under a body that bounces, nods and sways a foot slips by, in millimetres", s.off * 1000.0);
+    told("and its toe by", s.toe * 1000.0);
+    assert(s.off <= g.within * 1.02 && s.toe <= g.within * 1.02, "and the feet stay all the same");
+    # A key lies where a foot is put down and where it is lifted.
+    var steps_of: *AyatsuriLimb = _ayatsuri_leg_at(&legs, 1);
+    assert_eq(key_near(c, steps_of.lower, 0.5 * g.seconds) + key_near(c, steps_of.lower, 0.0), 2,
+        "with a key at both ends of a step");
+
+    test_group("legs that lean");
+    # The feet in front stand under the hips and those behind 0.3 m ahead of them, so that these reach far in front.
+    ayatsuri_drop(&r);
+    body = ayatsuri_bone(&r, "body", 0, 0.0, 1.25, 0.0);
+    for (var i = 0; i < 4; i = i + 1) {
+        var text: u8[32];
+        var place: f64 = 0.2 - 0.4 * f64_from(i % 2);
+        var lean: f64 = 0.15 * f64_from(1 - i / 2);
+        fmt_int_buf(i, &text);
+        text[1] = 97;
+        text[2] = 0;
+        var upper = ayatsuri_bone(&r, &text, body, place, 1.2, 0.0);
+        text[1] = 98;
+        var lower = ayatsuri_bone(&r, &text, upper, place, 0.65, lean);
+        text[1] = 99;
+        var foot = ayatsuri_bone(&r, &text, lower, place, 0.1, 2.0 * lean);
+        ayatsuri_limb(_ayatsuri_leg_at(&legs, i), &r, upper, foot, 0.0, 0.0, 1.0);
+        ayatsuri_limb_level(_ayatsuri_leg_at(&legs, i));
+    }
+    ayatsuri_gait(&g, AYATSURI_TROT, 1.2);
+    for (var way = 1; way > -2; way = way - 2) {
+        g.z = f64_from(way);
+        var text: u8[32];
+        fmt_int_buf(way, &text);
+        c = ayatsuri_clip(&r, &text, g.seconds);
+        lowered(c, body, ayatsuri_gait_low(&g, &legs, 4, 15.0));
+        assert_eq(ayatsuri_steps(c, &g, &legs, 4), 0, "they step, too, forwards and backwards");
+        slip(c, &g, &legs, 500, 0.0, &s);
+        assert(s.off <= g.within * 1.02, "and stay");
+        var front: *AyatsuriLimb = _ayatsuri_leg_at(&legs, 0);
+        ayatsuri_pose(&p, &r);
+        var tight: f64 = 180.0;
+        for (var i = 0; i <= 1000; i = i + 1) {
+            ayatsuri_at(c, g.seconds * f64_from(i) / 1000.0, &p);
+            if (bend_of(&p, front) < tight) { tight = bend_of(&p, front); }
+        }
+        assert(f64_abs(tight - 15.0) < 0.01, "the leg that reaches farthest still bends by 15 degrees");
+        ayatsuri_pose_drop(&p);
+    }
+
+    test_group("a hand on a lever");
+    var arm: AyatsuriLimb;
+    var hips = trunk(&r, &arm);
+    c = ayatsuri_clip(&r, "lean", 2.0);
+    ayatsuri_ease(c, AYATSURI_SOFT);
+    ayatsuri_key_turn(c, hips, 0.8, AYATSURI_X, 25.0);
+    ayatsuri_key_turn(c, hips, 1.4, AYATSURI_Y, 20.0);
+    ayatsuri_key_move(c, hips, 1.0, 0.0, -0.1, 0.0);
+    ayatsuri_ease(c, AYATSURI_EVEN);
+    ayatsuri_key_turn(c, arm.upper, 0.1, AYATSURI_Z, 5.0);               # before, and this one stays
+    ayatsuri_key_turn(c, arm.upper, 1.0, AYATSURI_Z, 80.0);              # and this one goes,
+    ayatsuri_key_turn(c, arm.upper, 1.9, AYATSURI_Z, 5.0);               # and after it, this one stays, too
+    # A twitch of the body so short that nobody would see it who only looks now and then.
+    for (var i = 0; i < 3; i = i + 1) {
+        ayatsuri_key_move(c, hips, 1.301 + 0.004 * f64_from(i), 0.02 * f64_from(i % 2), 0.0, 0.0);
+    }
+    assert_eq(ayatsuri_hold(c, &arm, 0.5, 1.75, 0.3, 1.3, 0.35, 0.001), 0, "a hand is held for a while");
+    var worst: f64 = holds(c, &arm, 0.5, 1.75, 0.3, 1.3, 0.35);
+    told("it leaves its place by, in millimetres", worst * 1000.0);
+    told("with so many keys", f64_from(turn_keys(c, arm.upper) - 2));
+    assert(worst <= 0.00102, "it stays within the millimetre");
+    ayatsuri_pose(&p, &r);
+    ayatsuri_at(c, 0.1, &p);
+    ayatsuri_follow(&p, arm.upper, 0.2, 1.6, 0.0, &x);
+    ayatsuri_rest(&p);
+    var few = turn_keys(c, arm.upper);
+    ayatsuri_hold(c, &arm, 0.5, 1.75, 0.3, 1.3, 0.35, 0.001);
+    assert_eq(turn_keys(c, arm.upper), few, "asked again, it takes as many keys as before");
+    assert_eq(ayatsuri_hold(c, &arm, 0.5, 1.75, 0.3, 1.3, 0.35, 0.00001), 0, "and again, a hundred times nearer");
+    assert(holds(c, &arm, 0.5, 1.75, 0.3, 1.3, 0.35) <= 0.0000105, "it does that, too");
+    assert(turn_keys(c, arm.upper) > 6 * few && turn_keys(c, arm.upper) < 16 * few, "with about ten times the keys");
+    ayatsuri_hold(c, &arm, 0.5, 1.75, 0.3, 1.3, 0.35, 0.001);
+    assert_eq(turn_keys(c, arm.upper), few, "and when a millimetre is enough again, they go");
+    var y: f64[3];
+    ayatsuri_at(c, 0.1, &p);
+    ayatsuri_follow(&p, arm.upper, 0.2, 1.6, 0.0, &y);
+    assert_eq(memeq(&x, &y, 24), 1, "a key before that time is still there");
+    assert_eq(key_near(c, arm.upper, 1.9), 1, "and one after it");
+    c = ayatsuri_clip(&r, "touch", 1.0);
+    ayatsuri_ease(c, AYATSURI_SOFT);
+    assert_eq(ayatsuri_hold(c, &arm, 0.5, 0.5, 0.3, 1.3, 0.35, 0.001), 0, "a hand that touches something once");
+    assert_eq(turn_keys(c, arm.upper), 1, "needs one key");
+    ayatsuri_at(c, 0.125, &p);
+    var early: *AyatsuriChange = _ayatsuri_change_at(&p, arm.upper);
+    var slow: f64 = 2.0 * ganita_f64_acos_cr(early.qw);
+    ayatsuri_at(c, 0.5, &p);
+    ayatsuri_where(&p, arm.tip, &x);
+    assert(f64_abs(x[0] - 0.3) + f64_abs(x[1] - 1.3) + f64_abs(x[2] - 0.35) < 0.0000005, "is there then");
+    var fast: f64 = 2.0 * ganita_f64_acos_cr(early.qw);
+    assert(slow < 0.2 * fast, "and gets there softly");             # a quarter of the way: 5/32 of the turn
+
+    test_group("what can't be done");
+    ayatsuri_drop(&r);
+    body = legs_of(&r, &legs, 4, 1.2, 0.0);
+    var none: f64 = 0.0;
+    none = none / none;
+    for (var i = 0; i < 16; i = i + 1) {
+        var want = AYATSURI_ERR_GAIT;
+        var got = 0;
+        var text: u8[32];
+        if (r.lost != 0) { fl_free(r.lost); }
+        if (r.within != 0) { fl_free(r.within); }
+        r.lost = 0;
+        r.within = 0;
+        r.error = AYATSURI_ERR_NONE;
+        ayatsuri_gait(&g, AYATSURI_TROT, 1.2);
+        fmt_int_buf(i, &text);
+        c = ayatsuri_clip(&r, &text, g.seconds);
+        lowered(c, body, 0.3);
+        var l: *AyatsuriLimb = _ayatsuri_leg_at(&legs, 1);
+        if (i == 0) { g.stride = none; }
+        if (i == 1) { g.down = 1.0; }
+        if (i == 2) { g.within = 0.0; }
+        if (i == 3) { g.lift = -0.1; }
+        if (i == 4) { g.z = 0.0; }
+        if (i == 5) { g.when[2] = 1.0; }
+        if (i == 6) { lowered(c, body, -0.3); want = AYATSURI_ERR_FAR; }                 # it stands on straight legs
+        if (i == 7) { lowered(c, body, 0.804); want = AYATSURI_ERR_SIDE; }               # hips as low as the feet
+        if (i == 8) { g.within = 0.000000001; want = AYATSURI_ERR_CLOSE; }
+        if (i < 9) { got = ayatsuri_steps(c, &g, &legs, 4); }
+        if (i == 9) { got = ayatsuri_steps(c, &g, &legs, 2); }
+        if (i == 10) { got = ayatsuri_hold(c, l, 0.5, 0.4, 0.0, 0.0, 0.0, 0.001); want = AYATSURI_ERR_TIME; }
+        if (i == 11) { got = ayatsuri_hold(c, l, 0.5, 9.0, 0.0, 0.0, 0.0, 0.001); want = AYATSURI_ERR_TIME; }
+        if (i == 12) { got = ayatsuri_hold(c, l, 0.0, 0.4, none, 0.0, 0.0, 0.001); want = AYATSURI_ERR_PLACE; }
+        if (i == 13) { got = ayatsuri_hold(c, l, 0.0, 0.4, 0.0, 0.0, 0.0, none); want = AYATSURI_ERR_CLOSE; }
+        if (i == 14) { got = ayatsuri_hold(c, l, 0.0, 0.4, 0.0, -1.0, 0.0, 0.001); want = AYATSURI_ERR_FAR; }
+        if (i == 15) {
+            var made: AyatsuriLimb;
+            memset(&made, 0, sizeof(AyatsuriLimb));
+            got = ayatsuri_hold(c, &made, 0.0, 0.4, 0.0, 0.0, 0.0, 0.001);
+            want = AYATSURI_ERR_LIMB;
+        }
+        assert_eq(got, want, ayatsuri_error_text(want));
+        assert_eq(ayatsuri_error(&r), want, "and the rig keeps it");
+        assert_streq(ayatsuri_error_clip(&r), &text, "with the movement");
+        if (i == 6) { assert_streq(ayatsuri_error_name(&r), "0 foot", "and the foot"); }
+    }
+    assert_eq(ayatsuri_gait(&g, 6, 1.0), AYATSURI_ERR_GAIT, "there are six gaits");
+    assert_eq(ayatsuri_gait(&g, AYATSURI_TROT, 0.0), AYATSURI_ERR_GAIT, "and none without legs");
+    ayatsuri_drop(&r);
+    legs_of(&r, &legs, 4, 1.2, 0.0);
+    ayatsuri_gait(&g, AYATSURI_TROT, 1.2);
+    g.stride = 9.0;
+    assert(ayatsuri_gait_low(&g, &legs, 4, 15.0) == 0.0, "no body goes down far enough for a stride of 9 metres");
+    assert_eq(ayatsuri_error(&r), AYATSURI_ERR_FAR, "and the rig says so");
+
+    test_group("memory that is refused");
+    var tries = 0;
+    var steps = 0;
+    var done = 0;
+    while (done == 0 && steps < 3000) {
+        ayatsuri_drop(&r);
+        body = legs_of(&r, &legs, 4, 1.2, 0.0);
+        ayatsuri_gait(&g, AYATSURI_TROT, 1.2);
+        g.within = 0.01;
+        c = ayatsuri_clip(&r, "trot", g.seconds);
+        lowered(c, body, 0.3);
+        fl_fail_after(steps);
+        var ok = ayatsuri_steps(c, &g, &legs, 4);
+        fl_fail_after(-1);
+        if (ok == AYATSURI_ERR_NONE) { done = 1; }
+        elif (ok == AYATSURI_ERR_MEMORY && ayatsuri_error(&r) == ok) { tries = tries + 1; }
+        steps = steps + 1 + steps / 8;
+    }
+    assert(done == 1 && tries > 20, "each time it is the error");
+    ayatsuri_pose_drop(&p);
+    ayatsuri_drop(&r);
+    settle();
+    return verdict();
+}
+
+var r = main();
+sys_exit_group(r);

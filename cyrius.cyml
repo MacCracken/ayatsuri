@@ -42,6 +42,8 @@ modules = [
     "src/bend.cyr",
     "src/check.cyr",
     "src/reach.cyr",
+    "src/hold.cyr",
+    "src/step.cyr",
     "src/glb.cyr",
     "src/run.cyr",
 ]
