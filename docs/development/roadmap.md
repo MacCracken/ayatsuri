@@ -144,6 +144,7 @@ It waits for **W7**, kiran's port. When that is done earlier, this comes earlier
 
 - [ ] **7.1 kiran's `AnimState` mixes through this library** ([ADR 0009](../adr/0009-kirans-animstate-is-ported-as-it-is.md)).
   - *Done when* a scene with a fade shows the poses that 5.4 gives, bit for bit, and a scene that has only one movement plays as before.
+  - *Needs first* a rig and movements made from a file that soorat has loaded. Until then only what a program makes itself can be mixed (0.4.0), and a game that loads its figures plays one movement at a time with soorat.
   - *Waits for* **W7**. If R7 is decided as a conflict in kiran's port plan, "once" ends there as well; if not, a scene that wants it takes it from here.
 - [ ] **7.2 On the screen.** soorat draws the bent model.
   - *Done when* a picture from the graphics card agrees with one of 1.3's bent mesh, drawn as a plain model, in all but 25 of 10,000 pixels, katachi's limit for its approved pictures.

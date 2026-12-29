@@ -1,6 +1,6 @@
 # Several movements in a game
 
-A figure walks, breaks into a run, waves meanwhile and stands still. Its movements are made once ([movements](movements.md), [steps](steps.md)), and this is about playing them. All of it is in the first bundle, `dist/ayatsuri.cyr`, which has no modeler in it.
+A figure walks, breaks into a run, waves meanwhile and stands still. Its movements are made once ([movements](movements.md), [steps](steps.md)), and this is about playing them. All of it is in the first bundle, `dist/ayatsuri.cyr`, which has no modeler in it. It plays movements that the program makes itself. Those of a glTF file that a game loads can't be mixed yet ([roadmap](../development/roadmap.md#060--in-the-engine)).
 
 ![A person in twelve moments: walking, running, waving while running, and standing](../images/person.png)
 
