@@ -12,8 +12,8 @@
 # The first error stays in the skin, as in a rig, and nothing is bound after it. What is refused changes nothing.
 
 # The bones of one vertex: how many, and for each its number and its weight. lost: how much of the weight that it got
-# from its shape belonged to others than these.
-struct AyatsuriHold { many; bone: i64[4]; weight: f64[4]; lost: f64; }
+# from its shape belonged to others than these, and `fifth` the first of those, or 0.
+struct AyatsuriHold { many; bone: i64[4]; weight: f64[4]; lost: f64; fifth; }
 
 # mesh: the address of the KatachiMesh. holds: an AyatsuriHold for every vertex of the mesh, by its number there; still:
 # where each of them was when the skin was made, 3 f64. ends: an AyatsuriEnd for every bone (src/warm.cyr), or none.
@@ -61,6 +61,12 @@ fn _ayatsuri_slip(s: *AyatsuriSkin, code, part, vertex): i64 {
         s.error_vertex = vertex;
     }
     return code;
+}
+
+# The same about bone `id`.
+fn _ayatsuri_slip_bone(s: *AyatsuriSkin, code, part, vertex, id): i64 {
+    if (s.error == AYATSURI_ERR_NONE) { s.error_bone = id; }
+    return _ayatsuri_slip(s, code, part, vertex);
 }
 
 # Makes `s` a skin for the finished rig `r` and the finished KatachiMesh `m`, in which no vertex follows a bone yet. As
@@ -239,7 +245,7 @@ fn ayatsuri_bind_run(s: *AyatsuriSkin, part, a, b, begin: *f64, end: *f64): i64 
                 var k = _ayatsuri_among(h, b);
                 if (change == 0) {
                     if (k < 0 && t < 1.0 && h.many == AYATSURI_MOST_HOLDS) {
-                        return _ayatsuri_slip(s, AYATSURI_ERR_FOUR, p, v);
+                        return _ayatsuri_slip_bone(s, AYATSURI_ERR_FOUR, p, v, b);
                     }
                     continue;
                 }
@@ -278,7 +284,7 @@ fn ayatsuri_bind_vertex(s: *AyatsuriSkin, part, vertex, n, bones: *i64, shares: 
     if (part < 1 || part > katachi_parts(s.mesh)) { return _ayatsuri_slip(s, AYATSURI_ERR_PART, 0, -1); }
     var at = katachi_vertex_number(s.mesh, part, vertex);
     if (at < 0) { return _ayatsuri_slip(s, AYATSURI_ERR_VERTEX, part, -1); }
-    if (n > AYATSURI_MOST_HOLDS) { return _ayatsuri_slip(s, AYATSURI_ERR_FOUR, part, vertex); }
+    if (n > AYATSURI_MOST_HOLDS) { return _ayatsuri_slip_bone(s, AYATSURI_ERR_FOUR, part, vertex, bones[4]); }
     var made: AyatsuriHold;
     memset(&made, 0, sizeof(AyatsuriHold));
     var sum: f64 = 0.0;

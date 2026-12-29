@@ -59,6 +59,7 @@ fn _ayatsuri_four(of: *f64, step, bones, h: *AyatsuriHold): i64 {
     }
     h.many = AYATSURI_MOST_HOLDS;
     h.lost = 1.0 - kept;
+    h.fifth = bone[4];
     if (h.lost < _AYATSURI_FAINT) { h.lost = 0.0; }
     return _ayatsuri_settle(h);
 }

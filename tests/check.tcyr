@@ -1,0 +1,214 @@
+# check.tcyr — what is wrong with a rig: for each of the four mistakes one that has it, and one that just doesn't.
+
+include "tests/model.cyr"
+
+# A tube of 1 m and two bones that meet in its middle, "lower" and "upper", with the weights going over within `half`
+# metres on both sides of that. An odd number of rings has one at the joint, an even one has faces there. The skin's
+# part.
+fn arm(m: *KatachiMesh, r: *AyatsuriRig, s: *AyatsuriSkin, rings, half: f64): i64 {
+    var from: f64[3];
+    var to: f64[3];
+    ayatsuri_skin_drop(s);
+    ayatsuri_drop(r);
+    katachi_drop(m);
+    var part = tube(m, rings, 16);
+    var lower = ayatsuri_bone(r, "lower", 0, 0.0, 0.0, 0.0);
+    var upper = ayatsuri_bone(r, "upper", lower, 0.0, 0.5, 0.0);
+    ayatsuri_skin(s, r, m);
+    put(&from, 0.0, 0.5 - half, 0.0);
+    put(&to, 0.0, 0.5 + half, 0.0);
+    ayatsuri_bind(s, part, lower);
+    ayatsuri_bind_run(s, part, lower, upper, &from, &to);
+    return part;
+}
+
+# How many problems there are when the arm's upper bone is turned by `degrees` about `axis`; the first one, if there
+# is one, at `first`.
+fn turned(s: *AyatsuriSkin, r: *AyatsuriRig, axis, degrees: f64, first: *AyatsuriProblem): i64 {
+    var p: AyatsuriPose;
+    var report: AyatsuriReport;
+    ayatsuri_check(s, &report);
+    ayatsuri_pose(&p, r);
+    ayatsuri_turn(&p, 2, axis, degrees);
+    assert_eq(ayatsuri_check_pose(s, &p, &report), AYATSURI_ERR_NONE, "it could look");
+    var n = ayatsuri_problems(&report, AYATSURI_ALL);
+    if (n > 0) { memcpy(first, ayatsuri_problem(&report, 0), sizeof(AyatsuriProblem)); }
+    ayatsuri_report_drop(&report);
+    ayatsuri_pose_drop(&p);
+    return n;
+}
+
+# How many problems a tube of 5 cm around has that follows a spine of bones `long` metres long each.
+fn spine(m: *KatachiMesh, r: *AyatsuriRig, s: *AyatsuriSkin, long: f64, first: *AyatsuriProblem): i64 {
+    var report: AyatsuriReport;
+    ayatsuri_skin_drop(s);
+    ayatsuri_drop(r);
+    katachi_drop(m);
+    var part = tube(m, 201, 12);
+    var n = 0;
+    while (f64_from(n + 1) * long <= 1.0) {
+        var name: u8[8];
+        fmt_int_buf(n + 1, &name);
+        ayatsuri_bone(r, &name, n, 0.0, f64_from(n) * long, 0.0);
+        n = n + 1;
+    }
+    ayatsuri_skin(s, r, m);
+    ayatsuri_end(s, n, 0.0, 1.0, 0.0);
+    ayatsuri_bind_warm(s, part);
+    ayatsuri_check(s, &report);
+    n = ayatsuri_problems(&report, AYATSURI_ALL);
+    assert_eq(ayatsuri_problems(&report, AYATSURI_TOO_MANY_BONES), n, "nothing else is wrong with a spine");
+    if (n > 0) { memcpy(first, ayatsuri_problem(&report, 0), sizeof(AyatsuriProblem)); }
+    ayatsuri_report_drop(&report);
+    return n;
+}
+
+# Runs the suite.
+fn main() {
+    begin();
+    var m: KatachiMesh;
+    var r: AyatsuriRig;
+    var s: AyatsuriSkin;
+    var p: AyatsuriProblem;
+    var report: AyatsuriReport;
+    var bones: i64[5];
+    var shares: f64[5];
+    katachi_init(&m);
+    ayatsuri_init(&r);
+    memset(&s, 0, sizeof(AyatsuriSkin));
+
+    test_group("a vertex without a bone");
+    var part = arm(&m, &r, &s, 41, 0.1);
+    ayatsuri_check(&s, &report);
+    assert_eq(ayatsuri_problems(&report, AYATSURI_ALL), 0, "all are bound: nothing is wrong");
+    assert(ayatsuri_problem(&report, 0) == 0, "...and there is no first problem");
+    ayatsuri_report_drop(&report);
+    ayatsuri_skin_drop(&s);
+    ayatsuri_skin(&s, &r, &m);
+    bones[0] = 1;
+    shares[0] = 1.0;
+    for (var v = 0; v < katachi_vertices(&m); v = v + 1) {
+        if (v != 600) { ayatsuri_bind_vertex(&s, part, v, 1, &bones, &shares); }
+    }
+    ayatsuri_check(&s, &report);
+    assert_eq(ayatsuri_problems(&report, AYATSURI_LOOSE_VERTEX), 1, "one isn't");
+    memcpy(&p, ayatsuri_problem(&report, 0), sizeof(AyatsuriProblem));
+    assert(p.part == part && p.vertex == 600 && p.many == 1, "it is named, with its part");
+    assert(p.bone == 2 && p.y > 0.5, "...and the bone beside it");
+    ayatsuri_report_drop(&report);
+
+    test_group("more than four bones");
+    # In a tube the warmth of a bone fades by e with each radius, so the four nearest have all but a quarter when a bone
+    # is 0.725 radii long.
+    assert_eq(spine(&m, &r, &s, 0.0375, &p), 0, "a spine with bones of three quarters of its radius");
+    assert(spine(&m, &r, &s, 0.0340, &p) > 0, "...and one with shorter ones");
+    assert(p.kind == AYATSURI_TOO_MANY_BONES && p.part == 1 && p.bone > 0 && p.many > 0, "with part and bone");
+    assert(p.much > 0.25 && p.much < 0.29, "...and what the vertex lost");
+    told("lost, with bones of 0.68 radii", p.much);
+    part = arm(&m, &r, &s, 41, 0.1);
+    for (var i = 0; i < 5; i = i + 1) { bones[i] = i + 1; }
+    ayatsuri_bind_vertex(&s, part, 7, 5, &bones, &shares);
+    ayatsuri_check(&s, &report);
+    memcpy(&p, ayatsuri_problem(&report, 0), sizeof(AyatsuriProblem));
+    assert(ayatsuri_problems(&report, AYATSURI_ALL) == 1 && p.kind == AYATSURI_TOO_MANY_BONES, "a fifth by hand");
+    assert(p.error == AYATSURI_ERR_FOUR && p.part == part && p.vertex == 7 && p.bone == 5, "...is named as well");
+    ayatsuri_report_drop(&report);
+
+    test_group("a joint that gets too thin");
+    # Half and half between two bones that are turned by an angle against each other, cos^2 of half of it is left.
+    part = arm(&m, &r, &s, 41, 0.4);
+    assert_eq(turned(&s, &r, AYATSURI_Y, 109.0, &p), 0, "twisted by 109 degrees");
+    assert_eq(turned(&s, &r, AYATSURI_Y, 110.0, &p), 1, "...and by 110");
+    assert(p.kind == AYATSURI_THIN_JOINT && p.part == part && p.bone == 2, "with part and bone");
+    told("left of its volume", p.much);
+    assert(f64_abs(p.much - 0.3289899283371657) < 0.000000000000001, "it is cos^2 of 55 degrees");
+    assert(p.many == 48 && p.y == 0.5 && p.clip == 0, "three rings of 16, the middle one worst, and no movement");
+
+    test_group("a joint that bends too far");
+    # Where the weights go over within its radius on both sides, the inside of a round tube folds at 90 degrees: when
+    # tan of half the angle is 1. A tube of 16 sides has the middles of its inner faces 4 % nearer: 92.3 degrees.
+    part = arm(&m, &r, &s, 42, 0.05);
+    assert_eq(turned(&s, &r, AYATSURI_Z, 92.0, &p), 0, "bent by 92 degrees");
+    assert_eq(turned(&s, &r, AYATSURI_Z, 93.0, &p), 1, "...and by 93");
+    assert(p.kind == AYATSURI_BENT_TOO_FAR && p.part == part && p.bone == 2 && p.many > 0, "with part and bone");
+    assert(p.x < 0.0 && f64_abs(p.y - 0.5) < 0.03, "on the inside of the joint");
+    part = arm(&m, &r, &s, 42, 0.1);
+    assert_eq(turned(&s, &r, AYATSURI_Z, 93.0, &p), 0, "over a longer way it can");
+
+    test_group("in a movement");
+    part = arm(&m, &r, &s, 42, 0.1);
+    ayatsuri_clip(&r, "nod", 1.0);
+    ayatsuri_key_turn(ayatsuri_clip_at(&r, 1), 2, 0.25, AYATSURI_Z, 30.0);
+    ayatsuri_clip(&r, "wave", 2.0);
+    ayatsuri_key_turn(ayatsuri_clip_at(&r, 2), 2, 0.5, AYATSURI_Z, 130.0);
+    ayatsuri_key_turn(ayatsuri_clip_at(&r, 2), 2, 1.5, AYATSURI_Z, 115.0);
+    ayatsuri_check(&s, &report);
+    assert_eq(ayatsuri_problems(&report, AYATSURI_ALL), 2, "one of each kind for the whole movement");
+    assert_eq(ayatsuri_problems(&report, AYATSURI_THIN_JOINT), 1, "too thin");
+    memcpy(&p, ayatsuri_problem(&report, 0), sizeof(AyatsuriProblem));
+    assert(p.clip == 2 && p.time == 0.5 && p.bone == 2, "it says in which movement, and when it is worst");
+    ayatsuri_report_drop(&report);
+    # From 100 degrees to one side to 100 to the other the short way goes over 180.
+    part = arm(&m, &r, &s, 42, 0.1);
+    ayatsuri_clip(&r, "there and on", 1.0);
+    ayatsuri_ease(ayatsuri_clip_at(&r, 1), AYATSURI_EVEN);
+    ayatsuri_key_turn(ayatsuri_clip_at(&r, 1), 2, 0.0, AYATSURI_Y, -100.0);
+    ayatsuri_key_turn(ayatsuri_clip_at(&r, 1), 2, 1.0, AYATSURI_Y, 100.0);
+    ayatsuri_check(&s, &report);
+    assert_eq(ayatsuri_problems(&report, AYATSURI_THIN_JOINT), 1, "between two keys that are good");
+    memcpy(&p, ayatsuri_problem(&report, 0), sizeof(AyatsuriProblem));
+    assert(p.time == 0.5 && p.much < 0.05, "...hardly anything is left halfway");
+    ayatsuri_report_drop(&report);
+
+    test_group("what is no mistake");
+    var pose: AyatsuriPose;
+    part = arm(&m, &r, &s, 41, 0.4);
+    ayatsuri_check(&s, &report);
+    ayatsuri_pose(&pose, &r);
+    ayatsuri_size(&pose, 2, 0.5, 0.5, 0.5);
+    ayatsuri_check_pose(&s, &pose, &report);
+    assert_eq(ayatsuri_problems(&report, AYATSURI_ALL), 0, "a bone that shrinks to a half");
+    ayatsuri_rest(&pose);
+    ayatsuri_turn(&pose, 1, AYATSURI_X, 180.0);
+    ayatsuri_check_pose(&s, &pose, &report);
+    assert_eq(ayatsuri_problems(&report, AYATSURI_ALL), 0, "a model that is turned as a whole");
+    ayatsuri_pose_drop(&pose);
+    ayatsuri_report_drop(&report);
+
+    test_group("what can't be looked at");
+    ayatsuri_bone(&r, "lower", 1, 0.0, 0.0, 0.0);
+    ayatsuri_check(&s, &report);
+    memcpy(&p, ayatsuri_problem(&report, 0), sizeof(AyatsuriProblem));
+    assert(ayatsuri_problems(&report, AYATSURI_REFUSED) == 1 && p.error == AYATSURI_ERR_TWICE, "a rig with an error");
+    ayatsuri_report_drop(&report);
+    memset(&report, 7, sizeof(AyatsuriReport));
+    var empty: AyatsuriSkin;
+    memset(&empty, 0, sizeof(AyatsuriSkin));
+    assert_eq(ayatsuri_check(&empty, &report), AYATSURI_ERR_NONE, "a model without a skin");
+    assert_eq(ayatsuri_problems(&report, AYATSURI_ALL), 0, "...has nothing wrong with it");
+    var steps = 0;
+    var clean = 1;
+    for (steps = 0; steps < 200; steps = steps + 1) {
+        arm(&m, &r, &s, 41, 0.05);
+        ayatsuri_clip(&r, "bend", 1.0);
+        ayatsuri_key_turn(ayatsuri_clip_at(&r, 1), 2, 0.5, AYATSURI_Z, 120.0);
+        var held = fl_live_count();
+        fl_fail_after(steps);
+        var code = ayatsuri_check(&s, &report);
+        fl_fail_after(-1);
+        if (code == AYATSURI_ERR_NONE) { break; }
+        if (code != AYATSURI_ERR_MEMORY || fl_live_count() < held) { clean = 0; }
+        if (ayatsuri_problems(&report, AYATSURI_ALL) != 0) { clean = 0; }
+    }
+    assert(steps > 10 && steps < 200 && clean == 1, "memory refused at every step");
+    assert_eq(ayatsuri_problems(&report, AYATSURI_ALL), 2, "and then both problems");
+    ayatsuri_report_drop(&report);
+    assert(ayatsuri_problems(&report, 9) == 0 && ayatsuri_problems(&report, 0) == 0, "no such kinds");
+    ayatsuri_skin_drop(&s);
+    ayatsuri_drop(&r);
+    katachi_drop(&m);
+    return verdict();
+}
+
+var r = main();
+sys_exit_group(r);

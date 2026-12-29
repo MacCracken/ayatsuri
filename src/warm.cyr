@@ -383,12 +383,6 @@ fn ayatsuri_cold(s: *AyatsuriSkin, id): i64 {
     return AYATSURI_ERR_NONE;
 }
 
-# Notes an error about bone `id`. Returns `code`.
-fn _ayatsuri_slip_bone(s: *AyatsuriSkin, code, part, id): i64 {
-    if (s.error == AYATSURI_ERR_NONE) { s.error_bone = id; }
-    return _ayatsuri_slip(s, code, part, -1);
-}
-
 # Makes the lines of all bones that warm: 1, or 0 with an error noted.
 fn _ayatsuri_lines(w: *AyatsuriWarm, s: *AyatsuriSkin, part): i64 {
     w.bones = ayatsuri_bones(s.rig);
@@ -420,7 +414,7 @@ fn _ayatsuri_lines(w: *AyatsuriWarm, s: *AyatsuriSkin, part): i64 {
             made = made + 1;
         }
         if (made == 0) {
-            _ayatsuri_slip_bone(s, AYATSURI_ERR_END, part, id);
+            _ayatsuri_slip_bone(s, AYATSURI_ERR_END, part, -1, id);
             return 0;
         }
     }

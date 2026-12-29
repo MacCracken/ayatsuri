@@ -1,0 +1,61 @@
+# broken.cyr — a sleeve with a button, whose rig has the mistake that is asked for: what `check` has to say about it is
+# in broken.out. The gate runs it for each of them, on every target.
+#
+#     broken check --set mistake=3 [--json]
+
+include "tests/model.cyr"
+
+enum Mistake {
+    NO_MISTAKE = 0;
+    BUTTON_FORGOTTEN = 1;
+    BONES_TOO_SHORT = 2;
+    TWISTED = 3;
+    BENT_SHARPLY = 4;
+    NAME_TWICE = 5;
+}
+
+# Its parameters.
+fn declare(p: *KatachiParams) { return katachi_whole(p, "mistake", 0, 0, 5, "which mistake it has, or 0"); }
+
+# The model, its bones, its movement and its weights.
+fn build(m: *KatachiMesh, r: *AyatsuriRig, s: *AyatsuriSkin, p: *KatachiParams) {
+    var mistake = katachi_param_whole(p, "mistake");
+    var sleeve = tube(m, 42, 16);
+    var button = katachi_box(m, "button", 0.01, 0.02, 0.02);
+    katachi_move(m, button, 0.056, 0.25, 0.0);
+    var upper = ayatsuri_bone(r, "upper", 0, 0.0, 0.0, 0.0);
+    var fore = 0;
+    var half: f64 = 0.2;
+    if (mistake == BONES_TOO_SHORT) {
+        for (var i = 1; i < 34; i = i + 1) {
+            var name: u8[8];
+            fmt_int_buf(i, &name);
+            fore = ayatsuri_bone(r, &name, ayatsuri_bones(r), 0.0, f64_from(i) * 0.03, 0.0);
+        }
+    } else { fore = ayatsuri_bone(r, "fore", upper, 0.0, 0.5, 0.0); }
+    if (mistake == NAME_TWICE) { ayatsuri_bone(r, "fore", upper, 0.0, 0.7, 0.0); }
+    var bend: *AyatsuriClip = ayatsuri_clip(r, "bend", 1.0);
+    if (mistake == NO_MISTAKE) { ayatsuri_key_turn(bend, fore, 0.5, AYATSURI_Z, 100.0); }
+    if (mistake == TWISTED) { ayatsuri_key_turn(bend, fore, 0.5, AYATSURI_Y, 130.0); }
+    if (mistake == BENT_SHARPLY) {
+        half = 0.05;
+        ayatsuri_key_turn(bend, fore, 0.5, AYATSURI_Z, 100.0);
+    }
+    ayatsuri_skin(s, r, m);
+    if (mistake == BONES_TOO_SHORT) {
+        ayatsuri_end(s, fore, 0.0, 1.0, 0.0);
+        ayatsuri_bind_warm(s, sleeve);
+    } else {
+        var from: f64[3];
+        var to: f64[3];
+        put(&from, 0.0, 0.5 - half, 0.0);
+        put(&to, 0.0, 0.5 + half, 0.0);
+        ayatsuri_bind(s, sleeve, upper);
+        ayatsuri_bind_run(s, sleeve, upper, fore, &from, &to);
+    }
+    if (mistake != BUTTON_FORGOTTEN) { ayatsuri_bind_like(s, button, sleeve); }
+    return 0;
+}
+
+var r = ayatsuri_main("broken", &declare, &build);
+sys_exit_group(r);

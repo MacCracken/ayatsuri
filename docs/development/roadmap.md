@@ -77,9 +77,8 @@ It starts when a figure needs soft skin: the rider's 20 triangles don't.
       is raised by 80°, and 1.19 times with a leg forward by 60°. With three times as many vertices it is 1.45 and 1.18.
 - [x] **3.3 What the warmth can't reach** (2026-12-29, [ADR 0018](../adr/0018-what-lies-on-a-body-is-bound-like-it.md)). A belt takes the weights of the body under it, and stays between 4.7 and 7.4 mm away in five poses; a helmet follows the head alone and never touches it. A skin with a hole works as it
       is. A piece that no bone sees is named by its part and first vertex, and nothing is bound.
-- [ ] **3.4 `check` for rigs**: a vertex without a bone, more than four bones, a joint that gets too thin, a joint that bends too far.
-  - *Done when* each has a rig that fails it and one that just passes, and the message names the bone and the part.
-  - *Waits for* 1.3.
+- [x] **3.4 `check` for rigs** (2026-12-29, [ADR 0019](../adr/0019-what-is-wrong-with-a-rig.md)). A vertex without a bone, more than four bones, a joint that keeps less than a third of its volume, and one that bends until faces turn inside out. Each has a rig that fails it and one that just passes, and the message
+      names bone, part, movement and moment. The gate has a sleeve with each of them, on three targets.
 - [ ] **3.5 The arm and the figure.** Samples, and a guide on how to help a joint with a half-turned bone.
   - *Done when* the arm bends at elbow and wrist to 120° with nothing for `check` to find, and the guide states how much of its volume the elbow loses, with and without the half-turned bone, as measured.
   - *Waits for* 3.2 and 3.4. An arm can be made with katachi today. **A whole figure in one closed skin can't**: that takes its bridges (its phase 4.3) or joined solids (its M6). Until then the figure is the probe's, which has a mesher of its own.

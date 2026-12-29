@@ -1,0 +1,422 @@
+# check.cyr — finds what is wrong with a finished rig and its skin, by name and place, as katachi does with a mesh.
+#
+#     var report: AyatsuriReport;
+#     ayatsuri_check(&s, &report);                     # at rest, and at every key of every movement and between them
+#     ayatsuri_check_pose(&s, &p, &report);            # and in a pose that a game may put it in
+#     if (ayatsuri_problems(&report, AYATSURI_ALL) > 0) { ... ayatsuri_problem(&report, 0) ... }
+#
+# Four things are looked for (ADR 0019):
+#
+# - a vertex that follows no bone. It would stay behind, and a file can't be written with it.
+# - a vertex that would follow more than four, and lost more than a quarter of what it should follow to that.
+# - a joint that gets too thin. Between two bones the surface goes by the mean of their matrices, and the determinant of
+#   that says how much of its volume a small piece of the model keeps there. For two bones at an angle and half and half
+#   it is cos^2 of half the angle: a half at 90 degrees, a third at 109.5, nothing at 180.
+# - a joint that bends too far, so that faces on its inside turn inside out: they look away from where their bones have
+#   turned them.
+#
+# There is one problem of a kind for each part, and for a joint one for each of its bones and each movement, with the
+# moment when it is worst.
+
+# The names are for programs and never change; codes are append-only.
+enum AyatsuriProblemKind {
+    AYATSURI_LOOSE_VERTEX = 1;
+    AYATSURI_TOO_MANY_BONES = 2;
+    AYATSURI_THIN_JOINT = 3;
+    AYATSURI_BENT_TOO_FAR = 4;
+    AYATSURI_REFUSED = 5;
+}
+const _AYATSURI_KINDS = 6;                           # one more than the last
+
+const AYATSURI_LOST_MOST = 0.25;                # how much of its weight a vertex may lose to have four bones
+const AYATSURI_LEFT_LEAST = 0.3333333333333333; # how much of its volume a joint has to keep
+
+# part: from 1, or 0. bone: whose joint it is, the first bone that was left out, or the one nearest to a loose vertex;
+# or 0. clip: the number of the movement, or 0 for rest or a pose; time: the moment in it, in seconds. many: how many
+# vertices, or faces that are turned inside out, at that moment. much: what the worst of them lost, or what is left of
+# its volume; or 0. vertex: the worst, or the first, by its number in the part, and where it is at rest. error: for
+# AYATSURI_REFUSED, that of the rig or the skin.
+struct AyatsuriProblem {
+    kind; part; bone; clip; time: f64; many; much: f64; vertex; x: f64; y: f64; z: f64; error;
+}
+
+# list: the problems. counts: how many there are of each kind.
+struct AyatsuriReport { list: AyatsuriBuf; counts: i64[_AYATSURI_KINDS]; }
+
+# What one bone's joint has at one moment: how many of its vertices or faces are wrong, and the worst.
+struct AyatsuriTally { many; much: f64; vertex; }
+
+# The work on one part of the skin s: w has its faces, and `first` is its first vertex in the mesh. m: the matrices of
+# the bones in a pose; round: their cofactors, 9 f64 a bone, which turn what stands upright on a face; whole: their
+# determinants. bent: where the vertices are then; spun: the mean of `round` for each; joint: which bone's joint it is
+# in; bend: how far apart its bones take it. looks: which way each face looks at rest. thin, folded: a tally a bone.
+struct AyatsuriLook {
+    w: AyatsuriWarm; s: *AyatsuriSkin; report: *AyatsuriReport; part; first;
+    m: *f64; round: *f64; whole: *f64; bent: *f64; spun: *f64; joint: *i64; bend: *f64; looks: *f64; thin; folded;
+}
+
+fn _ayatsuri_work(k: *AyatsuriLook): *AyatsuriWarm { var p = k; return p + offsetof(AyatsuriLook, w); }
+fn _ayatsuri_tally(tallies, bone): *AyatsuriTally { return tallies + (bone - 1) * sizeof(AyatsuriTally); }
+fn _ayatsuri_list(r: *AyatsuriReport): *AyatsuriBuf { var p = r; return p + offsetof(AyatsuriReport, list); }
+
+# Frees what `r` holds.
+fn ayatsuri_report_drop(r: *AyatsuriReport): i64 {
+    _ayatsuri_buf_drop(_ayatsuri_list(r));
+    memset(r, 0, sizeof(AyatsuriReport));
+    return 0;
+}
+
+# How many problems were found: of `kind`, or of every kind for AYATSURI_ALL.
+#must_use
+fn ayatsuri_problems(r: *AyatsuriReport, kind): i64 {
+    if (kind == AYATSURI_ALL) { return r.list.len; }
+    if (kind < 1 || kind >= _AYATSURI_KINDS) { return 0; }
+    return r.counts[kind];
+}
+
+# Number `i` of the problems, from 0; or 0 when there are fewer.
+#must_use
+fn ayatsuri_problem(r: *AyatsuriReport, i): *AyatsuriProblem {
+    if (i < 0 || i >= r.list.len) { return 0; }
+    return r.list.ptr + i * sizeof(AyatsuriProblem);
+}
+
+# The fixed name of a kind of problem.
+#must_use
+fn ayatsuri_problem_name(kind): cstring {
+    if (kind == AYATSURI_LOOSE_VERTEX) { return "loose_vertex"; }
+    if (kind == AYATSURI_TOO_MANY_BONES) { return "too_many_bones"; }
+    if (kind == AYATSURI_THIN_JOINT) { return "thin_joint"; }
+    if (kind == AYATSURI_BENT_TOO_FAR) { return "bent_too_far"; }
+    return "refused";
+}
+
+# What a kind of problem means, in lower case and without a full stop.
+#must_use
+fn ayatsuri_problem_text(kind): cstring {
+    if (kind == AYATSURI_LOOSE_VERTEX) { return "a vertex follows no bone"; }
+    if (kind == AYATSURI_TOO_MANY_BONES) { return "a vertex would follow more than four bones"; }
+    if (kind == AYATSURI_THIN_JOINT) { return "the joint keeps less than a third of its volume"; }
+    if (kind == AYATSURI_BENT_TOO_FAR) { return "the joint bends so far that faces turn inside out"; }
+    return "the rig can't be used";
+}
+
+# The problem of this kind with this part, this movement and this bone, or any for 0; made when there is none: or 0 when
+# memory is refused.
+fn _ayatsuri_problem_of(r: *AyatsuriReport, kind, part, bone, clip): *AyatsuriProblem {
+    for (var i = 0; i < r.list.len; i = i + 1) {
+        var old: *AyatsuriProblem = ayatsuri_problem(r, i);
+        if (old.kind == kind && old.part == part && (bone == 0 || old.bone == bone) && old.clip == clip) { return old; }
+    }
+    if (_ayatsuri_buf_add(_ayatsuri_list(r), 1, sizeof(AyatsuriProblem)) == 0) { return 0; }
+    var p: *AyatsuriProblem = ayatsuri_problem(r, r.list.len - 1);
+    r.counts[kind] = r.counts[kind] + 1;
+    p.kind = kind;
+    p.part = part;
+    p.bone = bone;
+    p.clip = clip;
+    p.vertex = -1;
+    return p;
+}
+
+# Notes which vertex a problem is about, and where that is at rest.
+fn _ayatsuri_problem_at(p: *AyatsuriProblem, s: *AyatsuriSkin, vertex): i64 {
+    var at = katachi_vertex_number(s.mesh, p.part, vertex);
+    p.vertex = vertex;
+    if (at < 0) { return 0; }
+    var x: *f64 = _ayatsuri_still_at(s, at);
+    p.x = x[0];
+    p.y = x[1];
+    p.z = x[2];
+    return 0;
+}
+
+# ── at rest ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# The bone whose place is nearest to x.
+fn _ayatsuri_beside(r: *AyatsuriRig, x: *f64): i64 {
+    var best: f64 = -1.0;
+    var id = 0;
+    for (var b = 1; b <= ayatsuri_bones(r); b = b + 1) {
+        var at: f64[3];
+        var way: f64[3];
+        _ayatsuri_rest(r, b, &at);
+        hvec3d_sub(&way, &at, x);
+        var far: f64 = hvec3d_dot(&way, &way);
+        if (best < 0.0 || far < best) {
+            best = far;
+            id = b;
+        }
+    }
+    return id;
+}
+
+# Vertices of a part that follow no bone, and those that lost too much to follow four. 1, or 0 when memory is refused.
+fn _ayatsuri_check_holds(r: *AyatsuriReport, s: *AyatsuriSkin, part): i64 {
+    for (var v = 0; v < katachi_part_vertices(s.mesh, part); v = v + 1) {
+        var at = katachi_vertex_number(s.mesh, part, v);
+        var h: *AyatsuriHold = _ayatsuri_hold_at(s, at);
+        var kind = 0;
+        if (h.many == 0) { kind = AYATSURI_LOOSE_VERTEX; }
+        elif (h.lost > AYATSURI_LOST_MOST) { kind = AYATSURI_TOO_MANY_BONES; }
+        if (kind == 0) { continue; }
+        var p: *AyatsuriProblem = _ayatsuri_problem_of(r, kind, part, 0, 0);
+        if (p == 0) { return 0; }
+        p.many = p.many + 1;
+        if (p.many > 1 && h.lost <= p.much) { continue; }
+        p.much = h.lost;
+        _ayatsuri_problem_at(p, s, v);
+        p.bone = h.fifth;
+        if (h.many == 0) { p.bone = _ayatsuri_beside(s.rig, _ayatsuri_still_at(s, at)); }
+    }
+    return 1;
+}
+
+# ── in a pose ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# Gets ready to look at part `part` in poses: 1, or 0 when memory is refused.
+fn _ayatsuri_look(k: *AyatsuriLook, s: *AyatsuriSkin, r: *AyatsuriReport, part): i64 {
+    memset(k, 0, sizeof(AyatsuriLook));
+    var w: *AyatsuriWarm = _ayatsuri_work(k);
+    k.s = s;
+    k.report = r;
+    k.part = part;
+    w.n = katachi_part_vertices(s.mesh, part);
+    if (w.n == 0) { return 1; }
+    k.first = katachi_vertex_number(s.mesh, part, 0);
+    w.at = _ayatsuri_still_at(s, k.first);
+    if (_ayatsuri_faces(w, s, part) == 0) { return 0; }
+    var bones = ayatsuri_bones(s.rig);
+    k.m = _ayatsuri_f64s(_ayatsuri_take(w, 12 * bones));
+    k.round = _ayatsuri_f64s(_ayatsuri_take(w, 9 * bones));
+    k.whole = _ayatsuri_f64s(_ayatsuri_take(w, bones));
+    k.bent = _ayatsuri_f64s(_ayatsuri_take(w, 3 * w.n));
+    k.spun = _ayatsuri_f64s(_ayatsuri_take(w, 9 * w.n));
+    k.joint = _ayatsuri_i64s(_ayatsuri_take(w, w.n));
+    k.bend = _ayatsuri_f64s(_ayatsuri_take(w, w.n));
+    k.looks = _ayatsuri_f64s(_ayatsuri_take(w, 3 * w.faces));
+    k.thin = _ayatsuri_take(w, 3 * bones);
+    k.folded = _ayatsuri_take(w, 3 * bones);
+    if (w.failed == 1) { return 0; }
+    for (var f = 0; f < w.faces; f = f + 1) {
+        _ayatsuri_looks(w.at, w.vertex + w.first[f], w.first[f + 1] - w.first[f], k.looks + 3 * f);
+    }
+    return 1;
+}
+
+# The cofactors of the 3 rows of 4 numbers at m, 9 f64 at `out`, and the determinant.
+fn _ayatsuri_cofactors(m: *f64, out: *f64): f64 {
+    for (var i = 0; i < 3; i = i + 1) {
+        var a: *f64 = m + 4 * ((i + 1) % 3);
+        var b: *f64 = m + 4 * ((i + 2) % 3);
+        out[3 * i] = a[1] * b[2] - a[2] * b[1];
+        out[3 * i + 1] = a[2] * b[0] - a[0] * b[2];
+        out[3 * i + 2] = a[0] * b[1] - a[1] * b[0];
+    }
+    return m[0] * out[0] + m[1] * out[1] + m[2] * out[2];
+}
+
+# Counts one more at a joint, with vertex v; `much` is the less the worse.
+fn _ayatsuri_tick(tallies, bone, much: f64, v): i64 {
+    var t: *AyatsuriTally = _ayatsuri_tally(tallies, bone);
+    if (t.many == 0 || much < t.much) {
+        t.much = much;
+        t.vertex = v;
+    }
+    t.many = t.many + 1;
+    return 0;
+}
+
+# Where vertex v goes, how its surroundings turn, and whether they keep their volume.
+fn _ayatsuri_look_vertex(k: *AyatsuriLook, v): i64 {
+    var h: *AyatsuriHold = _ayatsuri_hold_at(k.s, k.first + v);
+    var w: *AyatsuriWarm = _ayatsuri_work(k);
+    var mean: f64[12];
+    var none: f64[9];
+    var spun: *f64 = k.spun + 9 * v;
+    _ayatsuri_bent(h, k.m, w.at + 3 * v, k.bent + 3 * v);
+    for (var i = 0; i < 12; i = i + 1) { mean[i] = 0.0; }
+    for (var i = 0; i < 9; i = i + 1) { spun[i] = 0.0; }        # of what is loose nothing is expected
+    var least: f64 = 0.0;
+    k.joint[v] = h.bone[0];
+    k.bend[v] = 0.0;
+    for (var i = 0; i < h.many; i = i + 1) {
+        var a = h.bone[i] - 1;
+        for (var j = 0; j < 12; j = j + 1) { mean[j] = mean[j] + h.weight[i] * k.m[12 * a + j]; }
+        for (var j = 0; j < 9; j = j + 1) { spun[j] = spun[j] + h.weight[i] * k.round[9 * a + j]; }
+        if (i == 0 || k.whole[a] < least) { least = k.whole[a]; }
+        for (var other = 0; other < i; other = other + 1) {
+            var b = h.bone[other] - 1;
+            var apart: f64 = 0.0;
+            for (var j = 0; j < 12; j = j + 1) {
+                if (j % 4 == 3) { continue; }
+                var d: f64 = k.m[12 * a + j] - k.m[12 * b + j];
+                apart = apart + d * d;
+            }
+            apart = apart * h.weight[i] * h.weight[other];
+            if (apart <= k.bend[v]) { continue; }
+            k.bend[v] = apart;
+            k.joint[v] = 1 + a;                      # of two bones the later one hangs on the other
+            if (b > a) { k.joint[v] = 1 + b; }
+        }
+    }
+    if (h.many < 2) { return 0; }
+    var left: f64 = _ayatsuri_cofactors(&mean, &none) / least;
+    if (left < AYATSURI_LEFT_LEAST) { _ayatsuri_tick(k.thin, k.joint[v], left, v); }
+    return 0;
+}
+
+# Whether face f is turned inside out: it looks away from where the bones of its corners have turned it.
+fn _ayatsuri_look_face(k: *AyatsuriLook, f): i64 {
+    var w: *AyatsuriWarm = _ayatsuri_work(k);
+    var worst = w.vertex[w.first[f]];
+    var same = 1;
+    for (var c = w.first[f]; c < w.first[f + 1]; c = c + 1) {
+        var v = w.vertex[c];
+        if (k.joint[v] != k.joint[worst] || k.bend[v] > 0.0) { same = 0; }
+        if (k.bend[v] > k.bend[worst] || (k.bend[v] == k.bend[worst] && k.joint[v] > k.joint[worst])) { worst = v; }
+    }
+    if (same == 1) { return 0; }                     # all of it goes with one bone
+    var now: f64[3];
+    var along: f64 = 0.0;
+    var square: f64 = 0.0;
+    var rest: *f64 = k.looks + 3 * f;
+    _ayatsuri_looks(k.bent, w.vertex + w.first[f], w.first[f + 1] - w.first[f], &now);
+    for (var i = 0; i < 3; i = i + 1) {
+        var there: f64 = 0.0;
+        for (var c = w.first[f]; c < w.first[f + 1]; c = c + 1) {
+            var row: *f64 = k.spun + 9 * w.vertex[c] + 3 * i;
+            there = there + row[0] * rest[0] + row[1] * rest[1] + row[2] * rest[2];
+        }
+        along = along + now[i] * there / f64_from(w.first[f + 1] - w.first[f]);
+        square = square + rest[i] * rest[i];
+    }
+    if (along < 0.0) { _ayatsuri_tick(k.folded, k.joint[worst], along / square, worst); }
+    return 0;
+}
+
+# Looks at the part in the pose p, `time` seconds into movement number `clip`. An error code.
+fn _ayatsuri_look_at(k: *AyatsuriLook, p: *AyatsuriPose, clip, time: f64): i64 {
+    var w: *AyatsuriWarm = _ayatsuri_work(k);
+    if (w.n == 0) { return AYATSURI_ERR_NONE; }
+    var bones = ayatsuri_bones(k.s.rig);
+    var bad = ayatsuri_matrices(p, k.m);
+    if (bad != AYATSURI_ERR_NONE) { return bad; }
+    for (var b = 0; b < bones; b = b + 1) { k.whole[b] = _ayatsuri_cofactors(k.m + 12 * b, k.round + 9 * b); }
+    memset(k.thin, 0, bones * sizeof(AyatsuriTally));
+    memset(k.folded, 0, bones * sizeof(AyatsuriTally));
+    for (var v = 0; v < w.n; v = v + 1) { _ayatsuri_look_vertex(k, v); }
+    for (var f = 0; f < w.faces; f = f + 1) { _ayatsuri_look_face(k, f); }
+    for (var b = 1; b <= bones; b = b + 1) {
+        for (var kind = AYATSURI_THIN_JOINT; kind <= AYATSURI_BENT_TOO_FAR; kind = kind + 1) {
+            var t: *AyatsuriTally = _ayatsuri_tally(k.thin, b);
+            if (kind == AYATSURI_BENT_TOO_FAR) { t = _ayatsuri_tally(k.folded, b); }
+            if (t.many == 0) { continue; }
+            var one: *AyatsuriProblem = _ayatsuri_problem_of(k.report, kind, k.part, b, clip);
+            if (one == 0) { return AYATSURI_ERR_MEMORY; }
+            var worse = t.many > one.many;           # more faces, or less volume, than at the moments before
+            if (kind == AYATSURI_THIN_JOINT) { worse = one.many == 0 || t.much < one.much; }
+            if (worse == 0) { continue; }
+            one.time = time;
+            one.many = t.many;
+            if (kind == AYATSURI_THIN_JOINT) { one.much = t.much; }
+            _ayatsuri_problem_at(one, k.s, t.vertex);
+        }
+    }
+    return AYATSURI_ERR_NONE;
+}
+
+# The time of the movement's next key after `time`, or its end; or -1 when that is over.
+fn _ayatsuri_next_time(c: *AyatsuriClip, time: f64): f64 {
+    if (time >= c.length) { return -1.0; }
+    var next: f64 = c.length;
+    for (var i = 0; i < c.tracks.len; i = i + 1) {
+        var t: *AyatsuriTrack = _ayatsuri_track_at(c, i);
+        for (var j = 0; j < t.keys.len; j = j + 1) {
+            var key: *AyatsuriKey = _ayatsuri_key_at(t, j);
+            var at: f64 = f32_to(key.time);
+            if (at > time && at < next) { next = at; }
+        }
+    }
+    return next;
+}
+
+# Looks at the part at every key of the movement number `clip`, and halfway between them. An error code.
+fn _ayatsuri_look_through(k: *AyatsuriLook, p: *AyatsuriPose, clip): i64 {
+    var c: *AyatsuriClip = ayatsuri_clip_at(k.s.rig, clip);
+    var time: f64 = 0.0;
+    var bad = AYATSURI_ERR_NONE;
+    while (bad == AYATSURI_ERR_NONE) {
+        bad = ayatsuri_at(c, time, p);
+        if (bad == AYATSURI_ERR_NONE) { bad = _ayatsuri_look_at(k, p, clip, time); }
+        var next: f64 = _ayatsuri_next_time(c, time);
+        if (next < 0.0 || bad != AYATSURI_ERR_NONE) { break; }
+        var half: f64 = f32_to(f32_from(0.5 * (time + next)));
+        if (half > time && half < next) {
+            bad = ayatsuri_at(c, half, p);
+            if (bad == AYATSURI_ERR_NONE) { bad = _ayatsuri_look_at(k, p, clip, half); }
+        }
+        time = next;
+    }
+    return bad;
+}
+
+# Notes what keeps the rig or the skin from being used at all, if anything does: 1, or 0 when memory is refused.
+fn _ayatsuri_check_errors(r: *AyatsuriReport, s: *AyatsuriSkin): i64 {
+    var code = s.rig.error;
+    if (code == AYATSURI_ERR_NONE) { code = s.error; }
+    if (code == AYATSURI_ERR_NONE) { return 1; }
+    var kind = AYATSURI_REFUSED;
+    if (s.error == AYATSURI_ERR_FOUR) { kind = AYATSURI_TOO_MANY_BONES; }
+    var p: *AyatsuriProblem = _ayatsuri_problem_of(r, kind, s.error_part, s.error_bone, 0);
+    if (p == 0) { return 0; }
+    p.error = code;
+    if (s.error_vertex >= 0) {
+        p.many = 1;
+        _ayatsuri_problem_at(p, s, s.error_vertex);
+    }
+    return 1;
+}
+
+# Looks for everything that is wrong with the skin s and its rig: at rest, and in every movement at each key and
+# halfway between them. What it finds is in `r`, which is freed with ayatsuri_report_drop. The mesh may be bent or at
+# rest. An error code when it couldn't look: AYATSURI_ERR_MEMORY. A rig or a skin with an error is a problem and not an
+# error here.
+fn ayatsuri_check(s: *AyatsuriSkin, r: *AyatsuriReport): i64 {
+    memset(r, 0, sizeof(AyatsuriReport));
+    if (s.rig == 0 || s.mesh == 0) { return AYATSURI_ERR_NONE; }                 # no skin, nothing wrong with it
+    _ayatsuri_bindable(s);                           # notes when the mesh or the rig isn't what it was
+    if (_ayatsuri_check_errors(r, s) == 0) { return AYATSURI_ERR_MEMORY; }
+    if (r.list.len > 0) { return AYATSURI_ERR_NONE; }
+    var p: AyatsuriPose;
+    var bad = ayatsuri_pose(&p, s.rig);
+    for (var part = 1; part <= katachi_parts(s.mesh) && bad == AYATSURI_ERR_NONE; part = part + 1) {
+        var k: AyatsuriLook;
+        if (_ayatsuri_check_holds(r, s, part) == 0) { bad = AYATSURI_ERR_MEMORY; }
+        elif (ayatsuri_clips(s.rig) > 0) {
+            if (_ayatsuri_look(&k, s, r, part) == 0) { bad = AYATSURI_ERR_MEMORY; }
+            for (var clip = 1; clip <= ayatsuri_clips(s.rig) && bad == AYATSURI_ERR_NONE; clip = clip + 1) {
+                bad = _ayatsuri_look_through(&k, &p, clip);
+            }
+            _ayatsuri_warm_drop(_ayatsuri_work(&k));
+        }
+    }
+    ayatsuri_pose_drop(&p);
+    if (bad != AYATSURI_ERR_NONE) { ayatsuri_report_drop(r); }
+    return bad;
+}
+
+# Looks for joints that are too thin or bend too far in the pose p, and adds them to the report that ayatsuri_check has
+# made. An error code when it couldn't look: that of the pose or the skin, or AYATSURI_ERR_MEMORY.
+fn ayatsuri_check_pose(s: *AyatsuriSkin, p: *AyatsuriPose, r: *AyatsuriReport): i64 {
+    if (_ayatsuri_bindable(s) == 0) { return s.error; }
+    if (p.rig != s.rig) { return AYATSURI_ERR_RIG; }
+    var bad = ayatsuri_pose_error(p);
+    for (var part = 1; part <= katachi_parts(s.mesh) && bad == AYATSURI_ERR_NONE; part = part + 1) {
+        var k: AyatsuriLook;
+        if (_ayatsuri_look(&k, s, r, part) == 0) { bad = AYATSURI_ERR_MEMORY; }
+        else { bad = _ayatsuri_look_at(&k, p, 0, 0.0); }
+        _ayatsuri_warm_drop(_ayatsuri_work(&k));
+    }
+    return bad;
+}

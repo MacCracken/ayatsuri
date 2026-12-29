@@ -163,6 +163,16 @@ commands() { # commands <dir> <how to run> [flags...]
         # shellcheck disable=SC2086 # the options are words
         (cd "$dir/cart" && $how "../../$(basename "$dir").cart.exe" $one) > "$dir.said" 2>&1 || { echo "cart $one"; cat "$dir.said"; return 1; }
     done
+    # What `check` says about a sleeve with each of the mistakes that a rig can have, and about one with none.
+    cyrius build --features rig "$@" tests/broken.cyr "$dir.broken.exe" > "$dir.log" 2>&1 || { tail -5 "$dir.log"; return 1; }
+    for one in 0 1 2 3 4 5; do
+        echo "mistake $one"
+        # shellcheck disable=SC2086 # nothing, or a command
+        $how "$dir.broken.exe" check --set mistake=$one
+        echo "exit code $?"
+        # shellcheck disable=SC2086
+        $how "$dir.broken.exe" check --json --set mistake=$one
+    done 2> /dev/null | tr -d '\r' > "$dir/broken.out"
 }
 # What these files have to be, and what the commands refuse.
 commands_right() { # commands_right <dir>, on this machine
@@ -171,6 +181,7 @@ commands_right() { # commands_right <dir>, on this machine
     [ "$(find "$dir/cart/film" -name '*.glb' | wc -l)" -eq 6 ] || { echo "not six pictures"; return 1; }
     for i in 001 006; do cmp "$dir/cart/film/$i.glb" "$dir/cart/plain.glb" || { echo "picture $i isn't the model at rest"; return 1; }; done
     for i in 002 003 004 005; do ! cmp -s "$dir/cart/film/$i.glb" "$dir/cart/plain.glb" || { echo "picture $i is at rest"; return 1; }; done
+    diff tests/broken.out "$dir/broken.out" || { echo "what check says about a broken rig"; return 1; }
     # katachi's own cart, as it is in its release, has the rider twice: the two ends of the movement have to be those.
     grep -v '^include "src/lib.cyr"' "${CYRIUS_HOME:-$HOME/.cyrius}/deps/katachi/$(sed -n '/^\[deps.katachi\]/,/^$/s/^tag = "\(.*\)"/\1/p' cyrius.cyml)/examples/cart.cyr" \
         > "$OUT/files/katachi-cart.cyr" && cyrius build --features rig "$OUT/files/katachi-cart.cyr" "$OUT/files/katachi-cart" > "$dir.log" 2>&1 \
@@ -184,13 +195,13 @@ commands_right() { # commands_right <dir>, on this machine
         [ $? -eq 1 ] || { echo "cart $one"; return 1; }
     done
     for one in "" "nod" "build" "build a.glb b.glb" "build a.glb --sampled" "build a.glb --sampled 0" "build a.glb --plain --sampled 9" "pose duck" \
-        "pose duck now none.glb" "pose duck -1 none.glb" "film duck 1 none" "film duck 6" "film duck 1000 none" "pose duck 0 none.glb --set nod=1" "build a.glb --fast"; do
+        "pose duck now none.glb" "pose duck -1 none.glb" "film duck 1 none" "film duck 6" "film duck 1000 none" "pose duck 0 none.glb --set nod=1" "build a.glb --fast" "check now" "check --fast"; do
         # shellcheck disable=SC2086 # the options are words
         (cd "$dir/cart" && "$exe" $one) > /dev/null 2>&1
         [ $? -eq 2 ] || { echo "a wrong command line: $one"; return 1; }
     done
     [ -z "$(find "$dir/cart" -name 'none*' -o -name 'a.glb')" ] || { echo "a file that shouldn't be there"; return 1; }
-    echo "the commands of a model: six pictures of a movement, katachi's two riders from one rig, five in the right order, and 19 wrong lines refused"
+    echo "the commands of a model: six pictures of a movement, katachi's two riders from one rig, five in the right order, 5 broken rigs named, and 21 wrong lines refused"
 }
 part_files() {
     local validator=${GLTF_VALIDATOR:-$(command -v gltf_validator || true)} jobs=() names=(elf) t n

@@ -119,6 +119,25 @@ var bent = 0;
 var far_off = 0;
 var files = 0;
 
+# 1 when ayatsuri_check can look at the model, finds loose vertices where there are some, and says of every problem
+# where it is and how bad.
+fn checked(s: *AyatsuriSkin, r: *AyatsuriRig, m: *KatachiMesh): i64 {
+    var report: AyatsuriReport;
+    if (ayatsuri_check(s, &report) != AYATSURI_ERR_NONE) { return 0; }
+    var ok = (ayatsuri_problems(&report, AYATSURI_LOOSE_VERTEX) > 0) == (ayatsuri_loose(s, AYATSURI_ALL) > 0);
+    for (var i = 0; i < ayatsuri_problems(&report, AYATSURI_ALL); i = i + 1) {
+        var p: *AyatsuriProblem = ayatsuri_problem(&report, i);
+        if (p.kind < 1 || p.kind > AYATSURI_BENT_TOO_FAR || p.bone < 1 || p.bone > ayatsuri_bones(r)) { ok = 0; }
+        if (p.part < 1 || p.vertex < 0 || p.vertex >= katachi_part_vertices(m, p.part) || p.many < 1) { ok = 0; }
+        if (p.kind >= AYATSURI_THIN_JOINT && (p.clip < 1 || p.clip > ayatsuri_clips(r))) { ok = 0; }
+        if (p.kind == AYATSURI_THIN_JOINT && !(p.much < 0.34)) { ok = 0; }
+        wrongs = wrongs + 1;
+    }
+    ayatsuri_report_drop(&report);
+    return ok;
+}
+var wrongs = 0;
+
 # Gives the rig a few movements and writes the model to a file: 1, or 0 when that is refused without a loose vertex, or
 # done with one, or the file isn't put together right.
 fn written(s: *AyatsuriSkin, r: *AyatsuriRig, m: *KatachiMesh, n): i64 {
@@ -133,6 +152,7 @@ fn written(s: *AyatsuriSkin, r: *AyatsuriRig, m: *KatachiMesh, n): i64 {
             ayatsuri_key_turn_about(c, 1 + below(n), time, within(1.0), 1.0, 0.0, within(300.0));
         }
     }
+    if (checked(s, r, m) == 0) { return 0; }
     var out: KatachiBuf;
     katachi_buf_init(&out);
     var code = ayatsuri_glb(s, &out);
@@ -228,7 +248,9 @@ fn main(): i64 {
     fmt_int(far_off);
     print(" out of the world, ", 19);
     fmt_int(files);
-    println(" files");
+    print(" files, ", 8);
+    fmt_int(wrongs);
+    println(" problems found");
     return 0;
 }
 

@@ -1,0 +1,41 @@
+mistake 0
+broken: 0 problems, 1352 triangles
+broken, its bones and movements: 0 problems
+exit code 0
+{"count":0,"triangles":1352,"problems":[]}
+{"rig_count":0,"rig_problems":[]}
+mistake 1
+broken: 0 problems, 1352 triangles
+loose_vertex at bone 'upper' in part 'button', at (0.051, 0.240, 0.010): a vertex follows no bone (vertices: 8)
+broken, its bones and movements: 1 problem
+exit code 1
+{"count":0,"triangles":1352,"problems":[]}
+{"rig_count":1,"rig_problems":[{"name":"loose_vertex","bone":"upper","bone_number":1,"part":"button","part_number":2,"vertex":0,"at":[0.051000000000000004,0.24,0.01],"many":8,"text":"a vertex follows no bone"}]}
+mistake 2
+broken: 0 problems, 1352 triangles
+too_many_bones at bone '17' in part 'tube', at (0.050, 0.463, 0.000): a vertex would follow more than four bones (vertices: 528, weight that is lost: 0.32)
+broken, its bones and movements: 1 problem
+exit code 1
+{"count":0,"triangles":1352,"problems":[]}
+{"rig_count":1,"rig_problems":[{"name":"too_many_bones","bone":"17","bone_number":18,"part":"tube","part_number":1,"vertex":304,"at":[0.05,0.4634146341463415,0.0],"many":528,"lost":0.32490835376062965,"text":"a vertex would follow more than four bones"}]}
+mistake 3
+broken: 0 problems, 1352 triangles
+thin_joint at bone 'fore' in part 'tube', 0.5 s into 'bend', at (0.050, 0.488, 0.000): the joint keeps less than a third of its volume (vertices: 128, what is left: 0.18)
+broken, its bones and movements: 1 problem
+exit code 1
+{"count":0,"triangles":1352,"problems":[]}
+{"rig_count":1,"rig_problems":[{"name":"thin_joint","bone":"fore","bone_number":2,"part":"tube","part_number":1,"movement":"bend","time":0.5,"vertex":320,"at":[0.05,0.4878048780487805,0.0],"many":128,"left":0.18166015399867375,"text":"the joint keeps less than a third of its volume"}]}
+mistake 4
+broken: 0 problems, 1352 triangles
+bent_too_far at bone 'fore' in part 'tube', 0.5 s into 'bend', at (-0.046, 0.512, 0.019): the joint bends so far that faces turn inside out (faces: 2)
+broken, its bones and movements: 1 problem
+exit code 1
+{"count":0,"triangles":1352,"problems":[]}
+{"rig_count":1,"rig_problems":[{"name":"bent_too_far","bone":"fore","bone_number":2,"part":"tube","part_number":1,"movement":"bend","time":0.5,"vertex":345,"at":[-0.04619397662556434,0.5121951219512195,0.01913417161825449],"many":2,"text":"the joint bends so far that faces turn inside out"}]}
+mistake 5
+broken: 0 problems, 1352 triangles
+refused: another bone or movement has this name: fore
+broken, its bones and movements: 1 problem
+exit code 1
+{"count":0,"triangles":1352,"problems":[]}
+{"rig_count":1,"rig_problems":[{"name":"refused","about":"fore","text":"another bone or movement has this name"}]}

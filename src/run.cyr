@@ -11,7 +11,9 @@
 #     rider build OUT.glb --plain                      the model alone, as katachi writes it
 #     rider pose MOVEMENT SECONDS OUT.glb              one moment of a movement, as a plain model
 #     rider film MOVEMENT PICTURES FOLDER              several of them, from its beginning to its end: 001.glb and on
-#     rider params, rider check, rider table OUT.cyr   katachi's own commands, for the model at rest
+#     rider check [--json]                             what is wrong with the model, as katachi's own check says, and
+#                                                      then with its bones, weights and movements (ayatsuri_check)
+#     rider params, rider table OUT.cyr                katachi's own commands, for the model at rest
 #
 # All of them take --set NAME=VALUE for a parameter, and those that make the model --images FOLDER, as in katachi.
 #
@@ -22,7 +24,7 @@ const _AYATSURI_ROOM = 4096;
 
 # What the command line says. command: its first word. movement, time, path: the words after it. pictures: how many.
 struct AyatsuriOrder {
-    title: cstring; command: cstring; movement; time: f64; path; pictures; plain; rate; folder;
+    title: cstring; command: cstring; movement; time: f64; path; pictures; plain; rate; folder; json;
 }
 
 fn _ayatsuri_warn(s: cstring): i64 { return eprint(s, strlen(s)); }
@@ -193,6 +195,144 @@ fn _ayatsuri_do_film(o: *AyatsuriOrder, m, r: *AyatsuriRig, s: *AyatsuriSkin): i
     return 0;
 }
 
+# Adds a number, as the shortest decimal that reads back the same.
+fn _ayatsuri_say_number(g: *AyatsuriGlb, b: *AyatsuriBuf, x: f64): i64 {
+    var t: u8[64];
+    return _ayatsuri_put_bytes(g, b, &t, fmt_float_debug_buf(x + 0.0, &t));
+}
+
+# Adds a number with `places` digits behind the point, for reading.
+fn _ayatsuri_say_about(g: *AyatsuriGlb, b: *AyatsuriBuf, x: f64, places): i64 {
+    var t: u8[64];
+    if (f64_abs(x) < 0.0005) { x = 0.0; }            # and not -0.000
+    return _ayatsuri_put_bytes(g, b, &t, fmt_float_fixed_buf(x, &t, places));
+}
+
+# Adds a problem as a line of text, with places in millimetres.
+fn _ayatsuri_say_problem(g: *AyatsuriGlb, b: *AyatsuriBuf, s: *AyatsuriSkin, p: *AyatsuriProblem): i64 {
+    _ayatsuri_say(g, b, ayatsuri_problem_name(p.kind));
+    if (p.bone > 0) {
+        _ayatsuri_say(g, b, " at bone '");
+        _ayatsuri_say(g, b, ayatsuri_bone_name(s.rig, p.bone));
+        _ayatsuri_say(g, b, "'");
+    }
+    if (p.part > 0) {
+        _ayatsuri_say(g, b, " in part '");
+        _ayatsuri_say(g, b, katachi_part_name(s.mesh, p.part));
+        _ayatsuri_say(g, b, "'");
+    }
+    if (p.clip > 0) {
+        _ayatsuri_say(g, b, ", ");
+        _ayatsuri_say_number(g, b, p.time);
+        _ayatsuri_say(g, b, " s into '");
+        _ayatsuri_say(g, b, ayatsuri_clip_name(ayatsuri_clip_at(s.rig, p.clip)));
+        _ayatsuri_say(g, b, "'");
+    }
+    if (p.vertex >= 0) {
+        _ayatsuri_say(g, b, ", at (");
+        _ayatsuri_say_about(g, b, p.x, 3);
+        _ayatsuri_say(g, b, ", ");
+        _ayatsuri_say_about(g, b, p.y, 3);
+        _ayatsuri_say(g, b, ", ");
+        _ayatsuri_say_about(g, b, p.z, 3);
+        _ayatsuri_say(g, b, ")");
+    }
+    _ayatsuri_say(g, b, ": ");
+    if (p.error == AYATSURI_ERR_NONE) { _ayatsuri_say(g, b, ayatsuri_problem_text(p.kind)); }
+    else { _ayatsuri_say(g, b, ayatsuri_error_text(p.error)); }
+    if (p.kind == AYATSURI_REFUSED && s.rig.lost != 0) {
+        _ayatsuri_say(g, b, ": ");
+        _ayatsuri_say(g, b, s.rig.lost);
+    }
+    if (p.many > 0) {
+        if (p.kind == AYATSURI_BENT_TOO_FAR) { _ayatsuri_say_int(g, b, " (faces: ", p.many); }
+        else { _ayatsuri_say_int(g, b, " (vertices: ", p.many); }
+        if (p.kind == AYATSURI_THIN_JOINT) { _ayatsuri_say(g, b, ", what is left: "); }
+        if (p.kind == AYATSURI_TOO_MANY_BONES && p.much > 0.0) { _ayatsuri_say(g, b, ", weight that is lost: "); }
+        if (p.much > 0.0 || p.kind == AYATSURI_THIN_JOINT) { _ayatsuri_say_about(g, b, p.much, 2); }
+        _ayatsuri_say(g, b, ")");
+    }
+    return _ayatsuri_say(g, b, "\n");
+}
+
+# Adds a problem as an object of JSON.
+fn _ayatsuri_say_object(g: *AyatsuriGlb, b: *AyatsuriBuf, s: *AyatsuriSkin, p: *AyatsuriProblem): i64 {
+    _ayatsuri_say(g, b, "{\"name\":");
+    _ayatsuri_say_name(g, b, ayatsuri_problem_name(p.kind));
+    if (p.bone > 0) {
+        _ayatsuri_say(g, b, ",\"bone\":");
+        _ayatsuri_say_name(g, b, ayatsuri_bone_name(s.rig, p.bone));
+        _ayatsuri_say_int(g, b, ",\"bone_number\":", p.bone);
+    }
+    if (p.part > 0) {
+        _ayatsuri_say(g, b, ",\"part\":");
+        _ayatsuri_say_name(g, b, katachi_part_name(s.mesh, p.part));
+        _ayatsuri_say_int(g, b, ",\"part_number\":", p.part);
+    }
+    if (p.clip > 0) {
+        _ayatsuri_say(g, b, ",\"movement\":");
+        _ayatsuri_say_name(g, b, ayatsuri_clip_name(ayatsuri_clip_at(s.rig, p.clip)));
+        _ayatsuri_say(g, b, ",\"time\":");
+        _ayatsuri_say_number(g, b, p.time);
+    }
+    if (p.vertex >= 0) {
+        _ayatsuri_say_int(g, b, ",\"vertex\":", p.vertex);
+        _ayatsuri_say(g, b, ",\"at\":[");
+        _ayatsuri_say_number(g, b, p.x);
+        _ayatsuri_say(g, b, ",");
+        _ayatsuri_say_number(g, b, p.y);
+        _ayatsuri_say(g, b, ",");
+        _ayatsuri_say_number(g, b, p.z);
+        _ayatsuri_say_int(g, b, "],\"many\":", p.many);
+    }
+    if (p.kind == AYATSURI_THIN_JOINT) {
+        _ayatsuri_say(g, b, ",\"left\":");
+        _ayatsuri_say_number(g, b, p.much);
+    }
+    if (p.kind == AYATSURI_TOO_MANY_BONES && p.error == AYATSURI_ERR_NONE) {
+        _ayatsuri_say(g, b, ",\"lost\":");
+        _ayatsuri_say_number(g, b, p.much);
+    }
+    if (p.kind == AYATSURI_REFUSED && s.rig.lost != 0) {
+        _ayatsuri_say(g, b, ",\"about\":");
+        _ayatsuri_say_name(g, b, s.rig.lost);
+    }
+    _ayatsuri_say(g, b, ",\"text\":");
+    if (p.error == AYATSURI_ERR_NONE) { _ayatsuri_say_name(g, b, ayatsuri_problem_text(p.kind)); }
+    else { _ayatsuri_say_name(g, b, ayatsuri_error_text(p.error)); }
+    return _ayatsuri_say(g, b, "}");
+}
+
+# Says what is wrong with the bones, the weights and the movements: the exit code.
+fn _ayatsuri_do_check(o: *AyatsuriOrder, s: *AyatsuriSkin): i64 {
+    var report: AyatsuriReport;
+    var g: AyatsuriGlb;
+    var text: AyatsuriBuf;
+    memset(&g, 0, sizeof(AyatsuriGlb));
+    memset(&text, 0, sizeof(AyatsuriBuf));
+    var bad = ayatsuri_check(s, &report);
+    if (bad != AYATSURI_ERR_NONE) { return _ayatsuri_complain(o, ayatsuri_error_text(bad), 0); }
+    var all = ayatsuri_problems(&report, AYATSURI_ALL);
+    if (o.json == 1) { _ayatsuri_say_int(&g, &text, "{\"rig_count\":", all); }
+    if (o.json == 1) { _ayatsuri_say(&g, &text, ",\"rig_problems\":["); }
+    for (var i = 0; i < all; i = i + 1) {
+        if (o.json == 0) { _ayatsuri_say_problem(&g, &text, s, ayatsuri_problem(&report, i)); continue; }
+        if (i > 0) { _ayatsuri_say(&g, &text, ","); }
+        _ayatsuri_say_object(&g, &text, s, ayatsuri_problem(&report, i));
+    }
+    if (o.json == 1) { _ayatsuri_say(&g, &text, "]}\n"); }
+    else {
+        _ayatsuri_say(&g, &text, o.title);
+        _ayatsuri_say_int(&g, &text, ", its bones and movements: ", all);
+        if (all == 1) { _ayatsuri_say(&g, &text, " problem\n"); } else { _ayatsuri_say(&g, &text, " problems\n"); }
+    }
+    ayatsuri_report_drop(&report);
+    if (g.failed == 0) { print(text.ptr, text.len); }
+    _ayatsuri_buf_drop(&text);
+    if (g.failed == 1) { return _ayatsuri_complain(o, ayatsuri_error_text(AYATSURI_ERR_MEMORY), 0); }
+    return all > 0;
+}
+
 # ── the command line ────────────────────────────────────────────────────────────────────────────────────────────────
 
 # The model's own function, for _ayatsuri_bare.
@@ -237,6 +377,7 @@ fn _ayatsuri_words(o: *AyatsuriOrder, p): i64 {
     var place = 0;                                   # how many words have found theirs
     var build = streq(o.command, "build");
     var pose = streq(o.command, "pose");
+    var check = streq(o.command, "check");
     var x: f64[1];
     var i = 2;
     while (i < argc()) {
@@ -252,12 +393,13 @@ fn _ayatsuri_words(o: *AyatsuriOrder, p): i64 {
         } elif (streq(word, "--images") == 1 && more == 1) {
             i = i + 1;
             o.folder = argv(i);
-        } elif (build == 1 && streq(word, "--plain") == 1 && o.rate == 0) { o.plain = 1; }
+        } elif (check == 1 && streq(word, "--json") == 1) { o.json = 1; }
+        elif (build == 1 && streq(word, "--plain") == 1 && o.rate == 0) { o.plain = 1; }
         elif (build == 1 && streq(word, "--sampled") == 1 && more == 1 && o.plain == 0) {
             i = i + 1;
             o.rate = _ayatsuri_whole(argv(i));
             if (o.rate < 1) { return _ayatsuri_usage(o.title); }
-        } elif (load8(word) == 45) { return _ayatsuri_usage(o.title); }          # an option that isn't one
+        } elif (load8(word) == 45 || check == 1) { return _ayatsuri_usage(o.title); }      # not its options
         elif (build == 1 && place == 0) {
             o.path = word;
             place = 3;
@@ -279,7 +421,7 @@ fn _ayatsuri_words(o: *AyatsuriOrder, p): i64 {
         } else { return _ayatsuri_usage(o.title); }
         i = i + 1;
     }
-    if (place != 3) { return _ayatsuri_usage(o.title); }
+    if (place != 3 && check == 0) { return _ayatsuri_usage(o.title); }
     return 0;
 }
 
@@ -292,9 +434,11 @@ fn _ayatsuri_make(o: *AyatsuriOrder, m, p): i64 {
     katachi_init(m);
     katachi_images_in(m, o.folder);
     fncall4(_ayatsuri_model, m, &r, &s, p);
-    var code = _ayatsuri_failed(o, m, &r, &s, p);
+    var code = 0;
+    if (streq(o.command, "check") == 0) { code = _ayatsuri_failed(o, m, &r, &s, p); }
     if (code == 0) {
         if (streq(o.command, "build") == 1) { code = _ayatsuri_do_build(o, m, &r, &s, p); }
+        elif (streq(o.command, "check") == 1) { code = _ayatsuri_do_check(o, &s); }
         elif (streq(o.command, "pose") == 1) { code = _ayatsuri_do_pose(o, m, &r, &s); }
         else { code = _ayatsuri_do_film(o, m, &r, &s); }
     }
@@ -315,10 +459,12 @@ fn ayatsuri_main(title: cstring, declare, build): i64 {
     o.title = title;
     if (argc() < 2) { return _ayatsuri_usage(title); }
     o.command = argv(1);
-    if (streq(o.command, "params") == 1 || streq(o.command, "check") == 1 || streq(o.command, "table") == 1) {
-        return katachi_main(title, declare, &_ayatsuri_bare);
-    }
-    if (streq(o.command, "build") == 0 && streq(o.command, "pose") == 0 && streq(o.command, "film") == 0) {
+    var check = streq(o.command, "check");
+    var found = 0;
+    if (streq(o.command, "params") == 1 || check == 1 || streq(o.command, "table") == 1) {
+        found = katachi_main(title, declare, &_ayatsuri_bare);
+        if (check == 0 || found > 1) { return found; }
+    } elif (streq(o.command, "build") == 0 && streq(o.command, "pose") == 0 && streq(o.command, "film") == 0) {
         return _ayatsuri_usage(title);
     }
     var m = fl_alloc(_AYATSURI_ROOM);
@@ -334,6 +480,7 @@ fn ayatsuri_main(title: cstring, declare, build): i64 {
     }
     if (code == 0) { code = _ayatsuri_words(&o, p); }
     if (code == 0) { code = _ayatsuri_make(&o, m, p); }
+    if (code == 0) { code = found; }
     katachi_params_drop(p);
     fl_free(m);
     fl_free(p);

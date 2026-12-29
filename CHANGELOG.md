@@ -6,10 +6,15 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 - **What lies on a body** (`ayatsuri_bind_like`), such as a belt, follows the bones that the surface under it follows, and so keeps its distance in every pose ([ADR 0018](docs/adr/0018-what-lies-on-a-body-is-bound-like-it.md)).
+- **What is wrong with a rig** (`ayatsuri_check`, `ayatsuri_check_pose`): a vertex without a bone, more than four bones, a joint that gets too thin, a joint that bends too far, each with its bone, its part, the movement and the moment ([ADR 0019](docs/adr/0019-what-is-wrong-with-a-rig.md)).
 - **A piece that no bone warms is named**, by its part and its first vertex, and nothing is guessed.
 - **Where a bone ends** (`ayatsuri_end`), for bones on which no other hangs, and bones that warm nothing (`ayatsuri_cold`).
 - **A soft skin** (`ayatsuri_bind_warm`): a part follows its bones by its shape, without a weight set by hand. The weights are the warmth of the bones, solved directly. 10,000 vertices with 15 bones take about 0.4 s.
 - **Four bones without a tear**: in the trunk of a figure, where more than four have a weight, they fade out before others take their place ([ADR 0017](docs/adr/0017-less-the-fifth-and-the-rest-by-squares.md)).
+
+### Changed
+- `check` of a model with bones says what is wrong with them, too, behind what katachi says. With `--json` that is a second line with an object of its own.
+- A run or a vertex that would need a fifth bone says which one it was (`ayatsuri_skin_error_bone`).
 
 ## [0.1.0] - 2026-12-29
 
