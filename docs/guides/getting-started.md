@@ -1,6 +1,6 @@
 # Getting started with ayatsuri
 
-How to use the library is in [bones and a pose](bones-and-a-pose.md), [movements](movements.md), [binding and bending](binding-and-bending.md), [a soft skin](soft-skin.md), [reaching and steps](steps.md), [several movements in a game](mixing.md), [files](files.md) and [a model with commands](a-model-with-commands.md). This is for work on ayatsuri itself.
+How to use the library is in [bones and a pose](bones-and-a-pose.md), [movements](movements.md), [binding and bending](binding-and-bending.md), [a soft skin](soft-skin.md), [reaching and steps](steps.md), [several movements in a game](mixing.md), [changing a rig in a window](in-a-window.md), [files](files.md) and [a model with commands](a-model-with-commands.md). This is for work on ayatsuri itself.
 
 ```sh
 cyrius deps --features rig                             # resolve the dependencies, with katachi and sharira for the second bundle
@@ -33,7 +33,7 @@ modules = ["dist/soorat.cyr"]
 
 [deps.ayatsuri]
 git = "https://github.com/MacCracken/ayatsuri.git"
-tag = "0.4.0"
+tag = "0.5.0"
 modules = ["dist/ayatsuri.cyr"]
 ```
 
@@ -42,7 +42,7 @@ A model with bones takes the second bundle, which has all of the first in it, an
 ```toml
 [deps]
 stdlib = ["string", "fmt", "alloc", "io", "vec", "str", "syscalls", "math", "ganita", "freelist", "sakshi", "fnptr", "result", "tagged",
-    "float_text", "args", "sort"]
+    "float_text", "args", "sort", "bayan"]
 
 [deps.soorat]
 git = "https://github.com/MacCracken/soorat.git"
@@ -66,7 +66,7 @@ modules = ["dist/sharira-f64.cyr"]
 
 [deps.ayatsuri]
 git = "https://github.com/MacCracken/ayatsuri.git"
-tag = "0.4.0"
+tag = "0.5.0"
 modules = ["dist/ayatsuri-rig.cyr"]
 ```
 
@@ -74,7 +74,7 @@ modules = ["dist/ayatsuri-rig.cyr"]
 
 - `src/` — the library. `src/lib.cyr` names the modules of the first bundle in the order of `[lib]` in `cyrius.cyml`, and `src/rig.cyr` those of the second in the order of `[lib.rig]`; the gate checks that they agree
 - `programs/smoke.cyr` — proves that the library compiles from end to end
-- `tests/` — the suites (`*.tcyr`), fuzzers (`*.fcyr`) and benchmarks (`*.bcyr`). `tests/tell.cyr` has what they share: `told(what, x)` prints a measured number, and the gate compares those between the targets. `tests/model.cyr` has the models for the second bundle, `tests/figure.cyr` the figure for soft skin, `tests/broken.cyr` a rig with each mistake that `check` names, and `tests/files.cyr` writes those that the gate compares, validates and judges. `tests/soorat/` has the reader with soorat, a program with a manifest of its own
+- `tests/` — the suites (`*.tcyr`), fuzzers (`*.fcyr`) and benchmarks (`*.bcyr`). `tests/tell.cyr` has what they share: `told(what, x)` prints a measured number, and the gate compares those between the targets. `tests/model.cyr` has the models for the second bundle, `tests/figure.cyr` the figure for soft skin, `tests/broken.cyr` a rig with each mistake that `check` names, and `tests/files.cyr` writes those that the gate compares, validates and judges. `tests/state.cyr` has all that a rig says as bytes, and random changes to it, and `tests/lists.cyr` writes what a window saves. `tests/soorat/` has the reader with soorat, a program with a manifest of its own
 - `tests/reference/` — the second calculations, in Python, and the tables of expected values that they write. `warm.py` works out again what `tests/warmth.cyr` writes, and `steps.py` looks whether the feet of the sample horse stand still in its file, and `play.py` plays the person of `tests/play.cyr` a second time
 - `docs/examples/` — programs that use the bundle, each with the output it must print
 - `scripts/probes/` — the [programs that answered M0's questions](../../scripts/probes/README.md). They have a manifest of their own and are no part of the library

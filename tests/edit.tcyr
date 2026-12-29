@@ -95,6 +95,12 @@ fn bones() {
     nod(&b);
     assert_eq(both(&a, 0, &b, 0), 1, "as if it had been made so");
 
+    # The leg on nothing: its parent was made before it, so all keep their numbers, though it isn't the last.
+    body(&a);
+    assert_eq(ayatsuri_bone_hang(&a, 0, 2, 0), 0, "one in the middle as well");
+    assert_eq(ayatsuri_find(&a, "leg"), 2, "and all keep their numbers");
+    ayatsuri_drop(&a);
+
     # Without the chest: the head hangs on the hips.
     body(&a);
     c = nod(&a);
@@ -125,11 +131,10 @@ fn movements() {
     var c: *AyatsuriClip = nod(&a);
     ayatsuri_clip(&a, "still", 3.0);
     assert_eq(ayatsuri_clip_remove(ayatsuri_clip_find(&a, "gone")), 0, "a movement is taken out");
+    var plays: *SrAnimationClip = ayatsuri_clip_for_soorat(c);
     assert_eq(ayatsuri_clip_rename(c, "yes"), 0, "one gets another name");
-    var shown: AyatsuriPose;
-    ayatsuri_pose(&shown, &a);
-    ayatsuri_at(c, 0.4, &shown);                     # what soorat plays has its name and its length
-    ayatsuri_pose_drop(&shown);
+    plays = ayatsuri_clip_for_soorat(c);
+    assert_eq(plays.name_len == 3 && streq(plays.name, "yes") == 1, 1, "which soorat gets, too");
     assert_eq(ayatsuri_clip_lasts(c, 0.8), 0, "and takes less time");
     assert_eq(ayatsuri_mark(c, "low", 0.75), 0, "a mark");
     assert_eq(ayatsuri_mark_remove(c, "low", 0.5), 0, "and one less");
@@ -298,6 +303,34 @@ fn weights() {
     four(&w, 1.0, 0.0, 0.0, 0.0);
     assert_eq(follows(&s, 1, &ids, &w), 1, "with 1 it is alone");
 
+    # What a weight by the shape has lost to a fifth bone: that bone gets the new number, too, and is forgotten once
+    # somebody sets a weight by hand.
+    var h: *AyatsuriHold = _ayatsuri_hold_at(&s, 1);
+    ids4(&ids, 2, 3, 0, 0);
+    four(&w, 0.5, 0.5, 0.0, 0.0);
+    ayatsuri_bind_vertex(&s, 1, 1, 2, &ids, &w);
+    h.lost = 0.125;
+    h.fifth = 5;
+    ayatsuri_bone_hang(&r, &s, 2, 5);                # the leg goes behind all others: 5, and the chest is 2
+    h = _ayatsuri_hold_at(&s, 1);
+    assert(h.bone[0] == 2 && h.bone[1] == 5, "of equal weights the bone with the lower number stays first");
+    assert(h.fifth == 4 && h.lost == 0.125, "the fifth bone is the one that it was");
+    h.fifth = 3;
+    var e: AyatsuriEdits;
+    ayatsuri_edits(&e, &r, &s);
+    ayatsuri_edit_bone_remove(&e, 3);
+    h = _ayatsuri_hold_at(&s, 1);
+    assert_eq(h.fifth, 2, "and when it is taken out, its parent");
+    ayatsuri_edit_back(&e);
+    ayatsuri_edits_drop(&e);
+    ayatsuri_bind_weight(&s, 1, 1, 1, 0.5);
+    h = _ayatsuri_hold_at(&s, 1);
+    assert(h.fifth == 0 && h.lost == 0.0, "a weight by hand has lost nothing");
+    ayatsuri_drop(&r);
+    ayatsuri_skin_drop(&s);
+    body(&r);
+    ayatsuri_skin(&s, &r, &m);
+
     ids4(&ids, 1, 3, 4, 5);
     four(&w, 0.4, 0.3, 0.2, 0.1);
     ayatsuri_bind_vertex(&s, 1, 0, 4, &ids, &w);
@@ -369,6 +402,9 @@ fn wrong() {
     refused(&r, &s, ayatsuri_clip_rename(c, "other"), AYATSURI_ERR_TWICE, &was, "a movement with the name of another");
     refused(&r, &s, ayatsuri_clip_lasts(c, 0.7), AYATSURI_ERR_TIME, &was, "one that ends before its last key");
     refused(&r, &s, ayatsuri_clip_lasts(c, 0.0), AYATSURI_ERR_LENGTH, &was, "or takes no time");
+    ayatsuri_mark(d, "end", 0.9);
+    state(&r, &s, &was);
+    refused(&r, &s, ayatsuri_clip_lasts(d, 0.8), AYATSURI_ERR_TIME, &was, "or before its last mark");
     refused(&r, &s, ayatsuri_mark_remove(c, "high", 0.5), AYATSURI_ERR_MARK, &was, "a mark that isn't there");
     refused(&r, &s, ayatsuri_mark_remove(c, "low", 0.6), AYATSURI_ERR_MARK, &was, "or is at another time");
     refused(&r, &s, ayatsuri_key_remove(c, 1, 0.3, AYATSURI_TURN), AYATSURI_ERR_KEY, &was, "a key that isn't there");

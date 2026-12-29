@@ -167,6 +167,10 @@ fn all_wrong() {
       + "[[entries]]\nkind = \"bone-remove\"\nbone = \"1\"\n", 0, AYATSURI_ERR_BONE, 5, "1", "there is no such bone");
     step("kind = \"key\"\nmovement = \"nod\"\nbone = \"1\"\ntime = 0.5\n", 0, list,
       "key", "a key has one of move, turn and size");
+    step("kind = \"key\"\nmovement = \"nod\"\nbone = \"1\"\ntime = 0.5\nmove = [1, 0, 0]\nsize = [1, 1, 1]\n", 0, list,
+      "key", "a key has one of move, turn and size");
+    step("kind = \"bone-cold\"\nbone = \"1\"\n---\nA note \xFF\n", 0, list,
+      0, "this note is no UTF-8");
     step("kind = \"key\"\nmovement = \"nod\"\nbone = \"1\"\ntime = 0.5\nturn = [1, 0, 0]\n", 0, list,
       "turn", "it has to be an axis and an angle, four numbers in brackets");
     step("kind = \"key-ease\"\nmovement = \"nod\"\nbone = \"1\"\ntime = 0.5\nof = \"turn\"\nease = \"slow\"\n", 0, list,
@@ -242,6 +246,67 @@ fn by_hand() {
     return 0;
 }
 
+# What random changes don't have: handles with and without a range, an even way that is said, a file without steps, and
+# one whose first step says that it belongs to another.
+fn others() {
+    var r: AyatsuriRig;
+    var e: AyatsuriEdits;
+    var e2: AyatsuriEdits;
+    var b: AyatsuriBuf;
+    var h: AyatsuriHandle;
+    memset(&b, 0, sizeof(AyatsuriBuf));
+    ayatsuri_init(&r);
+    ayatsuri_bone(&r, "a", 0, 0.0, 1.0, 0.0);
+    ayatsuri_bone(&r, "b", 1, 0.0, 0.5, 0.0);
+    ayatsuri_bone(&r, "c", 2, 0.0, 0.0, 0.0);
+    var c: *AyatsuriClip = ayatsuri_clip(&r, "nod", 1.0);
+    ayatsuri_ease(c, AYATSURI_SOFT);
+    ayatsuri_key_turn(c, 1, 0.5, AYATSURI_X, 10.0);
+    ayatsuri_edits(&e, &r, 0);
+    ayatsuri_edit_limb(&e, "leg", 1, 3, 0.0, 0.0, 1.0, 5.0, 150.0, 1);
+    ayatsuri_edit_limb(&e, "arm", 1, 3, 0.0, 0.0, 1.0, 0.0, 180.0, 0);
+    ayatsuri_edit_chain(&e, "row", 1, 2);
+    ayatsuri_edit_handle_remove(&e, "row");
+    ayatsuri_edit_key_ease(&e, c, 1, 0.5, AYATSURI_TURN, AYATSURI_EVEN);
+    for (var toml = 0; toml < 2; toml = toml + 1) {
+        b.len = 0;
+        _ayatsuri_edits_write(&e, toml, &b);
+        for (var i = 0; i < 5; i = i + 1) { ayatsuri_edit_back(&e); }
+        ayatsuri_edits(&e2, &r, 0);
+        assert_eq(ayatsuri_edits_parse(&e2, b.ptr, b.len, toml), 0, "handles are read");
+        ayatsuri_handle(&e2, "leg", &h);
+        assert(h.least == 5.0 && h.most == 150.0 && h.level == 1 && h.z == 1.0, "one with its range, and level");
+        ayatsuri_handle(&e2, "arm", &h);
+        assert(h.least == 0.0 && h.most == 180.0 && h.level == 0, "and one without");
+        assert_eq(ayatsuri_handle(&e2, "row", &h), 0, "and not one that was taken away");
+        var key: AyatsuriKeyed;
+        ayatsuri_key_get(c, 1, AYATSURI_TURN, 1, &key);
+        assert_eq(key.ease, AYATSURI_EVEN, "an even way is even");
+        for (var i = 0; i < 5; i = i + 1) { ayatsuri_edit_back(&e2); }
+        ayatsuri_edits_drop(&e2);
+        for (var i = 0; i < 5; i = i + 1) { ayatsuri_edit_again(&e); }
+    }
+    _ayatsuri_buf_drop(&b);
+    assert_eq(ayatsuri_edits_parse(&e, "ayatsuri = 1\n", 13, 0), 0, "a file without steps");
+    assert_eq(ayatsuri_edits_parse(&e, "ayatsuri = 1\n", 13, 1), 0, "as TOML, too");
+    assert_eq(ayatsuri_edits_done(&e), 5, "does none");
+    var text: cstring = "ayatsuri = 1\n[[entries]]\nkind = \"handle-remove\"\nname = \"arm\"\ntogether = true\n";
+    assert_eq(ayatsuri_edits_parse(&e, text, strlen(text), 0), 0, "a first step that belongs to one before it");
+    ayatsuri_edit_back(&e);
+    assert_eq(ayatsuri_edits_done(&e), 5, "belongs to none of another file");
+    ayatsuri_edits_drop(&e);
+
+    # A program that loads a file is told what is wrong with it, by the rig.
+    var path: cstring = "build/file-test.cyml";
+    text = "ayatsuri = 1\n[[entries]]\nkind = \"bone-remove\"\nbone = \"d\"\n";
+    assert_eq(file_write_atomic(path, text, strlen(text)), 0, "a file");
+    assert_eq(ayatsuri_edits_load(&r, 0, path), AYATSURI_ERR_BONE, "with a bone that isn't there");
+    assert_eq(streq(ayatsuri_error_name(&r), "d"), 1, "is told with its name");
+    xunlink(path);
+    ayatsuri_drop(&r);
+    return 0;
+}
+
 # 200,000 random numbers, of every size that an f64 has, are read as what they were.
 fn numbers() {
     var wrong_ones = 0;
@@ -283,6 +348,7 @@ fn main() {
     there_and_back(1);
     all_wrong();
     by_hand();
+    others();
     numbers();
     return verdict();
 }

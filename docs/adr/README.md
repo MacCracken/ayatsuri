@@ -47,3 +47,5 @@ Decisions about ayatsuri — what we chose, the context, and the consequences we
 | [0024](0024-a-fade-plays-one-movement.md) | A fade plays one movement, and what differs dies out | — |
 | [0025](0025-time-is-a-long-sum-and-steps-lie-between-marks.md) | Time is a long sum, and a figure is somewhere between two marks | D9 |
 | [0026](0026-programs-and-lists.md) | A rig is written as a program, or made in a window as a list | D4 |
+| [0027](0027-taking-back-is-putting-back.md) | Taking back is putting back what was laid aside | M6 |
+| [0028](0028-a-handle-leaves-keys.md) | A handle leaves keys, and nothing else | M6 |

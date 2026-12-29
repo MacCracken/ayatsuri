@@ -2,7 +2,7 @@
 
 **ayatsuri** (操り, Japanese: working a puppet by its strings) is a [Cyrius](https://github.com/MacCracken/cyrius) library that gives a model bones, bends its surface with them, and makes, mixes and exports its movements.
 
-> **Status: 0.4.0.** A rig with movements, bound to a [katachi](https://github.com/MacCracken/katachi) model part by part or [by its shape](docs/guides/soft-skin.md), as pictures, as a glTF file with bones, and for playing in a game. Hands [reach and feet step](docs/guides/steps.md), and movements [fade, go in step and lie over each other](docs/guides/mixing.md). What comes next is in the [roadmap](docs/development/roadmap.md).
+> **Status: 0.5.0.** A rig with movements, bound to a [katachi](https://github.com/MacCracken/katachi) model part by part or [by its shape](docs/guides/soft-skin.md), as pictures, as a glTF file with bones, and for playing in a game. Hands [reach and feet step](docs/guides/steps.md), and movements [fade, go in step and lie over each other](docs/guides/mixing.md). A [window](docs/guides/in-a-window.md) can change all of it, take that back, and save it. What comes next is in the [roadmap](docs/development/roadmap.md).
 > Until 1.0.0 names may change.
 
 ![Five blocky figures in a row, standing on the right and ducked on the left](docs/images/riders.png)
@@ -21,7 +21,7 @@ modules = ["dist/soorat.cyr"]
 
 [deps.ayatsuri]
 git = "https://github.com/MacCracken/ayatsuri.git"
-tag = "0.4.0"
+tag = "0.5.0"
 modules = ["dist/ayatsuri.cyr"]
 ```
 
@@ -95,6 +95,25 @@ ayatsuri_steps(trot, &g, &legs, 4);
 In six gaits a foot that is down is never farther than 0.6 mm from where it was put. A hand stays on a lever the same way. See [reaching and steps](docs/guides/steps.md).
 
 This half is for making, and has a [bundle of its own](docs/adr/0004-two-bundles.md), `dist/ayatsuri-rig.cyr`.
+
+## In a window
+
+A program makes a rig, and a window changes it. It keeps a list of steps for that, each a call with its numbers:
+
+```cyrius
+ayatsuri_edits(&e, &r, &s);                                           # on an empty rig, or one that a program made
+ayatsuri_edit_bone_to(&e, fore, 0.28, 0.0, 0.0);                      # the elbow is put right
+ayatsuri_edit_aim(&e, wave, fore, 0.5, &held, &mouse, AYATSURI_SOFT); # the mouse drags the forearm along
+ayatsuri_edit_pull(&e, "hand", wave, 1.0, 0.2, 0.3, 0.1, AYATSURI_SOFT);       # a handle takes the whole arm along
+ayatsuri_edit_back(&e);                                               # and it is as before, bit for bit
+ayatsuri_edits_save(&e, "arm.cyml");                                  # or as a program, to go on with by hand
+```
+
+![An arm in five moments: the mouse drags its forearm up, and at last the hand is pulled in front of the shoulder](docs/images/window.png)
+
+*What [window.cyr](docs/examples/models/window.cyr) does. The red ball is the mouse.*
+
+A model's program takes what a window made with one call. See [changing a rig in a window](docs/guides/in-a-window.md).
 
 ## In a game
 

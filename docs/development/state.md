@@ -7,7 +7,7 @@
 
 ## Version
 
-**0.4.0**, released on 2026-12-29.
+**0.5.0**, ready for release. The last release is 0.4.0, of 2026-12-29.
 
 ## Where it stands
 
@@ -25,7 +25,10 @@
   sharira's bodies stand as rigs ([ADR 0022](../adr/0022-shariras-bodies-stand-on-the-ground.md)). It was to wait for sharira's 2.3 and 2.4 in part, and doesn't: how sharira 2.2.0 is asked makes up for both.
 - **0.4.0, mixing, is released** ([guide](../guides/mixing.md)). It was tried from GitHub in two fresh projects, a game and a model, on all three targets. Several movements by weight, over a part of the body and on top ([ADR 0023](../adr/0023-the-middle-of-turns-is-even.md)); fades that play only the new movement ([ADR 0024](../adr/0024-a-fade-plays-one-movement.md)); time that doesn't drift, marks, movements in step, and where a figure is led
   ([ADR 0025](../adr/0025-time-is-a-long-sum-and-steps-lie-between-marks.md)). All of it is in the bundle for games.
-- **Next** is 0.5.0, ready for the frontend, which waits for a decision that katachi, hada and ayatsuri share (W5), and 0.6.0, in the engine, which waits for kiran's port ([roadmap](roadmap.md)).
+- **0.5.0, ready for the frontend, is ready** ([guide](../guides/in-a-window.md)). A window changes a rig by a list of steps, takes them back bit for bit, and saves them as CYML, as TOML or as a program ([ADR 0026](../adr/0026-programs-and-lists.md), [ADR 0027](../adr/0027-taking-back-is-putting-back.md)); handles move several bones and leave keys
+  ([ADR 0028](../adr/0028-a-handle-leaves-keys.md)). There is no window yet: [a program](../examples/models/window.cyr) stands in for it. It is all in the second bundle, which needs `bayan` of the stdlib now.
+- **Decided on 2026-12-29**: what is written is a program, and what a window makes is a list of steps. That is hada's answer as well, and it goes for katachi's models, too (W5).
+- **After 0.5.0 ayatsuri waits for kiran's port**, by the maintainer's word of 2026-12-29. Next is 0.6.0, in the engine ([roadmap](roadmap.md)).
 - **Decided on 2026-12-28**: katachi's writer carries the numbers of bones and weights ([ADR 0010](../adr/0010-katachi-carries-the-numbers.md)). It is in katachi since 0.1.1, and so in the 0.1.2 that the second bundle takes.
 - **Open, for the maintainer**: does kiran's `AnimNode::once`, which plays for ever, go into its port plan as a conflict ([R7](plan.md#5-requests-to-other-projects))?
 
@@ -35,16 +38,19 @@
 
 ## Tests
 
-- **Of the library**: twenty-three suites with 1,117 checks, on x86_64, aarch64 and Windows (wine), and with checked array bounds. What they measure, 150 numbers, the bytes of four files among them, is the same on all of them to the last digit
+- **Of the library**: twenty-seven suites with 1,385 checks, on x86_64, aarch64 and Windows (wine), and with checked array bounds. What they measure, 154 numbers, the bytes of four files among them, is the same on all of them to the last digit
 - a second calculation in 60 digits for poses and for movements, and in exact fractions for weights, `tests/reference/`, whose tables of expected values the gate checks
 - a second calculation in 60 digits for limbs that reach, which finds their bend by halving and turns nothing by quaternions
 - a second calculation in 45 digits for poses that are mixed and for poses in a fade, which has turns as matrices and no polynomials that are given
 - a person who walks, runs, does half of each, stands still and waves, played a second time from its file in exact fractions and 45 digits: 72 poses within 1.3e-7, and 13 feet in the same ticks
 - a second calculation for weights by the shape, down to four bones, and of what lies on a surface, for five models: within 1e-12
-- six fuzzers under poisoned memory: 4,000 random rigs, posed with numbers that sometimes are none, and drawn by soorat; 600 random movements; 500 random surfaces, bound, bent, checked and written; and 400 random surfaces and heaps of faces that follow random bones by their shape. Once 16,000 of the last. And 10,600 places that random limbs reach for, 127 hands that hold and 42 gaits; once twenty times as many, which found a stretched limb that missed its end by a ten-millionth. And 150 figures that do 4,850 things in 30,000 ticks of a game; once forty times as many
+- seven fuzzers under poisoned memory. The first six: 4,000 random rigs, posed with numbers that sometimes are none, and drawn by soorat; 600 random movements; 500 random surfaces, bound, bent, checked and written; and 400 random surfaces and heaps of faces that follow random bones by their shape. Once 16,000 of the last. And 10,600 places that random limbs reach for, 127 hands that hold and 42 gaits; once twenty times as many, which found a stretched limb that missed its end by a ten-millionth. And 150 figures that do 4,850 things in 30,000 ticks of a game; once forty times as many
 - 16 models with bones and movements as files, a figure with belt and helmet among them: the same bytes on all three targets, no error and no warning from Khronos's validator, read back by soorat to the last bit, and played by a program that knows only the specification. The same models with straight keys, for Blender. What Blender 5.3.1 makes of all of them is looked at by hand, with `scripts/blender.py`. That was done for 0.1.0 and not again since, as the code that writes files is the same to the last letter
 - the commands of a model, by way of the cart: its files are the same on all three targets, 21 wrong command lines are refused, what `check` says of a sleeve with each of five mistakes is what it has to say, and a second program draws five riders from 20 places without a wrong pixel
-- four examples, the arm, a horse and a person with the output they must print. The horse's file is played by a program that knows only the specification, and its feet stand still there within 0.52 mm, in four gaits
+- four examples, the arm, a horse, a person and what stands in for a window, with the output they must print. The horse's file is played by a program that knows only the specification, and its feet stand still there within 0.52 mm, in four gaits
+- 10,000 random changes to a rig by way of the list, taken back, done again and taken back once more, with every byte of the rig compared after each; every direct change against a rig that was made like that from the beginning; handles by where the bones are afterwards; and 29 files that are wrong, with what is said about each
+- 1,200 random changes that make the same rig from a CYML file, a TOML file and a written program, whose bytes are the same on all three targets
+- a seventh fuzzer: 60 windows with 9,600 changes and pulls while memory is refused at times, and 3,000 lists with bytes changed, cut and doubled; once forty times as many
 - **Of what the plan rests on**: four probes, on x86_64, aarch64 and Windows (wine), with the same findings and the same 11 files on all three; three second calculations in Python; Khronos's validator and soorat on the files with bones.
 - `bash scripts/gates.sh` runs all of it in about two minutes, most of which is qemu. In CI a missing target or tool is a failure, not a skipped part. CI passes: for 0.4.0 on GitHub
 - **On a real aarch64**: until 2026-12-29 that target was qemu alone. Then the whole section `aarch64` ran on a Raspberry Pi with the toolchain for it: 1,117 checks, and all 150 numbers and 106 files as on x86_64, to the last bit. Since then CI has a machine of that kind
@@ -53,7 +59,7 @@
 
 `cyrius bench tests` on one core of a Ryzen 7 5800H with a load of about 4 on 16 threads, 2026-12-29, for 64 bones: turned 18 µs, matrices in f64 17 µs, joints for soorat 10 µs, soorat's matrices 26 µs. With a load of 20, where those take 2.1 to 2.2 times as long, the pose of a movement in which all 64 bones turn takes 95 µs when it is
 even and 30 µs when it is soft; joints take 18 µs there since phase 2.1. A surface of 10,000 vertices, with a load of about 4: bound to a
-bone in 0.4 ms, a run over all of it 4.2 ms, a bend 2.4 ms. Its file takes katachi 0.46 s, as straight as it is, and bones add nothing that can be measured. With a load of 7 to 8, a figure of 10,000 vertices and 15 bones finds its weights in 0.24 s (0.37 to 0.49 s with a load of 15 to 20), a belt of 4,000 vertices takes those of the figure in 0.19 s, and `check` looks at one pose of both in 23 ms. A limb reaches for a place in 6 µs, and a horse gets its trot in 9 ms. In a game a figure of 64 bones takes 54 µs in a tick with one movement and 72 µs in a fade, with soorat's joints; a fade begins in 0.21 ms, two movements in step take 0.14 ms, and a hundred figures in fades 7.2 ms (load 16, `tests/go.bcyr`). What was measured for later phases is in
+bone in 0.4 ms, a run over all of it 4.2 ms, a bend 2.4 ms. Its file takes katachi 0.46 s, as straight as it is, and bones add nothing that can be measured. With a load of 7 to 8, a figure of 10,000 vertices and 15 bones finds its weights in 0.24 s (0.37 to 0.49 s with a load of 15 to 20), a belt of 4,000 vertices takes those of the figure in 0.19 s, and `check` looks at one pose of both in 23 ms. A limb reaches for a place in 6 µs, and a horse gets its trot in 9 ms. In a game a figure of 64 bones takes 54 µs in a tick with one movement and 72 µs in a fade, with soorat's joints; a fade begins in 0.21 ms, two movements in step take 0.14 ms, and a hundred figures in fades 7.2 ms (load 16, `tests/go.bcyr`). In a window (load 30, `tests/list.bcyr`), on a surface of 10,000 vertices with 15 bones: one move of the mouse 7.7 ms with the bent surface, a key taken back 1.2 µs, a stroke over 200 vertices 2.2 ms, a bone taken out and put back 2.8 ms; a list of 1,000 keys is read in 16 ms. What was measured for later phases is in
 the [notes](../architecture/README.md).
 
 ## Dependencies

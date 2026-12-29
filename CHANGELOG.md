@@ -2,9 +2,20 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [0.5.0] - 2026-12-29
+
+Ready for a window: whoever sits at one can change a rig, take that back, and save it. Whoever takes the second bundle adds `bayan` to `stdlib` in `cyrius.cyml`.
+
+### Added
+- **A rig as a list of steps** (`ayatsuri_edits`, `ayatsuri_edit_…`): bones, movements, keys, marks and weights, each changed by one call that does nothing when it is refused. `ayatsuri_edit_back` takes the last one back, bit for bit, and `ayatsuri_edit_again` does it once more ([guide](docs/guides/in-a-window.md), [ADR 0026](docs/adr/0026-programs-and-lists.md), [ADR 0027](docs/adr/0027-taking-back-is-putting-back.md)).
+- **What the mouse does**: a bone turns to where the mouse is (`ayatsuri_edit_aim`), turns about an axis of the model (`_turn`) or moves (`_shift`). With 10,000 vertices that takes 7.7 ms, the bent surface included.
+- **Handles** that move several bones and leave nothing but keys: a hand that takes its arm along (`ayatsuri_edit_limb`, `_pull`) and a back that bends as one (`ayatsuri_edit_chain`, `_bend`) ([ADR 0028](docs/adr/0028-a-handle-leaves-keys.md)).
+- **The list as a file** in CYML or TOML (`ayatsuri_edits_save`, `ayatsuri_edits_read`), which makes the same rig again to the last bit. A model's program takes it with one call (`ayatsuri_edits_load`). It can be written out as a program (`ayatsuri_edits_program`).
+- **Changes to a rig without a list**: `ayatsuri_bone_to`, `_bone_rename`, `_bone_hang`, `_bone_remove`, `ayatsuri_clip_rename`, `_clip_lasts`, `_clip_remove`, `ayatsuri_mark_remove`, `ayatsuri_key_set`, `_key_when`, `_key_ease`, `_key_remove`, and `ayatsuri_bind_weight` for one vertex. `ayatsuri_keys` and `ayatsuri_key_get` read the keys of a bone.
+- **A sample** that does what a window does ([window.cyr](docs/examples/models/window.cyr)).
 
 ### Changed
+- **Breaking** for the second bundle, `dist/ayatsuri-rig.cyr`: it needs `bayan` of the stdlib. The bundle for games is as it was.
 - CI has a job for each platform, and they run at the same time. aarch64 is a real one and no longer qemu. A last job compares what each measured and wrote, to the last bit. A release checks its version first, and tests nothing again that CI has passed.
 - `scripts/gates.sh` runs in sections: `sources`, `x86_64`, `checked`, `aarch64`, `windows` and `same`.
 

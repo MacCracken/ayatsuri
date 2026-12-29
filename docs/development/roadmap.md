@@ -13,7 +13,7 @@ this, and nothing here blocks it.
 | **0.2.0** | Soft skin | M3 | released 2026-12-29 |
 | **0.3.0** | Movement by rules | M4 | released 2026-12-29 |
 | **0.4.0** | Mixing | M5 | released 2026-12-29 |
-| **0.5.0** | Ready for the frontend | M6, ayatsuri's half | |
+| **0.5.0** | Ready for the frontend | M6, ayatsuri's half | ready 2026-12-29 |
 | **0.6.0** | In the engine | M7 | after kiran's port |
 | **0.9.0** | Hardening | | |
 | **1.0.0** | Stable | | |
@@ -123,15 +123,13 @@ The window is the first step of the frontend, in a repository of its own. katach
 *Done when* the frontend turns a bone with the mouse, and the surface follows. The frontend isn't begun (**W6**). Until it is, a program without a window stands in for it, as in hada: it gets what a mouse would tell it.
 
 - [x] **6.1 A decision: rigs as data?** (2026-12-29, [ADR 0026](../adr/0026-programs-and-lists.md)) What is written is a program, and what is made in the window is a list of steps, saved as CYML or TOML. That is hada's answer, too, and katachi's.
-- [ ] **6.2 One change, one call, and back.** Bones, movements, keys, marks and weights, each changed by one call with numbers, which does nothing when it fails and can be taken back. So does taking out, giving another name, and hanging a bone on another.
-  - *Done when* 10,000 random changes, all taken back in turn, leave at every step the rig that was there, bit for bit; and changing a vertex's weight keeps its sum at 1.
-- [ ] **6.3 A pose in memory within a frame**, without a file and without a command line.
-  - *Done when* a mesh of 10,000 vertices is bent in less than 1/60 s on one core of the reference machine, with the bits of 1.3.
-- [ ] **6.4 Handles.** One thing to pull that moves several bones: a hand that takes its arm along, a back that bends as one, and a point of the surface that the mouse holds.
-  - *Done when* each handle has a movement by keys that does the same, bit for bit, so that nothing which was made with a handle needs one to be played.
-- [ ] **6.5 The list as a file**: saved, read, and written out as a program.
-  - *Done when* the rig from the saved list is the one in the window, bit for bit, and so is the one from the written program; the same bytes come out on three targets; and a fuzzer has found no file that harms.
-- [ ] **Release 0.5.0**. After it ayatsuri waits for kiran's port, by the maintainer's word of 2026-12-29.
+- [x] **6.2 One change, one call, and back** (2026-12-29, [ADR 0027](../adr/0027-taking-back-is-putting-back.md), [guide](../guides/in-a-window.md)). Bones, movements, keys, marks and weights, each changed by one call that does nothing when it is refused; also taking out, another name, and a bone hung on another. 10,000 random changes, all taken back
+      one after the other, done again and taken back once more: after each the rig is the one that was there, byte for byte. A changed rig is the same as one that is made like that from the beginning. The weights of a vertex sum to 1 after a stroke of the brush.
+- [x] **6.3 A pose in memory within a frame** (2026-12-29). One move of the mouse on a figure with 10,000 vertices and 15 bones takes 7.7 ms on one core, at a load of 30: the step before taken back, the bone aimed at the mouse, the pose from the movement, and the surface bent. The pose and the surface are most of it. The bits are those of 1.3, as it is the same call.
+- [x] **6.4 Handles** (2026-12-29, [ADR 0028](../adr/0028-a-handle-leaves-keys.md)). A hand that takes its arm along, a back that bends as one, and a point of the surface that the mouse holds. A pulled hand is within 0.05 µm of its place, by a second look at the bones. All that is left are keys: without a handle and without the list they make the same movement, bit for bit.
+- [x] **6.5 The list as a file** (2026-12-29): CYML or TOML, and a program. 1,200 random changes make the same rig from each of the three, bit for bit, and the files are the same on three targets. 200,000 numbers of every size are read as they were written. Of 3,000 files with bytes changed, cut and doubled, about two in seven can still be read; the others are
+      refused, with the line, and change nothing.
+- [ ] **Release 0.5.0**: everything is ready, tried through a tag in a clone. It waits for the maintainer to push and tag it. After it ayatsuri waits for kiran's port, by the maintainer's word of 2026-12-29.
 
 ## 0.6.0 — In the engine
 
@@ -148,7 +146,7 @@ It waits for **W7**, kiran's port. When that is done earlier, this comes earlier
   - *Waits for* **W8**, and 7.1.
 - [ ] **7.3 What a body is for others.** Where its bones are and how fast they move, as simple bodies: for clothes in tawami (its phase 7.3) and hits in impetus.
   - *Done when* a cloth of tawami hangs on a walking figure and stays outside of it, by tawami's own count.
-  - *Waits for* 5.6, and tawami's 0.6.0.
+  - *Waits for* tawami's 0.6.0.
 - [ ] **Release 0.6.0**
 
 ## 0.9.0 — Hardening

@@ -295,6 +295,96 @@ fn aims() {
     return 0;
 }
 
+# A limb with a range, one with a bone in its joint, and one whose end stays level. And memory that is refused.
+fn limbs() {
+    var r: AyatsuriRig;
+    var e: AyatsuriEdits;
+    var m: f64[12];
+    var x: f64[3];
+    var to: f64[3];
+    ayatsuri_init(&r);
+    var trunk = ayatsuri_bone(&r, "trunk", 0, 0.0, 1.0, 0.0);
+    var thigh = ayatsuri_bone(&r, "thigh", trunk, 0.1, 0.9, 0.0);
+    var knee = ayatsuri_bone(&r, "knee", thigh, 0.1, 0.55, 0.0);     # half of the bend is its own
+    var shin = ayatsuri_bone(&r, "shin", knee, 0.1, 0.45, 0.0);
+    var foot = ayatsuri_bone(&r, "foot", shin, 0.1, 0.05, 0.0);
+    var c: *AyatsuriClip = ayatsuri_clip(&r, "kick", 1.0);
+    ayatsuri_key_turn_about(c, trunk, 0.5, 0.3, 1.0, 0.2, 20.0);
+    ayatsuri_edits(&e, &r, 0);
+    assert_eq(ayatsuri_edit_limb(&e, "foot", thigh, foot, 0.0, 0.0, 1.0, 0.0, 60.0, 1), 0, "a leg with a knee");
+    put(&to, 0.1, 0.15, 0.2);
+    assert_eq(ayatsuri_edit_pull(&e, "foot", c, 0.5, to[0], to[1], to[2], 0), 0, "is pulled");
+    assert_eq(ayatsuri_edits_done(&e), 5, "with four keys, one of them for the foot");
+    stands(c, 0.5, foot, &m);
+    point(&m, 0.1, 0.05, 0.0, &x);
+    assert(away(&x, &to) < 0.0000002, "and there");
+    var level: f64[9];
+    memset(&level, 0, 72);
+    level[0] = 1.0;
+    level[4] = 1.0;
+    level[8] = 1.0;
+    assert(off(&m, &level) < 0.0000003, "level, as it is at rest");
+    var a: f64[12];
+    var b: f64[12];
+    stands(c, 0.5, knee, &a);
+    stands(c, 0.5, thigh, &b);
+    assert(f64_abs(a[5] - b[5]) > 0.01, "the bone in the knee has its half");
+    var code = ayatsuri_edit_pull(&e, "foot", c, 0.5, 0.1, 0.5, 0.1, 0);
+    assert_eq(code, AYATSURI_ERR_FOLD, "farther than the knee bends");
+    var was: AyatsuriBuf;
+    var now: AyatsuriBuf;
+    memset(&was, 0, sizeof(AyatsuriBuf));
+    memset(&now, 0, sizeof(AyatsuriBuf));
+    state(&r, 0, &was);
+    var left = 0;
+    var tries = 0;
+    for (var steps = 0; steps < 300; steps = steps + 1) {
+        fl_fail_after(steps);
+        code = ayatsuri_edit_pull(&e, "foot", c, 0.25, 0.1, 0.12, 0.15, 0);
+        fl_fail_after(-1);
+        if (code == 0) { break; }
+        tries = tries + 1;
+        state(&r, 0, &now);
+        if (state_same(&was, &now) == 0 || ayatsuri_edits_done(&e) != 5) { left = left + 1; }
+    }
+    assert(tries > 10 && tries < 300, "memory is refused at every step of a pull");
+    assert_eq(left, 0, "and none of its keys is left then");
+    _ayatsuri_buf_drop(&was);
+    _ayatsuri_buf_drop(&now);
+
+    # Straight back, from rest: half a turn, about any axis across.
+    var held: f64[3];
+    put(&held, 0.1, 0.25, 0.0);
+    put(&to, 0.1, 1.45, 0.0);
+    assert_eq(ayatsuri_edit_aim(&e, c, shin, 0.0, &held, &to, 0), 0, "straight back");
+    stands(c, 0.0, shin, &m);
+    point(&m, 0.1, 0.25, 0.0, &x);
+    put(&to, 0.1, 0.65, 0.0);
+    assert(away(&x, &to) < 0.0000001, "is half a turn");
+    ayatsuri_edits_drop(&e);
+    ayatsuri_drop(&r);
+
+    # The same with places that the rig's grid has, so that all three lie in one line to the last bit.
+    ayatsuri_init(&r);
+    ayatsuri_bone(&r, "pole", 0, 0.0, 1.0, 0.0);
+    ayatsuri_bone(&r, "flag", 1, 0.0, 0.5, 0.0);
+    c = ayatsuri_clip(&r, "wave", 1.0);
+    ayatsuri_edits(&e, &r, 0);
+    put(&held, 0.0, 0.25, 0.0);
+    put(&to, 0.0, 0.0, 0.0);
+    assert_eq(ayatsuri_edit_aim(&e, c, 2, 0.0, &held, &to, 0), 0, "straight on");
+    var key: AyatsuriKeyed;
+    ayatsuri_key_get(c, 2, AYATSURI_TURN, 1, &key);
+    assert(key.w == 0.0, "is no turn");
+    put(&to, 0.0, 2.0, 0.0);
+    assert_eq(ayatsuri_edit_aim(&e, c, 2, 0.0, &held, &to, 0), 0, "straight back");
+    ayatsuri_key_get(c, 2, AYATSURI_TURN, 1, &key);
+    assert(key.w == 180.0 && key.y == 0.0, "is half a turn about an axis across");
+    ayatsuri_edits_drop(&e);
+    ayatsuri_drop(&r);
+    return 0;
+}
+
 # A ring around a joint, and hips that go down.
 fn turns_and_shifts() {
     var r: AyatsuriRig;
@@ -380,6 +470,7 @@ fn main() {
     pulls();
     bends();
     aims();
+    limbs();
     turns_and_shifts();
     handles();
     settle();
