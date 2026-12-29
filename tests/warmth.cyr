@@ -3,8 +3,8 @@
 # compares the bytes.
 #
 # <name>.warm holds words: how many vertices, faces, corners, bones and lines; then three f64 a vertex, the first corner
-# of each face and one more, the vertex of each corner, six f64 a line, whose each is, and a row of weights for each
-# bone.
+# of each face and one more, the vertex of each corner, six f64 a line, whose each is, a row of weights for each bone,
+# and then what each vertex follows once it is bound: four bones, or 0, and four weights.
 
 include "lib/assert.cyr"
 include "tests/model.cyr"
@@ -22,7 +22,8 @@ fn keep(name: cstring, s: *AyatsuriSkin, r: *AyatsuriRig, m: *KatachiMesh) {
         bad = bad + 1;
         return 0;
     }
-    var words = 5 + 3 * w.n + w.faces + 1 + w.corners + 7 * w.lines + w.n * w.bones;
+    if (ayatsuri_bind_warm(s, 1) != AYATSURI_ERR_NONE) { bad = bad + 1; }
+    var words = 5 + 3 * w.n + w.faces + 1 + w.corners + 7 * w.lines + w.n * w.bones + 8 * w.n;
     var p = fl_alloc(8 * words);
     store64(p, w.n);
     store64(p + 8, w.faces);
@@ -41,6 +42,9 @@ fn keep(name: cstring, s: *AyatsuriSkin, r: *AyatsuriRig, m: *KatachiMesh) {
     memcpy(to, w.whose, 8 * w.lines);
     to = to + 8 * w.lines;
     memcpy(to, w.out, 8 * w.n * w.bones);
+    to = to + 8 * w.n * w.bones;
+    memset(to, 0, 64 * w.n);
+    for (var v = 0; v < w.n; v = v + 1) { ayatsuri_follows(s, 1, v, to + 64 * v, _ayatsuri_f64s(to + 64 * v + 32)); }
     if (file_write_atomic(name, p, 8 * words) != 0) { bad = bad + 1; }
     fl_free(p);
     _ayatsuri_warm_drop(&w);

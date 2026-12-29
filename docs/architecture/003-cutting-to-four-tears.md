@@ -15,5 +15,5 @@ Keeping the four largest loses up to 0.19 there. Worse, two neighbours can keep 
 
 It is a tear and no mere steepness, for a finer mesh makes it worse: with 27,874 vertices (the probe's grid set to 1 cm, tried once) the plain cut gives 6.8 and 6.1, and the last column 2.0 and 1.5.
 
-**Less the fifth** means: the fifth largest weight is taken off the four, and what is left is made to sum to 1. A bone's weight has then faded to 0 where another takes its place. It is not the last word: a
-place on the trunk is still up to 32 mm away from where all the bones would put it. An arm alone never has more than four bones, so a test on an arm doesn't show any of this.
+**Less the fifth** means: the fifth largest weight is taken off the four, and what is left is made to sum to 1. A bone's weight has then faded to 0 where another takes its place. It was not the last word: since phase 3.2 what is
+missing goes to the four by squares and not evenly, and with an arm raised by 80° no edge gets longer than 1.60 times what it gets with all bones ([ADR 0017](../adr/0017-less-the-fifth-and-the-rest-by-squares.md)). A place on the trunk is still up to 32 mm away from where all the bones would put it. An arm alone never has more than four bones, so a test on an arm doesn't show any of this.

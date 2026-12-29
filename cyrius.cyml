@@ -38,6 +38,7 @@ modules = [
     "src/play.cyr",
     "src/bind.cyr",
     "src/warm.cyr",
+    "src/soft.cyr",
     "src/bend.cyr",
     "src/glb.cyr",
     "src/run.cyr",

@@ -72,10 +72,9 @@ It starts when a figure needs soft skin: the rider's 20 triangles don't.
 *Done when* an arm with elbow and wrist bends to 120° and a figure raises it by 80°, without a weight set by hand and without a tear, and `check` finds the four mistakes in four broken rigs.
 
 - [x] **3.1 Weights from the shape** (2026-12-29). By the warmth of the bones, solved directly ([note 005](../architecture/005-weights-are-solved-at-once.md)). On a tube they are within 2e-5 of the formula at rings 5 mm apart, and four times better at every halving, with triangles and
-      with quads. A second program works them out again for four surfaces, a figure with 15 bones among them, and differs by less than 1e-14. 10,000 vertices take 0.37 s. The weights have the same bits on three targets. For now they are inside: what binds with them comes with 3.2.
-- [ ] **3.2 Down to four without a tear.** The plain way tears the trunk ([note 003](../architecture/003-cutting-to-four-tears.md)). Taking the fifth weight off is the first candidate, and a decision (ADR) ends the search.
-  - *Done when* on the figure of the probe, with an arm raised by 80° and a leg forward by 60°, no edge gets longer than twice what it gets with all bones, and a mesh three times as fine doesn't make it worse.
-  - *Waits for* 3.1.
+      with quads. A second program works them out again for four surfaces, a figure with 15 bones among them, and differs by less than 1e-14. 10,000 vertices take 0.37 s. The weights have the same bits on three targets.
+- [x] **3.2 Down to four without a tear** (2026-12-29, [ADR 0017](../adr/0017-less-the-fifth-and-the-rest-by-squares.md)). The fifth weight is taken off, and what is missing goes to the four by squares. On the figure of the probe no edge gets longer than 1.60 times what it gets with all bones when an arm
+      is raised by 80°, and 1.19 times with a leg forward by 60°. With three times as many vertices it is 1.45 and 1.18.
 - [ ] **3.3 What the warmth can't reach.** A mesh in several pieces, such as a belt or a helmet, and one with holes. Such a piece has no bone that it can see, and the system has no answer for it.
   - *Done when* a figure with a helmet and a belt bends without either going its own way, and a piece that gets no weights is named and not guessed.
   - *Waits for* 3.1.

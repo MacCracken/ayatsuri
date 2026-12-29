@@ -4,6 +4,7 @@
 include "src/lib.cyr"
 include "src/bind.cyr"
 include "src/warm.cyr"
+include "src/soft.cyr"
 include "src/bend.cyr"
 include "src/glb.cyr"
 include "src/run.cyr"

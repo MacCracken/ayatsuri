@@ -24,18 +24,30 @@ def read(path):
     raw = np.fromfile(path, dtype="<i8")
     n, faces, corners, bones, lines = (int(x) for x in raw[:5])
     parts, at = [], 5
-    for size in (3 * n, faces + 1, corners, 6 * lines, lines, n * bones):
+    for size in (3 * n, faces + 1, corners, 6 * lines, lines, n * bones, 8 * n):
         parts.append(raw[at:at + size])
         at += size
     assert at == len(raw)
-    points, first, vertex, line, whose, out = parts
+    points, first, vertex, line, whose, out, follows = parts
+    follows = follows.reshape(n, 8)
     return (points.view("<f8").reshape(n, 3), [vertex[a:b] for a, b in zip(first, first[1:])],
-            line.view("<f8").reshape(lines, 2, 3), whose, out.view("<f8").reshape(bones, n))
+            line.view("<f8").reshape(lines, 2, 3), whose, out.view("<f8").reshape(bones, n),
+            follows[:, :4], follows[:, 4:].copy().view("<f8"))
+
+
+def four(weights):
+    """What is left when each vertex, a row, may keep four bones (ADR 0017)."""
+    weights = np.maximum(weights, 0)
+    weights = weights / weights.sum(axis=1)[:, None]
+    fifth = np.partition(weights, -5, axis=1)[:, [-5]] if weights.shape[1] > 4 else 0
+    left = np.maximum(weights - fifth, 0)
+    left[left < 1e-6] = 0
+    return left + (1 - left.sum(axis=1))[:, None] * left ** 2 / (left ** 2).sum(axis=1)[:, None]
 
 
 def again(path):
     """How many vertices and how many of them don't see their bone, and the largest difference of a weight."""
-    points, faces, lines, whose, given = read(path)
+    points, faces, lines, whose, given, bones, kept = read(path)
     n = len(points)
     back = np.zeros((n + len(faces), n))                                         # what each point of the finer surface is
     back[:n] = np.eye(n)
@@ -86,17 +98,21 @@ def again(path):
 
     source = area * heat
     found = np.linalg.solve(stiff + np.diag(source), source[:, None] * share / count[:, None]).T
-    return n, hidden, np.abs(found - given).max(), np.abs(given.sum(axis=0) - 1).max(), given.min()
+    follows = np.zeros((n, len(given) + 1))                                      # column 0 is where no bone is
+    np.put_along_axis(follows, bones, kept, axis=1)
+    return (n, hidden, np.abs(found - given).max(), np.abs(given.sum(axis=0) - 1).max(), given.min(),
+            np.abs(follows[:, 1:] - four(found.T)).max())
 
 
 def main():
     files = sorted(pathlib.Path(sys.argv[1]).glob("*.warm"))
     worst = 0
     for path in files:
-        n, hidden, off, whole, least = again(path)
-        worst = max(worst, off)
-        print(f"{path.name}: {n} vertices, {hidden} hidden, {off:.1e} off, sums within {whole:.1e}, least {least:.1e}", file=sys.stderr)
-    print(f"weights from the shape of {len(files)} surfaces, by a second calculation: {'within 1e-12' if worst < 1e-12 else worst}")
+        n, hidden, off, whole, least, bound = again(path)
+        worst = max(worst, off, bound)
+        print(f"{path.name}: {n} vertices, {hidden} hidden, {off:.1e} off, sums within {whole:.1e}, least {least:.1e},"
+              f" with four bones {bound:.1e} off", file=sys.stderr)
+    print(f"weights from the shape of {len(files)} surfaces, and down to four, by a second calculation: {'within 1e-12' if worst < 1e-12 else worst}")
     return not (files and worst < 1e-12)
 
 

@@ -1422,8 +1422,9 @@ fn ayatsuri_at(c: *AyatsuriClip, seconds: f64, p: *AyatsuriPose): i64 {
 #
 # The first error stays in the skin, as in a rig, and nothing is bound after it. What is refused changes nothing.
 
-# The bones of one vertex: how many, and for each its number and its weight.
-struct AyatsuriHold { many; bone: i64[4]; weight: f64[4]; }
+# The bones of one vertex: how many, and for each its number and its weight. lost: how much of the weight that it got
+# from its shape belonged to others than these.
+struct AyatsuriHold { many; bone: i64[4]; weight: f64[4]; lost: f64; }
 
 # mesh: the address of the KatachiMesh. holds: an AyatsuriHold for every vertex of the mesh, by its number there; still:
 # where each of them was when the skin was made, 3 f64. ends: an AyatsuriEnd for every bone (src/warm.cyr), or none.
@@ -2684,6 +2685,88 @@ fn _ayatsuri_warmth(w: *AyatsuriWarm, s: *AyatsuriSkin, part): i64 {
     if (ok == 1) { return AYATSURI_ERR_NONE; }
     if (w.failed == 1) { return _ayatsuri_slip(s, AYATSURI_ERR_MEMORY, 0, -1); }
     return _ayatsuri_slip(s, AYATSURI_ERR_COLD, part, -1);
+}
+
+# --- soft.cyr ---
+
+# soft.cyr — a soft skin: a surface that follows its bones by its shape, without a weight set by hand.
+#
+#     ayatsuri_end(&s, hand, 0.86, 1.40, 0.0);         # where the bones end on which no other hangs
+#     ayatsuri_bind_warm(&s, body);                    # and the body follows them all
+#
+# The weights are those of src/warm.cyr. In the trunk of a figure more than four bones have some there, and a vertex may
+# follow four. The four largest alone would tear the surface: two neighbours can keep different ones. So the fifth is
+# taken off each of the four, and a bone has faded to nothing where another takes its place. What is missing then goes
+# to the same four by the squares of what they have left: were it shared evenly by weight, those that just fade in would
+# grow as much as they were, and twice as steep (ADR 0017).
+
+# A weight below this isn't kept. In a file it could become a bone with a weight of 0, which glTF doesn't allow.
+const _AYATSURI_FAINT = 0.000001;
+
+# Lets h follow the four bones that count most of those that warm vertex v.
+fn _ayatsuri_four(w: *AyatsuriWarm, v, h: *AyatsuriHold): i64 {
+    var most: f64[5];                                # the five largest, the largest first; of equal ones the first bone
+    var bone: i64[5];
+    var all: f64 = 0.0;
+    for (var i = 0; i < 5; i = i + 1) {
+        most[i] = 0.0;
+        bone[i] = 0;
+    }
+    for (var b = 0; b < w.bones; b = b + 1) {
+        var x: f64 = w.out[b * w.n + v];
+        if (!(x > 0.0)) { continue; }                # on a coarse mesh it can swing below 0 a little
+        all = all + x;
+        var i = 5;
+        while (i > 0 && x > most[i - 1]) {
+            if (i < 5) {
+                most[i] = most[i - 1];
+                bone[i] = bone[i - 1];
+            }
+            i = i - 1;
+        }
+        if (i < 5) {
+            most[i] = x;
+            bone[i] = b + 1;
+        }
+    }
+    memset(h, 0, sizeof(AyatsuriHold));
+    var kept: f64 = 0.0;
+    var squares: f64 = 0.0;
+    var shares: f64 = 0.0;
+    for (var i = 0; i < AYATSURI_MOST_HOLDS; i = i + 1) {
+        kept = kept + most[i] / all;
+        h.bone[i] = bone[i];
+        h.weight[i] = (most[i] - most[4]) / all;
+        if (h.weight[i] < _AYATSURI_FAINT) { h.weight[i] = 0.0; }
+        shares = shares + h.weight[i];
+        squares = squares + h.weight[i] * h.weight[i];
+    }
+    for (var i = 0; i < AYATSURI_MOST_HOLDS; i = i + 1) {
+        # Of five equal ones none is left. Then the first four have a quarter each.
+        if (squares == 0.0) { h.weight[i] = 1.0 / f64_from(AYATSURI_MOST_HOLDS); }
+        else { h.weight[i] = h.weight[i] + (1.0 - shares) * h.weight[i] * h.weight[i] / squares; }
+    }
+    h.many = AYATSURI_MOST_HOLDS;
+    h.lost = 1.0 - kept;
+    if (h.lost < _AYATSURI_FAINT) { h.lost = 0.0; }
+    return _ayatsuri_settle(h);
+}
+
+# Lets the vertices of `part` follow all bones of the rig, each by how near it is along the surface: weights from the
+# shape at rest, without any set by hand. What they followed before is forgotten. A bone on which no other hangs needs
+# an end (ayatsuri_end), or has to be said to warm nothing (ayatsuri_cold). An error code: AYATSURI_ERR_END, where
+# ayatsuri_skin_error_bone tells which bone has no end; or AYATSURI_ERR_COLD, where a piece of the part sees no bone
+# from inside, and ayatsuri_skin_error_vertex is its first vertex. What is refused changes nothing.
+fn ayatsuri_bind_warm(s: *AyatsuriSkin, part): i64 {
+    var w: AyatsuriWarm;
+    var bad = _ayatsuri_warmth(&w, s, part);
+    if (bad == AYATSURI_ERR_NONE) {
+        for (var v = 0; v < w.n; v = v + 1) {
+            _ayatsuri_four(&w, v, _ayatsuri_hold_at(s, katachi_vertex_number(s.mesh, part, v)));
+        }
+    }
+    _ayatsuri_warm_drop(&w);
+    return bad;
 }
 
 # --- bend.cyr ---

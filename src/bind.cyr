@@ -11,8 +11,9 @@
 #
 # The first error stays in the skin, as in a rig, and nothing is bound after it. What is refused changes nothing.
 
-# The bones of one vertex: how many, and for each its number and its weight.
-struct AyatsuriHold { many; bone: i64[4]; weight: f64[4]; }
+# The bones of one vertex: how many, and for each its number and its weight. lost: how much of the weight that it got
+# from its shape belonged to others than these.
+struct AyatsuriHold { many; bone: i64[4]; weight: f64[4]; lost: f64; }
 
 # mesh: the address of the KatachiMesh. holds: an AyatsuriHold for every vertex of the mesh, by its number there; still:
 # where each of them was when the skin was made, 3 f64. ends: an AyatsuriEnd for every bone (src/warm.cyr), or none.
