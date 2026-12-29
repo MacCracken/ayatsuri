@@ -43,3 +43,4 @@ Decisions about ayatsuri — what we chose, the context, and the consequences we
 | [0020](0020-a-joint-has-one-side.md) | A joint has one side, and a place out of reach is an error | D8 |
 | [0021](0021-feet-stay-in-every-gait.md) | Feet stay in every gait, and there are as many keys as that takes | D8 |
 | [0022](0022-shariras-bodies-stand-on-the-ground.md) | sharira's bodies stand on the ground, with names that people use | D8 |
+| [0023](0023-the-middle-of-turns-is-even.md) | The middle of several turns is the even one | — |

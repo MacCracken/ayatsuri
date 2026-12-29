@@ -38,7 +38,7 @@ part_hygiene() {
     diff <(included src/lib.cyr; included src/rig.cyr | grep -v '^src/lib.cyr$') <(listed 'lib\.rig') \
         || bad "src/rig.cyr and [lib.rig] differ"
     # The tables of expected values are what their scripts write.
-    for f in pose clip bind reach; do
+    for f in pose clip bind reach mix; do
         python3 "tests/reference/$f.py" --check > "$OUT/reference.log" || { cat "$OUT/reference.log"; bad "a table of expected values"; }
     done
     # The examples print what is written beside them.

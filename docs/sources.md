@@ -23,7 +23,8 @@ The methods that ayatsuri's code will follow, and those that its probes follow a
 | Skeletons for a body of a given mass | sharira 2.2.0, whose lengths go with mass^0.33; how they stand is ours ([ADR 0022](adr/0022-shariras-bodies-stand-on-the-ground.md)) | 4.3 |
 | Steps for a figure of another size | Alexander and Jayes, *A Dynamic Similarity Hypothesis for the Gaits of Quadrupedal Mammals*, Journal of Zoology 201(1), 1983 (only what others say of it was read) | 4.2 |
 | Whether that fits a horse with hips at 1.2 m | Griffin, Kram, Wickler and Hoyt, *Biomechanical and Energetic Determinants of the Walk–Trot Transition in Horses*, Journal of Experimental Biology 207(24), 2004 (the abstract) | 4.2 |
-| The middle of several turns | Markley, Cheng, Crassidis and Oshman, *Averaging Quaternions*, Journal of Guidance, Control, and Dynamics 30(4), 2007 | 5.1 |
+| The middle of several turns | Buss and Fillmore, *Spherical Averages and Applications to Spherical Splines and Interpolation*, ACM Transactions on Graphics 20(2), 2001 (the abstract was read); not chosen ([ADR 0023](adr/0023-the-middle-of-turns-is-even.md)): Markley, Cheng, Crassidis and Oshman, *Averaging Quaternions*, Journal of Guidance, Control, and Dynamics 30(4), 2007 | 5.1 |
+| Numbers twice as long | Dekker, *A Floating-Point Technique for Extending the Available Precision*, Numerische Mathematik 18, 1971; Knuth, *The Art of Computer Programming* 2, section 4.2.2 | 5.1, 5.2 |
 | Fades that need only one movement | Bollo, *Inertialization: High-Performance Animation Transitions in Gears of War*, GDC 2018 | 5.4 |
 
 The [plan](development/plan.md#9-methods) has links, and the sources of what was not chosen.

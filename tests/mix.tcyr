@@ -1,0 +1,420 @@
+# mix.tcyr — poses mixed by weight, laid over each other in a part of the body, and put on top: against a second
+# calculation in 45 digits (tests/reference/mix.py), and with middles that are known.
+
+include "src/lib.cyr"
+include "tests/tell.cyr"
+include "tests/reference/mix_data.cyr"
+
+# How many steps of f64 lie from a to b. 0 and -0 are the same.
+fn steps64(a: f64, b: f64): i64 {
+    var x = load64(&a) & 0x7FFFFFFFFFFFFFFF;
+    var y = load64(&b) & 0x7FFFFFFFFFFFFFFF;
+    if (a < 0.0) { x = 0 - x; }
+    if (b < 0.0) { y = 0 - y; }
+    if (x > y) { return x - y; }
+    return y - x;
+}
+
+# A rig of `n` bones, each a metre above the one before, and two of them side by side at the end.
+fn chain(r: *AyatsuriRig, n) {
+    ayatsuri_drop(r);
+    var text: u8[32];
+    for (var i = 0; i < n; i = i + 1) {
+        fmt_int_buf(i, &text);
+        ayatsuri_bone(r, &text, i - (i == n - 1 && n > 2), 0.0, f64_from(i), 0.0);
+    }
+    return 0;
+}
+
+# The turn of bone `id` about X in the pose, in degrees, when it has no other.
+fn about_x(p: *AyatsuriPose, id): f64 {
+    var c: *AyatsuriChange = _ayatsuri_change_at(p, id);
+    assert(f64_abs(c.qy) + f64_abs(c.qz) < 0.000000000000001, "a turn about X");
+    return 2.0 * ganita_f64_atan2_cr(c.qx, c.qw) / 0.017453292519943295;
+}
+
+# 1 when bone `id` has the same bits in both poses.
+fn same_bone(p: *AyatsuriPose, q: *AyatsuriPose, id): i64 {
+    return memeq(_ayatsuri_change_at(p, id), _ayatsuri_change_at(q, id), sizeof(AyatsuriChange));
+}
+
+# How many of the bones have the same bits in both poses.
+fn alike(p: *AyatsuriPose, q: *AyatsuriPose): i64 {
+    var n = 0;
+    for (var id = 1; id <= ayatsuri_bones(p.rig); id = id + 1) { n = n + same_bone(p, q, id); }
+    return n;
+}
+
+# Every mix of the table against what it has to be.
+fn table(r: *AyatsuriRig) {
+    var worst = 0;
+    var joints = 0;
+    var turn: f64 = 0.0;
+    var bad = 0;
+    chain(r, 1);
+    for (var i = 0; i < MIXES; i = i + 1) {
+        var g: *f64 = &mix_given + 536 * i;
+        var w: *f64 = &mix_wanted + 80 * i;
+        var n = f64_to(g[0]);
+        var poses: u8[384];
+        var at: i64[6];
+        var weights: f64[6];
+        var p: AyatsuriPose;
+        ayatsuri_pose(&p, r);
+        for (var j = 0; j < 6; j = j + 1) {
+            at[j] = &poses + j * sizeof(AyatsuriPose);
+            ayatsuri_pose(at[j], r);
+            weights[j] = g[1 + 11 * j];
+            memcpy(_ayatsuri_change_at(at[j], 1), g + 2 + 11 * j, 80);
+        }
+        if (ayatsuri_mix(&p, &at, &weights, n) != AYATSURI_ERR_NONE) { bad = bad + 1; }
+        var is: *f64 = _ayatsuri_f64s(_ayatsuri_change_at(&p, 1));
+        var sign: f64 = 1.0;
+        if (is[6] < 0.0) { sign = -1.0; }
+        for (var k = 0; k < 10; k = k + 1) {
+            if (k > 2 && k < 7) { turn = worse(turn, sign * is[k] - w[k]); }
+            elif (steps64(is[k], w[k]) > worst) { worst = steps64(is[k], w[k]); }
+            # As a joint has it.
+            var small: f64 = is[k] + 0.0;
+            if (k > 2 && k < 7) { small = sign * is[k]; }
+            var off = steps32(f32_from(small), f32_from(w[k]));
+            if (off > joints) { joints = off; }
+        }
+        for (var j = 0; j < 6; j = j + 1) { ayatsuri_pose_drop(at[j]); }
+        ayatsuri_pose_drop(&p);
+    }
+    told("a number of a mixed turn is off by", turn);
+    told("a mixed place or size is off by, in steps of f64", f64_from(worst));
+    told("and any of them as a joint has it, in steps of f32", f64_from(joints));
+    assert_eq(bad, 0, "every mix is made");
+    assert(turn < 0.000000000000001, "the middle of turns is where the second calculation has it");
+    assert(worst <= 1, "places and sizes are within 1 ulp");
+    assert(joints <= 1, "and all of it is, in the numbers that a joint has");
+    return 0;
+}
+
+# Runs the suite.
+fn main() {
+    begin();
+    var r: AyatsuriRig;
+    var p: AyatsuriPose;
+    var a: AyatsuriPose;
+    var b: AyatsuriPose;
+    var c: AyatsuriPose;
+    var d: AyatsuriPose;
+    var at: i64[9];
+    var w: f64[9];
+    ayatsuri_init(&r);
+
+    test_group("a second calculation");
+    table(&r);
+
+    test_group("middles that are known");
+    chain(&r, 4);
+    ayatsuri_pose(&p, &r);
+    ayatsuri_pose(&a, &r);
+    ayatsuri_pose(&b, &r);
+    ayatsuri_pose(&c, &r);
+    ayatsuri_pose(&d, &r);
+    at[0] = &a;
+    at[1] = &b;
+    at[2] = &c;
+    at[3] = &d;
+    ayatsuri_turn(&b, 2, AYATSURI_X, 90.0);
+    ayatsuri_move(&b, 2, 1.0, 2.0, -4.0);
+    ayatsuri_size(&b, 2, 3.0, 1.0, 1.0);
+    w[0] = 0.5;
+    w[1] = 0.5;
+    assert_eq(ayatsuri_mix(&p, &at, &w, 2), 0, "half of rest and half of a quarter turn");
+    assert(f64_abs(about_x(&p, 2) - 45.0) < 0.00000000000005, "is an eighth of a turn");
+    var x: *AyatsuriChange = _ayatsuri_change_at(&p, 2);
+    assert(x.vx == 0.5 && x.vy == 1.0 && x.vz == -2.0 && x.sx == 2.0 && x.sy == 1.0,
+        "half of the way, and of the size");
+    assert_eq(same_bone(&p, &a, 1) + same_bone(&p, &a, 3), 2, "bones at rest stay at rest, to the last bit");
+    w[0] = 3.0;
+    w[1] = 1.0;
+    ayatsuri_mix(&p, &at, &w, 2);
+    assert(f64_abs(about_x(&p, 2) - 22.5) < 0.00000000000005, "three parts to one: a quarter of it, evenly");
+    ayatsuri_rest(&b);
+    ayatsuri_turn(&a, 2, AYATSURI_X, 10.0);
+    ayatsuri_turn(&b, 2, AYATSURI_X, 50.0);
+    ayatsuri_turn(&c, 2, AYATSURI_X, -30.0);
+    ayatsuri_turn(&d, 2, AYATSURI_X, 70.0);
+    w[0] = 0.4;
+    w[1] = 0.3;
+    w[2] = 0.2;
+    w[3] = 0.1;
+    ayatsuri_mix(&p, &at, &w, 4);
+    assert(f64_abs(about_x(&p, 2) - 20.0) < 0.00000000000005, "about one axis it is the mean of the angles");
+    ayatsuri_rest(&b);
+    ayatsuri_turn(&b, 2, AYATSURI_X, 200.0);                             # 170 degrees back from 10
+    w[0] = 0.9;
+    w[1] = 0.1;
+    ayatsuri_mix(&p, &at, &w, 2);
+    assert(f64_abs(about_x(&p, 2) + 7.0) < 0.00000000000005, "and it goes the shorter way around");
+
+    test_group("the order in which they are named");
+    var first: u8[80];
+    var other = 0;
+    for (var round = 0; round < 50; round = round + 1) {
+        for (var j = 0; j < 4; j = j + 1) {
+            ayatsuri_rest(at[j]);
+            for (var id = 1; id < 5; id = id + 1) {
+                ayatsuri_turn_about(at[j], id, within(1.0), within(1.0), within(1.0), within(100.0));
+                ayatsuri_move(at[j], id, within(1.0), within(1.0), within(1.0));
+                ayatsuri_size(at[j], id, 1.5 + within(1.0), 1.0, 1.0);
+            }
+            w[j] = 0.25;                             # in half of the rounds all weigh the same
+            if (round % 2 == 1) { w[j] = f64_abs(within(1.0)); }
+            if (round % 4 == 0) {                    # and in a quarter none has moved, so that the turns decide
+                x = _ayatsuri_change_at(at[j], 3);
+                x.vx = 0.0;
+                x.vy = 0.0;
+                x.vz = 0.0;
+            }
+        }
+        for (var k = 0; k < 24; k = k + 1) {         # every order of four
+            var to: i64[4];
+            var heavy: f64[4];
+            var left: i64[4];
+            var m = k;
+            for (var j = 0; j < 4; j = j + 1) { left[j] = j; }
+            for (var j = 0; j < 4; j = j + 1) {
+                var one = m % (4 - j);
+                m = m / (4 - j);
+                to[j] = at[left[one]];
+                heavy[j] = w[left[one]];
+                left[one] = left[3 - j];
+            }
+            ayatsuri_mix(&p, &to, &heavy, 4);
+            if (k == 0) { memcpy(&first, _ayatsuri_change_at(&p, 3), 80); }
+            other = other + (memeq(&first, _ayatsuri_change_at(&p, 3), 80) == 0);
+        }
+    }
+    assert_eq(other, 0, "doesn't matter, to the last bit, in 1,200 mixes");
+
+    test_group("one alone");
+    w[0] = 0.0;
+    w[1] = 0.3;
+    w[2] = 0.0;
+    assert_eq(ayatsuri_mix(&p, &at, &w, 3), 0, "when the others weigh nothing");
+    assert_eq(alike(&p, &b), 4, "it gives its bits");
+    w[0] = 0.5;
+    w[1] = 0.5;
+    ayatsuri_mix(&p, &at, &w, 2);
+    var m0 = _ayatsuri_change_at(&p, 1);
+    memcpy(&first, m0, 80);
+    ayatsuri_mix(&a, &at, &w, 2);
+    assert_eq(memeq(_ayatsuri_change_at(&a, 1), &first, 80), 1, "a pose may be mixed into itself");
+
+    test_group("turned alike");
+    # A whole turn is the same as none, but its numbers have the other signs.
+    ayatsuri_rest(&a);
+    ayatsuri_rest(&b);
+    ayatsuri_turn(&b, 2, AYATSURI_X, 360.0);
+    w[0] = 0.5;
+    w[1] = 0.5;
+    ayatsuri_mix(&p, &at, &w, 2);
+    x = _ayatsuri_change_at(&p, 2);
+    assert(x.qx == 0.0 && x.qy == 0.0 && x.qz == 0.0 && f64_abs(x.qw) == 1.0, "half of a whole turn and half of none");
+    assert_eq(same_bone(&a, &b, 2), 0, "is none, though their numbers differ");
+    ayatsuri_turn(&a, 3, AYATSURI_Y, 33.0);
+    one_of(&b, &a);
+    ayatsuri_mix(&p, &at, &w, 2);
+    assert_eq(alike(&p, &a), 4, "two poses with the same bits give these bits");
+    var flat: f64[9];
+    memset(&flat, 0, 72);
+    flat[0] = 1.0;
+    flat[4] = 1.0;
+    assert_eq(_ayatsuri_solve3(&flat, &flat, &w), 0, "what can't be solved is known as that");
+
+    test_group("half a turn apart");
+    # There is no shorter way then, and the middle is one of two. It has to be a turn all the same, and always the same.
+    for (var n = 2; n < 5; n = n + 1) {
+        ayatsuri_rest(&a);
+        ayatsuri_rest(&b);
+        ayatsuri_rest(&c);
+        ayatsuri_rest(&d);
+        ayatsuri_turn(&b, 2, AYATSURI_X, 180.0);
+        ayatsuri_turn(&c, 2, AYATSURI_Y, 180.0);
+        ayatsuri_turn(&d, 2, AYATSURI_Z, 180.0);
+        for (var j = 0; j < 4; j = j + 1) { w[j] = 0.25; }
+        assert_eq(ayatsuri_mix(&p, &at, &w, n), 0, "that can be mixed");
+        x = _ayatsuri_change_at(&p, 2);
+        assert(f64_abs(x.qx * x.qx + x.qy * x.qy + x.qz * x.qz + x.qw * x.qw - 1.0) < 0.000000000000001, "into a turn");
+    }
+
+    test_group("over a part of the body");
+    ayatsuri_rest(&a);
+    ayatsuri_rest(&b);
+    for (var id = 1; id < 5; id = id + 1) {
+        ayatsuri_turn(&a, id, AYATSURI_X, 10.0 * f64_from(id));
+        ayatsuri_turn(&b, id, AYATSURI_X, 50.0);
+        ayatsuri_move(&b, id, 0.0, 1.0, 0.0);
+    }
+    one_of(&p, &a);
+    assert_eq(ayatsuri_over(&p, &b, 2, 1.0), 0, "the second bone and what hangs on it");
+    assert_eq(same_bone(&p, &a, 1) + same_bone(&p, &b, 2) + same_bone(&p, &b, 3) + same_bone(&p, &b, 4), 4,
+        "are as in the other pose, and the first as it was");
+    one_of(&p, &a);
+    ayatsuri_over(&p, &b, 3, 0.25);
+    assert_eq(same_bone(&p, &a, 1) + same_bone(&p, &a, 2) + same_bone(&p, &a, 4), 3, "the last one hangs beside it");
+    assert(f64_abs(about_x(&p, 3) - 35.0) < 0.00000000000005, "a quarter of the way from 30 to 50 degrees");
+    one_of(&p, &a);
+    ayatsuri_over(&p, &b, 0, 0.0);
+    assert_eq(alike(&p, &a), 4, "with nothing of it nothing changes");
+    ayatsuri_over(&p, &b, 0, 1.0);
+    assert_eq(alike(&p, &b), 4, "and with all of it all does");
+
+    test_group("on top");
+    ayatsuri_rest(&b);
+    ayatsuri_turn(&b, 2, AYATSURI_X, 30.0);
+    ayatsuri_move(&b, 3, 0.0, 0.5, 0.0);
+    ayatsuri_size(&b, 4, 4.0, 1.0, 1.0);
+    one_of(&p, &a);
+    assert_eq(ayatsuri_add(&p, &b, 0, 0.0), 0, "nothing of it");
+    assert_eq(alike(&p, &a), 4, "changes nothing, to the last bit");
+    ayatsuri_add(&p, &b, 0, 0.5);
+    x = _ayatsuri_change_at(&p, 3);
+    var y: *AyatsuriChange = _ayatsuri_change_at(&p, 4);
+    assert(f64_abs(about_x(&p, 2) - 35.0) < 0.00000000000005, "half of 30 degrees comes to 20");
+    assert(x.vy == 0.25 && f64_abs(y.sx - 2.0) < 0.000000000000001, "half of the way, and the root of the size");
+    assert_eq(same_bone(&p, &a, 1), 1, "what it doesn't move keeps its bits");
+    # The same with a pose that was mixed itself, whose turns have other lengths.
+    w[0] = 0.5;
+    w[1] = 0.5;
+    at[1] = &c;
+    ayatsuri_mix(&d, &at, &w, 2);
+    at[1] = &b;
+    one_of(&p, &d);
+    ayatsuri_add(&p, &b, 0, 0.0);
+    assert_eq(alike(&p, &d), 4, "nothing on top of a mix leaves its bits");
+    ayatsuri_add(&p, &b, 0, 0.7);
+    assert_eq(same_bone(&p, &d, 1), 1, "and so does what doesn't move");
+    one_of(&p, &a);
+    ayatsuri_add(&p, &b, 3, 1.0);
+    assert_eq(same_bone(&p, &a, 1) + same_bone(&p, &a, 2) + same_bone(&p, &a, 4), 3, "and so does what is outside");
+    # Making the same calls after those of the first pose is the same.
+    var turn: f64 = 0.0;
+    var steps = 0;
+    for (var round = 0; round < 200; round = round + 1) {
+        ayatsuri_rest(&a);
+        ayatsuri_rest(&b);
+        ayatsuri_rest(&c);
+        var last = seed;
+        for (var half = 0; half < 2; half = half + 1) {
+            for (var id = 1; id < 5; id = id + 1) {
+                var u: f64 = within(1.0);
+                var v: f64 = within(1.0);
+                var by: f64 = within(170.0);
+                var to: *AyatsuriPose = &a;
+                if (half == 1) { to = &b; }
+                ayatsuri_turn_about(to, id, u, v, 0.5, by);
+                ayatsuri_turn_about(&c, id, u, v, 0.5, by);
+                ayatsuri_move(to, id, u, v, 0.0);
+                ayatsuri_move(&c, id, u, v, 0.0);
+            }
+        }
+        one_of(&p, &a);
+        ayatsuri_add(&p, &b, 0, 1.0);
+        for (var id = 1; id < 5; id = id + 1) { turn = worse(turn, differs(&p, &c, id)); }
+        # And taken away again it is gone.
+        var part: f64 = within(2.0);
+        one_of(&p, &a);
+        ayatsuri_add(&p, &b, 0, part);
+        ayatsuri_add(&p, &b, 0, -part);
+        var is: u8[448];
+        var was: u8[448];
+        ayatsuri_joints(&p, &is);
+        ayatsuri_joints(&a, &was);
+        for (var id = 0; id < 4; id = id + 1) {
+            for (var k = 0; k < 10; k = k + 1) {
+                var place = id * sizeof(SrJoint) + offsetof(SrJoint, translation) + 4 * k;
+                if (k > 2) { place = id * sizeof(SrJoint) + offsetof(SrJoint, rotation) + 4 * (k - 3); }
+                if (k > 6) { place = id * sizeof(SrJoint) + offsetof(SrJoint, scale) + 4 * (k - 7); }
+                var n = steps32(load32(&is + place), load32(&was + place));
+                if (n > steps) { steps = n; }
+            }
+        }
+    }
+    told("a turn on top differs from the same calls by", turn);
+    told("what was put on top and taken away leaves behind, in steps of f32", f64_from(steps));
+    assert(turn < 0.000000000000005, "on top is as if its calls had come after");
+    assert(steps <= 1, "and taken away again it is gone, within 1 ulp");
+
+    test_group("what can't be done");
+    var none: f64 = 0.0;
+    none = none / none;
+    w[0] = 0.5;
+    w[1] = -0.1;
+    one_of(&p, &a);
+    assert_eq(ayatsuri_mix(&p, &at, &w, 2), AYATSURI_ERR_WEIGHT, "a weight below 0");
+    w[1] = none;
+    assert_eq(ayatsuri_mix(&p, &at, &w, 2), AYATSURI_ERR_WEIGHT, "one that is no number");
+    w[0] = 0.0;
+    w[1] = 0.0;
+    assert_eq(ayatsuri_mix(&p, &at, &w, 2), AYATSURI_ERR_WEIGHT, "nothing of any");
+    assert_eq(ayatsuri_mix(&p, &at, &w, 0) + ayatsuri_mix(&p, &at, &w, 9), 2 * AYATSURI_ERR_WEIGHT,
+        "none, or too many");
+    assert_eq(ayatsuri_over(&p, &b, 0, 1.5) + ayatsuri_over(&p, &b, 0, none), 2 * AYATSURI_ERR_WEIGHT,
+        "more than all");
+    assert_eq(ayatsuri_add(&p, &b, 0, none) + ayatsuri_add(&p, &b, 0, 2000.0), 2 * AYATSURI_ERR_WEIGHT,
+        "far too much");
+    assert_eq(ayatsuri_over(&p, &b, 5, 1.0) + ayatsuri_add(&p, &b, -1, 1.0), 2 * AYATSURI_ERR_BONE, "no such bone");
+    assert_eq(alike(&p, &a), 4, "and nothing has changed");
+    assert_eq(ayatsuri_pose_error(&p), AYATSURI_ERR_WEIGHT, "the pose keeps the first error");
+    ayatsuri_rest(&b);
+    ayatsuri_move(&b, 1, 0.0, 1.0, 0.0);
+    ayatsuri_size(&b, 4, 1000.0, 1.0, 1.0);
+    assert_eq(ayatsuri_add(&p, &b, 0, 3.0), AYATSURI_ERR_SIZE, "a size that is too large");
+    assert_eq(alike(&p, &a), 4, "leaves the other bones as they were, too");
+    var second: AyatsuriRig;
+    var foreign: AyatsuriPose;
+    ayatsuri_init(&second);
+    ayatsuri_bone(&second, "a", 0, 0.0, 0.0, 0.0);
+    ayatsuri_pose(&foreign, &second);
+    at[1] = &foreign;
+    w[0] = 1.0;
+    w[1] = 1.0;
+    assert_eq(ayatsuri_mix(&p, &at, &w, 2), AYATSURI_ERR_RIG, "a pose of another rig");
+    assert_eq(ayatsuri_over(&p, &foreign, 0, 1.0) + ayatsuri_add(&p, 0, 0, 1.0), 2 * AYATSURI_ERR_RIG, "or none");
+    ayatsuri_pose_drop(&foreign);
+    ayatsuri_drop(&second);
+    ayatsuri_pose_drop(&p);
+    ayatsuri_pose_drop(&a);
+    ayatsuri_pose_drop(&b);
+    ayatsuri_pose_drop(&c);
+    ayatsuri_pose_drop(&d);
+    ayatsuri_drop(&r);
+    return verdict();
+}
+
+# Makes the pose p the same as q.
+fn one_of(p: *AyatsuriPose, q: *AyatsuriPose) {
+    var from: i64[1];
+    var w: f64[1];
+    from[0] = q;
+    w[0] = 1.0;
+    return ayatsuri_mix(p, &from, &w, 1);
+}
+
+# How much bone `id` differs between the poses: the largest of the numbers of its way and its turn.
+fn differs(p: *AyatsuriPose, q: *AyatsuriPose, id): f64 {
+    var x: f64[4];
+    var y: f64[4];
+    var a: *f64 = _ayatsuri_f64s(_ayatsuri_change_at(p, id));
+    var b: *f64 = _ayatsuri_f64s(_ayatsuri_change_at(q, id));
+    memcpy(&x, a + 3, 32);
+    memcpy(&y, b + 3, 32);
+    _ayatsuri_unit4(&x);
+    _ayatsuri_unit4(&y);
+    var sign: f64 = 1.0;
+    if (x[0] * y[0] + x[1] * y[1] + x[2] * y[2] + x[3] * y[3] < 0.0) { sign = -1.0; }
+    var worst: f64 = 0.0;
+    for (var k = 0; k < 4; k = k + 1) { worst = worse(worst, x[k] - sign * y[k]); }
+    for (var k = 0; k < 3; k = k + 1) { worst = worse(worst, a[k] - b[k]); }
+    return worst;
+}
+
+var r = main();
+sys_exit_group(r);

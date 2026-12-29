@@ -22,6 +22,7 @@ modules = [
     "src/joint.cyr",
     "src/clip.cyr",
     "src/play.cyr",
+    "src/mix.cyr",
 ]
 
 # The second bundle, for making (ADR 0004): all of the first, and which bones a surface follows. A program takes the one
@@ -36,6 +37,7 @@ modules = [
     "src/joint.cyr",
     "src/clip.cyr",
     "src/play.cyr",
+    "src/mix.cyr",
     "src/bind.cyr",
     "src/warm.cyr",
     "src/soft.cyr",

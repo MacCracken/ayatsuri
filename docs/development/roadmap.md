@@ -102,9 +102,8 @@ For games, so all of it is in the first bundle, which has no katachi in it.
 
 *Done when* a figure walks, then runs, and waves meanwhile, and each result agrees with a second calculation in more digits.
 
-- [ ] **5.1 Several movements by weight.** The middle of several turns, and of places and sizes. Which middle, is a decision (ADR): the exact average (Markley and others, 2007), or the one that is usual and cheaper.
-  - *Done when* two poses half and half have the known middle; turns about one axis have the middle that the chosen formula gives them; every result is within 1 ulp of its formula; and the order in which movements are named doesn't matter.
-  - *Waits for* 1.1 and 2.1.
+- [x] **5.1 Several movements by weight** (2026-12-29, [ADR 0023](../adr/0023-the-middle-of-turns-is-even.md)). The middle of up to eight poses. For turns it is the even one, as between two keys: about one axis the mean of the angles. Places and sizes are exact in f64, and turns off by 1.1e-16 at most, against a second calculation in 45 digits. The order
+      in which the poses are named doesn't matter, to the last bit.
 - [ ] **5.2 Time.** Once or in a loop, faster and slower, and marks such as "the foot is down". Counted in ticks, never summed up.
   - *Done when* over 1,000,000 ticks, even and random, no time is off by more than 1 ulp; a movement that plays once stops at its last key and says so; and every mark is passed exactly once in each turn, also when one tick is longer than the movement.
   - *Waits for* 2.1. It doesn't wait for R7: this is our own "once".

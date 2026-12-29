@@ -2,6 +2,12 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+- **Mixing** (`ayatsuri_mix`): one pose of up to eight, by weight, in any order. The middle of turns is the even one ([ADR 0023](docs/adr/0023-the-middle-of-turns-is-even.md)).
+- **Parts of the body** (`ayatsuri_over`): a pose over another in one bone and all that hang on it, as a waving arm. **On top** (`ayatsuri_add`): a movement that comes to another, as breath, by any weight, and can be taken away again.
+
 ## [0.3.0] - 2026-12-29
 
 ### Added

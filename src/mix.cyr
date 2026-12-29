@@ -1,0 +1,365 @@
+# mix.cyr — several poses made into one: so much of each, one over another in a part of the body, or one on top.
+#
+#     ayatsuri_mix(&p, &poses, &weights, 2);           # the middle of two poses, by their weights
+#     ayatsuri_over(&p, &wave, upper_arm, 1.0);        # the arm waves, and the rest goes on as before
+#     ayatsuri_add(&p, &breath, 0, 0.5);               # and all of it breathes, half as deep as the movement says
+#
+# **The middle of several turns** is the one from which they pull evenly, each by its angle and its weight (ADR 0023).
+# For two that is the even way from one to the other, as between two keys. For turns about one axis it is the mean of
+# their angles. Places and sizes have their weighted mean.
+#
+# The result doesn't depend on the order in which the poses are named, to the last bit: for every bone they are put in
+# an order of their own first, the heaviest at the head.
+
+const AYATSURI_MOST_MIXED = 8;                       # poses in one call
+
+# ── numbers twice as long ───────────────────────────────────────────────────────────────────────────────────────────
+
+# a + b as the nearest number and what is missing to the exact sum (Knuth, "The Art of Computer Programming" 2, 4.2.2).
+fn _ayatsuri_sum2(a: f64, b: f64): (f64, f64) {
+    var s: f64 = a + b;
+    var v: f64 = s - a;
+    var e: f64 = (a - (s - v)) + (b - v);
+    return (s, e);
+}
+
+# a * b in the same way (Dekker, "A floating-point technique for extending the available precision", 1971).
+fn _ayatsuri_product2(a: f64, b: f64): (f64, f64) {
+    var p: f64 = a * b;
+    var t: f64 = 134217729.0 * a;                    # 2^27 + 1
+    var ah: f64 = t - (t - a);
+    var al: f64 = a - ah;
+    t = 134217729.0 * b;
+    var bh: f64 = t - (t - b);
+    var bl: f64 = b - bh;
+    var e: f64 = ((ah * bh - p) + ah * bl + al * bh) + al * bl;
+    return (p, e);
+}
+
+# The long number at `t`, 2 f64, and the product a * b.
+fn _ayatsuri_gather(t: *f64, a: f64, b: f64): i64 {
+    var p, e = _ayatsuri_product2(a, b);
+    var s, f = _ayatsuri_sum2(t[0], p);
+    t[0] = s;
+    t[1] = t[1] + (e + f);
+    return 0;
+}
+
+# The quotient of the long numbers at a and b, as a long number.
+fn _ayatsuri_quotient2(a: *f64, b: *f64): (f64, f64) {
+    var q: f64 = (a[0] + a[1]) / (b[0] + b[1]);
+    var p, e = _ayatsuri_product2(q, b[0]);
+    var rest: f64 = ((a[0] - p) - e) + (a[1] - q * b[1]);
+    var h, l = _ayatsuri_sum2(q, rest / (b[0] + b[1]));
+    return (h, l);
+}
+
+# ── turns ───────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# The turn q as an axis times half its angle in radians, up to a quarter turn of that: 3 f64 at `out`. q has any length.
+fn _ayatsuri_arc(q: *f64, out: *f64): i64 {
+    var long: f64 = f64_sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2]);
+    var by: f64 = 0.0;
+    if (long > 0.0) {
+        by = ganita_f64_atan2_cr(long, f64_abs(q[3])) / long;
+        if (q[3] < 0.0) { by = -by; }                # the shorter way around
+    }
+    for (var k = 0; k < 3; k = k + 1) { out[k] = q[k] * by + 0.0; }
+    return 0;
+}
+
+# The turn of length 1 whose axis times half its angle is `by` times v: 4 f64 at `out`.
+fn _ayatsuri_from_arc(v: *f64, by: f64, out: *f64): i64 {
+    var long: f64 = f64_sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+    var s, c = ganita_f64_sincos_cr(long * by);
+    var part: f64 = by;                              # the sine over the angle, for an angle of nothing
+    if (long * by != 0.0) { part = s / long; }
+    out[0] = v[0] * part + 0.0;
+    out[1] = v[1] * part + 0.0;
+    out[2] = v[2] * part + 0.0;
+    out[3] = c;
+    return 0;
+}
+
+# Makes the turn at q as long as 1.
+fn _ayatsuri_unit4(q: *f64): i64 {
+    var long: f64 = f64_sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3]);
+    for (var k = 0; k < 4; k = k + 1) { q[k] = q[k] / long + 0.0; }
+    return 0;
+}
+
+# The turn at the part t of the way from a to b, both of length 1, along the shorter arc and evenly: at `out` (Shoemake,
+# "Animating rotation with quaternion curves", 1985).
+fn _ayatsuri_part_way(a: *f64, b: *f64, t: f64, out: *f64): i64 {
+    var apart: f64 = 0.0;
+    var along: f64 = 0.0;
+    var dot: f64 = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
+    var sign: f64 = 1.0;
+    if (dot < 0.0) { sign = -1.0; }
+    for (var k = 0; k < 4; k = k + 1) {
+        apart = apart + (a[k] - sign * b[k]) * (a[k] - sign * b[k]);
+        along = along + (a[k] + sign * b[k]) * (a[k] + sign * b[k]);
+    }
+    var angle: f64 = 2.0 * ganita_f64_atan2_cr(f64_sqrt(apart), f64_sqrt(along));
+    if (angle == 0.0) { return memcpy(out, a, 32); }
+    var from: f64 = ganita_f64_sin_cr((1.0 - t) * angle);
+    var to: f64 = sign * ganita_f64_sin_cr(t * angle);
+    for (var k = 0; k < 4; k = k + 1) { out[k] = from * a[k] + to * b[k]; }
+    return _ayatsuri_unit4(out);
+}
+
+# The middle of the `n` turns at q, 4 f64 each and of length 1, with the weights w, whose sum is `all`: at `out`. The
+# first is the heaviest. Newton's method on the pull of all of them, which is 0 there (Buss and Fillmore, "Spherical
+# averages and applications to spherical splines and interpolation", 2001, their second algorithm): it begins at their
+# plain mean and is there after two to four rounds. Eight turns from all over took seven at most, in 200,000 tries.
+fn _ayatsuri_middle(q: *f64, w: *f64, n, all: f64, out: *f64): i64 {
+    var x: f64[4];
+    memset(&x, 0, 32);
+    for (var i = 0; i < n; i = i + 1) {
+        var a: *f64 = q + 4 * i;
+        var dot: f64 = a[0] * q[0] + a[1] * q[1] + a[2] * q[2] + a[3] * q[3];
+        var by: f64 = w[i];
+        if (dot < 0.0) { by = -by; }
+        for (var k = 0; k < 4; k = k + 1) { x[k] = x[k] + by * a[k]; }
+    }
+    _ayatsuri_unit4(&x);
+    for (var round = 0; round < 20; round = round + 1) {
+        var pull: f64[3];
+        var stiff: f64[9];
+        var back: f64[4];
+        memset(&pull, 0, 24);
+        memset(&stiff, 0, 72);
+        back[0] = -x[0];
+        back[1] = -x[1];
+        back[2] = -x[2];
+        back[3] = x[3];
+        for (var i = 0; i < n; i = i + 1) {
+            var way: f64[4];                         # from x to this one
+            var v: f64[3];
+            _ayatsuri_then(&back, q + 4 * i, &way);
+            _ayatsuri_arc(&way, &v);
+            var square: f64 = v[0] * v[0] + v[1] * v[1] + v[2] * v[2];
+            var angle: f64 = f64_sqrt(square);
+            # Along its own arc a turn pulls back with 1, and across it with the angle times its cotangent.
+            var across: f64 = 1.0;
+            var more: f64 = 0.0;
+            if (angle > 0.0001) {
+                var long: f64 = f64_sqrt(way[0] * way[0] + way[1] * way[1] + way[2] * way[2]);
+                across = angle * f64_abs(way[3]) / long;
+                more = (1.0 - across) / square;
+            }
+            for (var k = 0; k < 3; k = k + 1) {
+                pull[k] = pull[k] + w[i] * v[k];
+                for (var j = 0; j < 3; j = j + 1) { stiff[3 * k + j] = stiff[3 * k + j] + w[i] * more * v[k] * v[j]; }
+                stiff[4 * k] = stiff[4 * k] + w[i] * across;
+            }
+        }
+        var step: f64[3];
+        if (_ayatsuri_solve3(&stiff, &pull, &step) == 0) {               # by the plain pull then, which is slower
+            for (var k = 0; k < 3; k = k + 1) { step[k] = pull[k] / all; }
+        }
+        var turn: f64[4];
+        _ayatsuri_from_arc(&step, 1.0, &turn);
+        _ayatsuri_then(&x, &turn, &x);
+        _ayatsuri_unit4(&x);
+        # What is left goes with the square of the step.
+        if (f64_abs(step[0]) + f64_abs(step[1]) + f64_abs(step[2]) < 0.00000001) { break; }
+    }
+    return memcpy(out, &x, 32);
+}
+
+# The solution of a x = b for the matrix of 3 rows at a, which is its own mirror image: at `out`. 1, or 0 when there is
+# none.
+fn _ayatsuri_solve3(a: *f64, b: *f64, out: *f64): i64 {
+    var x: f64 = a[4] * a[8] - a[5] * a[7];
+    var y: f64 = a[5] * a[6] - a[3] * a[8];
+    var z: f64 = a[3] * a[7] - a[4] * a[6];
+    var all: f64 = a[0] * x + a[1] * y + a[2] * z;
+    if (!(all > 0.000000001 * a[0] * a[4] * a[8])) { return 0; }
+    out[0] = (b[0] * x + b[1] * (a[2] * a[7] - a[1] * a[8]) + b[2] * (a[1] * a[5] - a[2] * a[4])) / all;
+    out[1] = (b[0] * y + b[1] * (a[0] * a[8] - a[2] * a[6]) + b[2] * (a[2] * a[3] - a[0] * a[5])) / all;
+    out[2] = (b[0] * z + b[1] * (a[1] * a[6] - a[0] * a[7]) + b[2] * (a[0] * a[4] - a[1] * a[3])) / all;
+    return 1;
+}
+
+# ── so much of each ─────────────────────────────────────────────────────────────────────────────────────────────────
+
+# The change of one bone from the `n` changes whose addresses are at `from`, with the weights w above 0: at `out`, which
+# may be one of them.
+fn _ayatsuri_blend(from: *i64, w: *f64, n, out: *AyatsuriChange): i64 {
+    var each: f64[80];                               # their numbers, ten each: the way, the turn and the size
+    var weight: f64[AYATSURI_MOST_MIXED];
+    var turns: f64[32];
+    # In an order of their own: the heaviest first, and of the same weight the one with the smaller numbers.
+    for (var i = 0; i < n; i = i + 1) {
+        var a: *f64 = _ayatsuri_f64s(from[i]);
+        var at = i;
+        while (at > 0) {
+            var b: *f64 = _ayatsuri_f64s(&each + 80 * (at - 1));
+            var before = w[i] > weight[at - 1];
+            if (w[i] == weight[at - 1]) {
+                var k = 0;
+                while (k < 9 && a[k] == b[k]) { k = k + 1; }
+                before = a[k] < b[k];
+            }
+            if (before == 0) { break; }
+            memcpy(&each + 80 * at, b, 80);
+            weight[at] = weight[at - 1];
+            at = at - 1;
+        }
+        memcpy(&each + 80 * at, a, 80);
+        weight[at] = w[i];
+    }
+    var all: f64[2];
+    var one: f64 = 1.0;
+    var x: f64[10];
+    var same = 1;                                    # all turned alike
+    memset(&all, 0, 16);
+    for (var i = 0; i < n; i = i + 1) {
+        _ayatsuri_gather(&all, weight[i], one);
+        memcpy(&turns + 32 * i, &each + 80 * i + 24, 32);
+        if (memeq(&turns + 32 * i, &turns, 32) == 0) { same = 0; }
+    }
+    for (var k = 0; k < 10; k = k + 1) {
+        if (k > 2 && k < 7) { continue; }
+        var sum: f64[2];
+        memset(&sum, 0, 16);
+        for (var i = 0; i < n; i = i + 1) { _ayatsuri_gather(&sum, weight[i], each[10 * i + k]); }
+        var h, l = _ayatsuri_quotient2(&sum, &all);
+        x[k] = h + 0.0;
+    }
+    if (same == 1) { memcpy(&x + 24, &turns, 32); }
+    else {
+        for (var i = 0; i < n; i = i + 1) { _ayatsuri_unit4(_ayatsuri_f64s(&turns + 32 * i)); }
+        if (n == 2) { _ayatsuri_part_way(&turns, &turns + 32, weight[1] / all[0], &x + 24); }
+        else { _ayatsuri_middle(&turns, &weight, n, all[0], &x + 24); }
+    }
+    return memcpy(out, &x, sizeof(AyatsuriChange));
+}
+
+# 1 when the pose q belongs to the same finished rig as p, else 0 with an error of p.
+fn _ayatsuri_alike(p: *AyatsuriPose, q: *AyatsuriPose): i64 {
+    if (q != 0) { if (q.rig == p.rig && _ayatsuri_fits(p) == 1 && _ayatsuri_fits(q) == 1) { return 1; } }
+    _ayatsuri_refuse(p, AYATSURI_ERR_RIG, 0);
+    return 0;
+}
+
+# Makes `p` of the `n` poses whose addresses are at `poses`, 8 at most, by the weights at `weights`: so much of each.
+# The weights are 0 or more, and what they add up to is the whole. All poses belong to the rig of p, and p may be one
+# of them. One with the weight 0 doesn't count, and when only one does, p gets its bits. An error code, and then p is
+# as it was.
+fn ayatsuri_mix(p: *AyatsuriPose, poses: *i64, weights: *f64, n): i64 {
+    var from: i64[AYATSURI_MOST_MIXED];
+    var w: f64[AYATSURI_MOST_MIXED];
+    var many = 0;
+    if (n < 1 || n > AYATSURI_MOST_MIXED) { return _ayatsuri_refuse(p, AYATSURI_ERR_WEIGHT, 0); }
+    for (var i = 0; i < n; i = i + 1) {
+        if (_ayatsuri_alike(p, poses[i]) == 0) { return AYATSURI_ERR_RIG; }
+        if (!(weights[i] >= 0.0 && weights[i] <= 1000000000.0)) { return _ayatsuri_refuse(p, AYATSURI_ERR_WEIGHT, 0); }
+        if (weights[i] < 0.000000001) { continue; }
+        from[many] = poses[i];
+        w[many] = weights[i];
+        many = many + 1;
+    }
+    if (many == 0) { return _ayatsuri_refuse(p, AYATSURI_ERR_WEIGHT, 0); }
+    var mine: *AyatsuriBuf = _ayatsuri_changes(p);
+    if (many == 1) {
+        var only: *AyatsuriBuf = _ayatsuri_changes(from[0]);
+        if (only.ptr != mine.ptr) { memcpy(mine.ptr, only.ptr, mine.len * sizeof(AyatsuriChange)); }
+        return AYATSURI_ERR_NONE;
+    }
+    for (var id = 1; id <= mine.len; id = id + 1) {
+        var at: i64[AYATSURI_MOST_MIXED];
+        for (var i = 0; i < many; i = i + 1) { at[i] = _ayatsuri_change_at(from[i], id); }
+        _ayatsuri_blend(&at, &w, many, _ayatsuri_change_at(p, id));
+    }
+    return AYATSURI_ERR_NONE;
+}
+
+# ── parts of the body ───────────────────────────────────────────────────────────────────────────────────────────────
+
+# Marks in `part`, a byte for each bone, those that are `bone` or hang on it, or all of them for 0: 1, or 0 when there
+# is no such bone, with an error of p.
+fn _ayatsuri_below(p: *AyatsuriPose, bone, part): i64 {
+    if (bone != 0 && _ayatsuri_change(p, bone) == 0) { return 0; }
+    for (var id = 1; id <= ayatsuri_bones(p.rig); id = id + 1) {         # a parent comes before its children
+        var within = bone == 0 || id == bone;
+        var parent = ayatsuri_bone_parent(p.rig, id);
+        if (parent != 0) { within = within | load8(part + parent - 1); }
+        store8(part + id - 1, within);
+    }
+    return 1;
+}
+
+# Lays the pose q over p in a part of the body: the bone `bone` and all that hang on it, or the whole for 0. With the
+# weight 1 these bones are as in q, with 0 as they were, and between them in the middle. All others keep their bits. An
+# error code, and then p is as it was.
+fn ayatsuri_over(p: *AyatsuriPose, q: *AyatsuriPose, bone, weight: f64): i64 {
+    var part: u8[AYATSURI_MOST_BONES];
+    if (_ayatsuri_alike(p, q) == 0) { return AYATSURI_ERR_RIG; }
+    if (_ayatsuri_below(p, bone, &part) == 0) { return AYATSURI_ERR_BONE; }
+    if (!(weight >= 0.0 && weight <= 1.0)) { return _ayatsuri_refuse(p, AYATSURI_ERR_WEIGHT, bone); }
+    if (weight < 0.000000001) { return AYATSURI_ERR_NONE; }
+    for (var id = 1; id <= ayatsuri_bones(p.rig); id = id + 1) {
+        if (load8(&part + id - 1) == 0) { continue; }
+        var mine: *AyatsuriChange = _ayatsuri_change_at(p, id);
+        var other: *AyatsuriChange = _ayatsuri_change_at(q, id);
+        if (1.0 - weight < 0.000000001) {
+            memcpy(mine, other, sizeof(AyatsuriChange));
+            continue;
+        }
+        var at: i64[2];
+        var w: f64[2];
+        at[0] = mine;
+        at[1] = other;
+        w[0] = 1.0 - weight;
+        w[1] = weight;
+        _ayatsuri_blend(&at, &w, 2, mine);
+    }
+    return AYATSURI_ERR_NONE;
+}
+
+# Puts the pose q on top of p, in the bone `bone` and all that hang on it, or in all for 0: what q has moved, turned
+# and grown from rest comes to what p has, as if q's calls were made after p's. With `weight` it is that much of it,
+# twice as far for 2, and with a weight below 0 it is taken away again. All other bones keep their bits, and with 0 all
+# of them. An error code, and then p is as it was.
+fn ayatsuri_add(p: *AyatsuriPose, q: *AyatsuriPose, bone, weight: f64): i64 {
+    var part: u8[AYATSURI_MOST_BONES];
+    if (_ayatsuri_alike(p, q) == 0) { return AYATSURI_ERR_RIG; }
+    if (_ayatsuri_below(p, bone, &part) == 0) { return AYATSURI_ERR_BONE; }
+    if (!(weight >= -1000.0 && weight <= 1000.0)) { return _ayatsuri_refuse(p, AYATSURI_ERR_WEIGHT, bone); }
+    if (weight == 0.0) { return AYATSURI_ERR_NONE; }
+    for (var turn = 0; turn < 2; turn = turn + 1) {  # first whether all of it can be, and then it is done
+        for (var id = 1; id <= ayatsuri_bones(p.rig); id = id + 1) {
+            if (load8(&part + id - 1) == 0) { continue; }
+            var bad = _ayatsuri_add_bone(_ayatsuri_change_at(p, id), _ayatsuri_change_at(q, id), weight, turn);
+            if (bad != AYATSURI_ERR_NONE) { return _ayatsuri_refuse(p, bad, id); }
+        }
+    }
+    return AYATSURI_ERR_NONE;
+}
+
+# Puts `weight` times the change b on top of the change a, when `now` is 1. An error code when that can't be.
+fn _ayatsuri_add_bone(a: *AyatsuriChange, b: *AyatsuriChange, weight: f64, now): i64 {
+    var x: *f64 = _ayatsuri_f64s(a);                 # the way, the turn and the size
+    var y: *f64 = _ayatsuri_f64s(b);
+    var v: f64[3];
+    var s: f64[3];
+    for (var k = 0; k < 3; k = k + 1) {
+        v[k] = x[k] + weight * y[k] + 0.0;
+        s[k] = x[7 + k];
+        if (y[7 + k] != 1.0) { s[k] = s[k] * ganita_f64_pow_cr(y[7 + k], weight); }
+        if (_ayatsuri_near(v[k]) == 0) { return AYATSURI_ERR_PLACE; }
+        if (_ayatsuri_sized(s[k]) == 0) { return AYATSURI_ERR_SIZE; }
+    }
+    if (now == 0) { return AYATSURI_ERR_NONE; }
+    memcpy(x, &v, 24);
+    memcpy(x + 7, &s, 24);
+    if (y[3] == 0.0 && y[4] == 0.0 && y[5] == 0.0) { return AYATSURI_ERR_NONE; }
+    var arc: f64[3];
+    var turn: f64[4];
+    _ayatsuri_arc(y + 3, &arc);
+    _ayatsuri_from_arc(&arc, weight, &turn);
+    _ayatsuri_then(x + 3, &turn, x + 3);
+    return AYATSURI_ERR_NONE;
+}
