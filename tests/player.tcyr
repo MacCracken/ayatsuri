@@ -1,0 +1,73 @@
+# player.tcyr — a movement that is played here and by soorat's own player, as a game does it with a file, gives the same
+# joints to the last bit.
+
+include "src/lib.cyr"
+include "tests/tell.cyr"
+
+var ours: u8[14336];
+var theirs: u8[14336];
+
+# Runs the suite.
+fn main() {
+    begin();
+    var r: AyatsuriRig;
+    var p: AyatsuriPose;
+    var text: u8[32];
+    ayatsuri_init(&r);
+    var bad = 0;
+    var differ = 0;
+    var looks = 0;
+    var channels = 0;
+    for (var round = 0; round < 150; round = round + 1) {
+        ayatsuri_drop(&r);
+        var n = 1 + below(8);
+        for (var i = 0; i < n; i = i + 1) {
+            fmt_int_buf(i, &text);
+            ayatsuri_bone(&r, &text, below(i + 1), within(2.0), within(2.0), within(2.0));
+        }
+        var long: f64 = 1.5 + within(1.0);
+        var c: *AyatsuriClip = ayatsuri_clip(&r, "any", long);
+        for (var i = below(30); i > 0; i = i - 1) {
+            var id = 1 + below(n);
+            var when: f64 = (within(0.5) + 0.5) * long;
+            ayatsuri_ease(c, below(5));
+            var k = below(3);
+            if (k == 0) { ayatsuri_key_move(c, id, when, within(1.0), within(1.0), within(1.0)); }
+            if (k == 1) { ayatsuri_key_turn_about(c, id, when, within(1.0), within(1.0), 1.0, within(400.0)); }
+            if (k == 2) { ayatsuri_key_size(c, id, when, 1.5 + within(1.0), 1.5 + within(1.0), 1.0); }
+        }
+        ayatsuri_pose(&p, &r);
+        var clip: *SrAnimationClip = ayatsuri_clip_for_soorat(c);
+        if (clip == 0) {
+            bad = bad + 1;
+            continue;
+        }
+        channels = channels + clip.channel_count;
+        ayatsuri_joints(&p, &theirs);                # at rest
+        var s: SrSkeleton;
+        s.joints = &theirs;
+        s.joint_count = n;
+        for (var i = 0; i < 20; i = i + 1) {
+            var when: f64 = (within(0.5) + 0.5) * long;
+            if (i == 0) { when = 0.0; }
+            SrAnimationClip_sample(clip, &s, f32_from(when) & 0xFFFFFFFF);
+            if (ayatsuri_at(c, when, &p) != 0 || ayatsuri_joints(&p, &ours) != 0) { bad = bad + 1; }
+            for (var k = 0; k < n * sizeof(SrJoint); k = k + 4) {
+                var here = load32(&ours + k) & 0xFFFFFFFF;
+                var there = load32(&theirs + k) & 0xFFFFFFFF;
+                if (steps32(here, there) != 0) { differ = differ + 1; }                     # 0 and -0 are the same
+            }
+            looks = looks + 1;
+        }
+        ayatsuri_pose_drop(&p);
+    }
+    ayatsuri_drop(&r);
+    test_group("soorat's own player gives the same joints");
+    assert_eq(bad, 0, "every movement is made and played");
+    assert(looks == 3000 && channels > 500, "150 movements, looked at 20 times each");
+    assert_eq(differ, 0, "bit for bit");
+    return verdict();
+}
+
+var r = main();
+sys_exit_group(r);

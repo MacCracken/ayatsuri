@@ -37,6 +37,21 @@ fn within(most: f64): f64 {
     return (x - 1.0) * most;
 }
 
+# A number that is mostly ordinary and sometimes zero, tiny, huge, endless or none.
+fn odd(): f64 {
+    var x: f64 = within(2.0);
+    var zero: f64 = 0.0;
+    var k = below(40);
+    if (k == 0) { return zero; }
+    if (k == 1) { return -zero; }
+    if (k == 2) { return x / 1000000000000000000000.0; }
+    if (k == 3) { return x * 900000000.0; }
+    if (k == 4) { return zero / zero; }
+    if (k == 5) { return 1.0 / zero; }
+    if (k == 6) { return x * 1000000000000000000000.0; }
+    return x;
+}
+
 # How many steps of f32 lie from the f32 a to the f32 b, both as bits. 0 and -0 are the same.
 fn steps32(a, b): i64 {
     var x = a & 0x7FFFFFFF;

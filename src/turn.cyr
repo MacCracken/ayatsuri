@@ -19,7 +19,8 @@ fn _ayatsuri_fit(q: *f64): i64 {
 }
 
 # The turn by `degrees` about the axis (x, y, z) at `out`, counter-clockwise for someone the axis points at: 1, or 0
-# when the angle or the axis is none. The axis may have any length. Whole quarter turns are taken off exactly first.
+# when the angle or the axis is none. The axis may have any length. Whole quarter turns are taken off exactly first. The
+# signs are those of half the angle, so half a turn to the left is not half a turn to the right.
 fn _ayatsuri_turn_of(x: f64, y: f64, z: f64, degrees: f64, out: *f64): i64 {
     if (_ayatsuri_near(degrees) == 0) { return 0; }
     if (_ayatsuri_near(x) == 0 || _ayatsuri_near(y) == 0 || _ayatsuri_near(z) == 0) { return 0; }
@@ -29,12 +30,13 @@ fn _ayatsuri_turn_of(x: f64, y: f64, z: f64, degrees: f64, out: *f64): i64 {
     var half: f64 = (degrees - turns * 90.0) * _AYATSURI_TO_HALF;
     var s: f64 = ganita_f64_sin_cr(half);
     var c: f64 = ganita_f64_cos_cr(half);
-    var sine: f64 = s;                               # times (1 + i) for every quarter turn, up to a multiple
+    var sine: f64 = s;                               # times (1 + i) for every quarter turn, up to a multiple above 0
     var cosine: f64 = c;
-    var quarters = f64_to(turns) & 3;
-    if (quarters == 1) { sine = s + c; cosine = c - s; }
-    if (quarters == 2) { sine = c; cosine = -s; }
-    if (quarters == 3) { sine = c - s; cosine = -(s + c); }
+    var quarters = f64_to(turns) & 7;                # after a whole turn all signs change, and after two they are back
+    if ((quarters & 3) == 1) { sine = s + c; cosine = c - s; }
+    if ((quarters & 3) == 2) { sine = c; cosine = -s; }
+    if ((quarters & 3) == 3) { sine = c - s; cosine = -(s + c); }
+    if (quarters > 3) { sine = -sine; cosine = -cosine; }
     out[0] = sine * x;
     out[1] = sine * y;
     out[2] = sine * z;

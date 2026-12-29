@@ -1,22 +1,26 @@
 # error.cyr — what can go wrong, as codes and as text.
 #
-# A rig keeps the first error that happened to it, and after that nothing more is added to it. So a rig can be written
-# without checking each call: ayatsuri_error(r) at the end tells whether all of it worked. A pose keeps its first error,
-# too, but goes on: what is refused leaves the pose as it was, and the figure doesn't freeze in the middle of a game.
+# A rig, with its movements, keeps the first error that happened to it, and after that nothing more is added to it. So
+# a rig can be written without checking each call: ayatsuri_error(r) at the end tells whether all of it worked. A pose
+# keeps its first error, too, but goes on: what is refused leaves the pose as it was, and the figure doesn't freeze in
+# the middle of a game.
 
 # Codes are append-only and never renumbered.
 enum AyatsuriErrorCode {
     AYATSURI_ERR_NONE = 0;
     AYATSURI_ERR_MEMORY = 1;         # an allocation was refused
     AYATSURI_ERR_NAME = 2;           # a name that is empty or not UTF-8
-    AYATSURI_ERR_TWICE = 3;          # a name that another bone has
+    AYATSURI_ERR_TWICE = 3;          # a name that another bone has, or another movement
     AYATSURI_ERR_PARENT = 4;         # a parent that isn't there
     AYATSURI_ERR_COUNT = 5;          # more bones than a rig may have
     AYATSURI_ERR_PLACE = 6;          # a place or a way that is not finite, or too large
     AYATSURI_ERR_BONE = 7;           # there is no such bone
     AYATSURI_ERR_TURN = 8;           # an angle that is not finite or too large, or an axis that is none
     AYATSURI_ERR_SIZE = 9;           # a size that is not finite, or out of range
-    AYATSURI_ERR_RIG = 10;           # a pose of a rig that has an error, or that got more bones since
+    AYATSURI_ERR_RIG = 10;           # a pose of a rig that has an error, or that got more bones since, or another rig's
+    AYATSURI_ERR_LENGTH = 11;        # a movement whose length is not above zero, or too long
+    AYATSURI_ERR_TIME = 12;          # a key outside of its movement, or a time that is no number
+    AYATSURI_ERR_EASE = 13;          # there is no such easing
 }
 
 # The text for a code, in lower case and without a full stop.
@@ -25,13 +29,18 @@ fn ayatsuri_error_text(code): cstring {
     if (code == AYATSURI_ERR_NONE) { return "no error"; }
     if (code == AYATSURI_ERR_MEMORY) { return "out of memory"; }
     if (code == AYATSURI_ERR_NAME) { return "a name is empty or not UTF-8"; }
-    if (code == AYATSURI_ERR_TWICE) { return "another bone has this name"; }
+    if (code == AYATSURI_ERR_TWICE) { return "another bone or movement has this name"; }
     if (code == AYATSURI_ERR_PARENT) { return "the parent isn't there"; }
     if (code == AYATSURI_ERR_COUNT) { return "a rig has 128 bones at most"; }
     if (code == AYATSURI_ERR_PLACE) { return "a place or a way is not finite, or too large"; }
     if (code == AYATSURI_ERR_BONE) { return "there is no such bone"; }
     if (code == AYATSURI_ERR_TURN) { return "an angle is not finite or too large, or an axis is none"; }
     if (code == AYATSURI_ERR_SIZE) { return "a size is not above zero, or out of range"; }
-    if (code == AYATSURI_ERR_RIG) { return "the rig has an error, or got more bones after this pose was made"; }
+    if (code == AYATSURI_ERR_RIG) {
+        return "the rig has an error, got more bones after this pose was made, or is another one";
+    }
+    if (code == AYATSURI_ERR_LENGTH) { return "a movement's length is not above zero, or too long"; }
+    if (code == AYATSURI_ERR_TIME) { return "a key lies outside of its movement, or a time is no number"; }
+    if (code == AYATSURI_ERR_EASE) { return "there is no such easing"; }
     return "unknown error";
 }

@@ -32,3 +32,4 @@ Decisions about ayatsuri — what we chose, the context, and the consequences we
 | [0009](0009-kirans-animstate-is-ported-as-it-is.md) | kiran's AnimState is ported as planned | D10 |
 | [0010](0010-katachi-carries-the-numbers.md) | katachi carries the numbers of bones and weights into the file | R3 |
 | [0011](0011-rest-is-exact.md) | At rest nothing moves, to the last bit | — |
+| [0012](0012-a-movement-is-what-gltf-can-hold.md) | A movement is what glTF can hold | D7 |

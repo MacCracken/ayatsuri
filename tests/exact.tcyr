@@ -59,11 +59,11 @@ fn main() {
             }
             # soorat's joint: way, turn, size and the place taken off. A turn and its opposite are the same.
             var j = &js + sizeof(SrJoint) * b;
-            var told_ = &joints + 8 * 13 * (first + b);
+            var word = &joints + 4 * 13 * (first + b);
             var dot: f64 = 0.0;
             for (var k = 0; k < 4; k = k + 1) {
                 var u: f64 = f32_to(load32(j + offsetof(SrJoint, rotation) + 4 * k));
-                var v: f64 = f32_to(load64(told_ + 8 * (3 + k)));
+                var v: f64 = f32_to(load32(word + 4 * (3 + k)));
                 dot = dot + u * v;
             }
             for (var k = 0; k < 13; k = k + 1) {
@@ -73,7 +73,7 @@ fn main() {
                 if (k >= 10) { place = offsetof(SrJoint, inverse_bind) + 48 + 4 * (k - 10); }
                 var got = load32(j + place) & 0xFFFFFFFF;
                 if (k >= 3 && k < 7 && dot < 0.0) { got = got ^ 0x80000000; }
-                var apart = steps32(got, load64(told_ + 8 * k));
+                var apart = steps32(got, load32(word + 4 * k) & 0xFFFFFFFF);
                 if (apart > worst) { worst = apart; }
                 off = off + (apart != 0);
                 all = all + 1;

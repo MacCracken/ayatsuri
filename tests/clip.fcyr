@@ -1,0 +1,108 @@
+# clip.fcyr — random movements from numbers that are mostly ordinary and sometimes not numbers at all. A key is taken,
+# or refused with an error and nothing else has changed; and whatever was taken gives finite joints at any time.
+
+include "src/lib.cyr"
+include "tests/tell.cyr"
+
+var before: u8[14336];
+var after: u8[14336];
+
+# Says what went wrong: 1.
+fn broken(what: cstring): i64 {
+    print("fuzz: ", 6);
+    println(what);
+    return 1;
+}
+
+# Lets the rig go on without its error.
+fn forgive(r: *AyatsuriRig) {
+    r.error = AYATSURI_ERR_NONE;
+    if (r.lost != 0) { fl_free(r.lost); }
+    if (r.within != 0) { fl_free(r.within); }
+    r.lost = 0;
+    r.within = 0;
+    return 0;
+}
+
+# The joints of the movement at `seconds`, at `out`: 1, or 0 when it can't be played or gives a number that is none.
+fn played(r: *AyatsuriRig, c: *AyatsuriClip, p: *AyatsuriPose, seconds: f64, out): i64 {
+    if (ayatsuri_at(c, seconds, p) != AYATSURI_ERR_NONE || ayatsuri_joints(p, out) != AYATSURI_ERR_NONE) { return 0; }
+    for (var i = 8; i < ayatsuri_bones(r) * sizeof(SrJoint); i = i + 4) {
+        if (i % sizeof(SrJoint) < 8) { continue; }   # the parent
+        if ((load32(out + i) & 0x7F800000) == 0x7F800000) { return 0; }
+    }
+    return 1;
+}
+
+# One random call on the movement: its error code.
+fn step(r: *AyatsuriRig, c: *AyatsuriClip, p: *AyatsuriPose): i64 {
+    var id = below(ayatsuri_bones(r) + 2);
+    if (below(5) > 0) { id = 1 + below(ayatsuri_bones(r)); }
+    var when: f64 = f64_abs(within(ayatsuri_clip_length(c)));
+    var k = below(24);
+    if (k == 0) { when = odd(); }
+    if (k == 1) { when = ayatsuri_clip_length(c); }
+    if (k == 2) { when = 0.0; }
+    if (k == 3) { when = f64_from(below(3)) / 8388608.0; }                       # keys as close as f32 has them
+    k = below(6);
+    if (k == 0) { return ayatsuri_ease(c, below(6) - (below(30) == 0)); }
+    if (k == 1) { return ayatsuri_key_move(c, id, when, odd(), odd(), odd()); }
+    if (k == 2) { return ayatsuri_key_turn(c, id, when, below(4), 100.0 * odd()); }
+    if (k == 3) { return ayatsuri_key_turn_about(c, id, when, odd(), odd(), odd(), 100.0 * odd()); }
+    if (k == 4) { return ayatsuri_key_size(c, id, when, f64_abs(odd()), f64_abs(odd()), 1.0); }
+    ayatsuri_rest(p);
+    ayatsuri_turn(p, 1 + below(ayatsuri_bones(r)), below(3), within(180.0));
+    return ayatsuri_key_pose(c, when, p);
+}
+
+# Runs the rounds: 0, or 1 at the first broken promise.
+fn main() {
+    alloc_init();
+    var r: AyatsuriRig;
+    var p: AyatsuriPose;
+    var text: u8[32];
+    var taken = 0;
+    var refused = 0;
+    var looks = 0;
+    ayatsuri_init(&r);
+    for (var round = 0; round < 600; round = round + 1) {
+        ayatsuri_drop(&r);
+        var n = 1 + below(6);
+        for (var i = 0; i < n; i = i + 1) {
+            fmt_int_buf(i, &text);
+            ayatsuri_bone(&r, &text, below(i + 1), within(3.0), within(3.0), within(3.0));
+        }
+        var c: *AyatsuriClip = ayatsuri_clip(&r, "any", 0.01 + f64_abs(within(20.0)));
+        if (c == 0 || ayatsuri_pose(&p, &r) != 0) { return broken("no movement"); }
+        for (var i = below(25); i > 0; i = i - 1) {
+            var at: f64 = f64_abs(within(ayatsuri_clip_length(c)));
+            if (played(&r, c, &p, at, &before) == 0) { return broken("it can't be played, or gives no numbers"); }
+            looks = looks + 1;
+            var bad = step(&r, c, &p);
+            if (bad == AYATSURI_ERR_NONE) {
+                taken = taken + 1;
+                continue;
+            }
+            refused = refused + 1;
+            if (ayatsuri_error(&r) != bad || ayatsuri_error_clip(&r) == 0) { return broken("an error wasn't noted"); }
+            forgive(&r);
+            ayatsuri_ease(c, AYATSURI_EVEN);
+            if (played(&r, c, &p, at, &after) == 0) { return broken("a refused key can't be played"); }
+            if (memeq(&before, &after, n * sizeof(SrJoint)) == 0) { return broken("a refused key changed something"); }
+        }
+        ayatsuri_pose_drop(&p);
+    }
+    ayatsuri_drop(&r);
+    if (fl_live_count() != 0) { return broken("memory left behind"); }
+    print("fuzz: ", 6);
+    fmt_int(taken);
+    print(" keys and easings taken, ", 25);
+    fmt_int(refused);
+    print(" refused, ", 10);
+    fmt_int(looks);
+    println(" looks at movements");
+    return 0;
+}
+
+var r = main();
+sys_exit_group(r);

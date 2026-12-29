@@ -9,7 +9,7 @@ this, and nothing here blocks it.
 | Release | Theme | Milestone | State |
 |---|---|---|---|
 | — | Preparation | M0 | done 2026-12-28 |
-| **0.1.0** | A rig, and movements in a file | M1 and M2 | 1.1 done 2026-12-29 |
+| **0.1.0** | A rig, and movements in a file | M1 and M2 | 1.1 and 2.1 done 2026-12-29 |
 | **0.2.0** | Soft skin | M3 | |
 | **0.3.0** | Movement by rules | M4 | |
 | **0.4.0** | Mixing | M5 | |
@@ -34,8 +34,8 @@ What a phase waits for that isn't in our hands. None of it is worked on from her
 | **W8** Draw a bent model (R4) | soorat | 7.2 | not planned there |
 | **W9** A writer that carries numbers for each vertex (R3) | katachi 0.1.1 | 2.2 | released 2026-12-28; waits for the maintainer to move the pin |
 
-**What needs what here.** 0.2.0 and 0.3.0 need 0.1.0, and not each other. 0.4.0 needs only the phases 1.1 and 2.1, neither of which waits for katachi. So if W1 takes long, or a game wants mixing early, 0.4.0 can come
-first; that is the maintainer's choice.
+**What needs what here.** 0.2.0 and 0.3.0 need 0.1.0, and not each other. 0.4.0 needs only the phases 1.1 and 2.1, which are done. So as long as W1 is closed, or when a game wants mixing early, 0.4.0 can come first; that is
+the maintainer's choice.
 
 ## 0.1.0 — A rig, and movements in a file
 
@@ -56,9 +56,11 @@ first; that is the maintainer's choice.
   by 56 cm and the chest by 52, and 24 riders fit.
   - *Done when* the rig's two old poses give the game's present rows, to the last one; the new table has at least four riders and at most 38 triangles that face the viewer at once; `mine-cart --check` passes; and a beam hits at the same ticks as before.
   - *Waits for* 1.3, and for work in katachi's example and in cyrius-mine-cart: its check of heights holds five riders (R9), and recorded rides need a new revision. Both are the maintainer's repositories to open.
-- [ ] **2.1 Keys and easing**, and `pose` and `film` as commands of a model. An easing is a curve that glTF can hold (its cubic spline with flat ends), so that a film and the file show the same.
-  - *Done when* a movement at its keys gives the keys, bit for bit; between them it agrees with the formula in the specification's appendix C within 1 ulp; and six pictures of a movement have the same bytes on three targets.
-  - *Waits for* 1.1. Only the two commands need 1.3.
+- [x] **2.1 Keys and easing** (2026-12-29, ahead of 1.2). Movements of keys, with five easings that glTF can hold ([guide](../guides/movements.md), [ADR 0012](../adr/0012-a-movement-is-what-gltf-can-hold.md)). At a key a movement gives the key, bit for bit.
+      Between them even and held tracks give the nearest f32 of the specification's formulas, and soft ones are within 1 ulp of the largest key, by a second calculation in 60 digits. soorat's own player gives the same joints, bit for bit.
+- [ ] **2.1b Pictures of a movement.** `pose` and `film` as commands of a model.
+  - *Done when* six pictures of a movement, as plain models, have the same bytes on three targets, and the first and the last of a movement that begins and ends at rest are the model itself.
+  - *Waits for* 1.3.
 - [ ] **2.2 Bones and movements in glTF.** katachi's writer carries each vertex's bones and weights into the file ([ADR 0010](../adr/0010-katachi-carries-the-numbers.md)); bones, skins and movements are added to the file that it has
   finished.
   - *Done when* Khronos's validator finds no error and no warning; every vertex of the sample files has the bones and weights of its vertex in the mesh, found a second time by its face; two lips that touch in one part come apart as they should; weights that

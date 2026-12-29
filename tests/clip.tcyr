@@ -1,0 +1,297 @@
+# clip.tcyr — movements with results that can be worked out by hand, and what is refused.
+
+include "src/lib.cyr"
+include "tests/tell.cyr"
+
+var rig_room: u8[256];
+var pose_room: u8[128];
+var r: *AyatsuriRig = &rig_room;
+var p: *AyatsuriPose = &pose_room;
+var x: f64[3];
+
+# 1 when the text a is b.
+fn is(a: cstring, b: cstring): i64 {
+    if (a == 0) { return 0; }
+    return streq(a, b);
+}
+
+# A new rig: hips on the ground, a chest half a metre up, and a pose of it at rest.
+fn fresh() {
+    ayatsuri_pose_drop(p);
+    ayatsuri_drop(r);
+    ayatsuri_bone(r, "hips", 0, 0.0, 0.0, 0.0);
+    ayatsuri_bone(r, "chest", 1, 0.0, 0.5, 0.0);
+    return ayatsuri_pose(p, r);
+}
+
+# How far the chest has moved forward after `seconds`.
+fn ahead(c: *AyatsuriClip, seconds: f64): f64 {
+    ayatsuri_at(c, seconds, p);
+    ayatsuri_where(p, 2, &x);
+    return x[2];
+}
+
+# Where a point a metre above the chest is after `seconds`, as the angle in degrees by which it leans forward.
+fn leans(c: *AyatsuriClip, seconds: f64): f64 {
+    ayatsuri_at(c, seconds, p);
+    ayatsuri_follow(p, 2, 0.0, 1.5, 0.0, &x);
+    var a: f64 = ganita_f64_atan2_cr(x[2], x[1] - 0.5);
+    return a * 57.29577951308232;
+}
+
+# A movement of 2 s in which the chest is a metre forward after 1 s, reached and left with `ease`.
+fn step_forward(ease): *AyatsuriClip {
+    fresh();
+    var c: *AyatsuriClip = ayatsuri_clip(r, "step", 2.0);
+    ayatsuri_ease(c, ease);
+    ayatsuri_key_move(c, 2, 1.0, 0.0, 0.0, 1.0);
+    return c;
+}
+
+# 1 when the last call was refused with `code` about the movement and the bone of these names, 0 for none.
+fn refused(code, clip: cstring, bone: cstring): i64 {
+    var ok = ayatsuri_error(r) == code;
+    if (clip == 0) { ok = ok && ayatsuri_error_clip(r) == 0; } else { ok = ok && is(ayatsuri_error_clip(r), clip); }
+    if (bone == 0) { ok = ok && ayatsuri_error_name(r) == 0; } else { ok = ok && is(ayatsuri_error_name(r), bone); }
+    return ok;
+}
+
+# A new rig with a movement of a second, called "nod".
+fn nod(): *AyatsuriClip {
+    fresh();
+    return ayatsuri_clip(r, "nod", 1.0);
+}
+
+# Runs the suite.
+fn main() {
+    begin();
+    assert(sizeof(AyatsuriRig) <= 256 && sizeof(AyatsuriPose) <= 128, "the records have room");
+    var zero: f64 = 0.0;
+    var none: f64 = zero / zero;
+
+    test_group("one key goes there and back, and each easing has its curve");
+    var c: *AyatsuriClip = step_forward(AYATSURI_EVEN);
+    assert(ahead(c, 0.0) == 0.0 && ahead(c, 1.0) == 1.0 && ahead(c, 2.0) == 0.0, "at rest, there, at rest");
+    assert(ahead(c, 0.25) == 0.25 && ahead(c, 1.25) == 0.75, "even: a quarter after a quarter");
+    c = step_forward(AYATSURI_SOFT);
+    assert(ahead(c, 0.25) == 0.15625 && ahead(c, 0.5) == 0.5, "soft: 3/16 - 2/64");
+    assert(ahead(c, 1.0) == 1.0 && ahead(c, 1.25) == 0.84375 && ahead(c, 2.0) == 0.0, "...and back as softly");
+    c = step_forward(AYATSURI_SOFT_START);
+    assert(ahead(c, 0.25) == 0.0625 && ahead(c, 0.5) == 0.25 && ahead(c, 1.0) == 1.0, "soft at the start: the square");
+    c = step_forward(AYATSURI_SOFT_END);
+    assert(ahead(c, 0.25) == 0.4375 && ahead(c, 0.5) == 0.75 && ahead(c, 1.0) == 1.0, "soft at the end: 2 s - s s");
+    c = step_forward(AYATSURI_HOLD);
+    assert(ahead(c, 0.999) == 0.0 && ahead(c, 1.0) == 1.0, "held: not before its time, and then at once");
+    assert(ahead(c, 1.999) == 1.0 && ahead(c, 2.0) == 0.0, "...until the end");
+    assert(ahead(c, -5.0) == 0.0 && ahead(c, 100.0) == 0.0, "before and after it, as at its ends");
+
+    test_group("keys at the ends stand in place of rest");
+    fresh();
+    c = ayatsuri_clip(r, "slide", 1.0);
+    ayatsuri_key_move(c, 2, 1.0, 0.0, 0.0, 3.0);
+    ayatsuri_key_move(c, 2, 0.0, 0.0, 0.0, 1.0);     # in any order
+    assert(ahead(c, 0.0) == 1.0 && ahead(c, 0.5) == 2.0 && ahead(c, 1.0) == 3.0, "from the one to the other");
+    assert(ahead(c, 9.0) == 3.0, "and it stays there");
+
+    test_group("held, even and soft keys in one track");
+    fresh();
+    c = ayatsuri_clip(r, "mixed", 4.0);
+    ayatsuri_key_move(c, 2, 1.0, 0.0, 0.0, 1.0);
+    ayatsuri_ease(c, AYATSURI_HOLD);
+    ayatsuri_key_move(c, 2, 2.0, 0.0, 0.0, 3.0);
+    ayatsuri_ease(c, AYATSURI_SOFT);
+    ayatsuri_key_move(c, 2, 3.0, 0.0, 0.0, 2.0);
+    assert(ahead(c, 0.5) == 0.5 && ahead(c, 1.0) == 1.0, "even to the first");
+    assert(ahead(c, 1.5) == 1.0 && ahead(c, 1.9999) == 1.0 && ahead(c, 2.0) == 3.0, "held, then at once");
+    assert(ahead(c, 2.25) == 2.84375 && ahead(c, 3.5) == 1.0 && ahead(c, 4.0) == 0.0, "soft, and soft to rest");
+    fresh();
+    c = ayatsuri_clip(r, "mixed", 3.0);
+    ayatsuri_key_move(c, 2, 1.0, 0.0, 0.0, 1.0);
+    ayatsuri_ease(c, AYATSURI_HOLD);
+    ayatsuri_key_move(c, 2, 2.0, 0.0, 0.0, 3.0);
+    ayatsuri_ease(c, AYATSURI_EVEN);
+    ayatsuri_key_move(c, 2, 3.0, 0.0, 0.0, 4.0);
+    assert(ahead(c, 0.5) == 0.5 && ahead(c, 1.75) == 1.0 && ahead(c, 2.0) == 3.0 && ahead(c, 2.5) == 3.5,
+      "held and even");
+
+    test_group("turns");
+    fresh();
+    c = ayatsuri_clip(r, "lean", 1.0);
+    ayatsuri_key_turn(c, 2, 1.0, AYATSURI_X, 90.0);
+    var worst: f64 = 0.0;
+    for (var i = 0; i <= 8; i = i + 1) { worst = worse(worst, leans(c, f64_from(i) / 8.0) - 11.25 * f64_from(i)); }
+    told("an even turn by 90 degrees is off by, in degrees", worst);
+    assert(worst < 0.00001, "evenly along the arc");
+    fresh();
+    c = ayatsuri_clip(r, "lean", 1.0);
+    ayatsuri_ease(c, AYATSURI_SOFT);
+    ayatsuri_key_turn(c, 2, 1.0, AYATSURI_X, 90.0);
+    assert(f64_abs(leans(c, 0.5) - 45.0) < 0.00001, "softly it is halfway in the middle");
+    # A quarter of the time is h = 0.15625, and the numbers of the quaternion are mixed: half the angle has the tangent
+    # h sin 45 / (1 - h + h cos 45).
+    var h: f64 = 0.15625;
+    var root: f64 = 0.7071067811865476;
+    var half: f64 = ganita_f64_atan2_cr(h * root, 1.0 - h + h * root) * 57.29577951308232;
+    assert(f64_abs(leans(c, 0.25) - 2.0 * half) < 0.00001, "...and before it, by the numbers of the quaternion");
+    told("where the angle itself would be softened, this is off by, in degrees", 2.0 * half - 90.0 * h);
+    fresh();
+    c = ayatsuri_clip(r, "right", 1.0);
+    ayatsuri_key_turn(c, 2, 1.0, AYATSURI_X, 180.0);
+    var d: *AyatsuriClip = ayatsuri_clip(r, "left", 1.0);
+    ayatsuri_key_turn(d, 2, 1.0, AYATSURI_X, -180.0);
+    assert(f64_abs(leans(c, 0.5) - 90.0) < 0.00001, "half a turn to the one side");
+    assert(f64_abs(leans(d, 0.5) + 90.0) < 0.00001, "half a turn to the other");
+    d = ayatsuri_clip(r, "far", 1.0);
+    ayatsuri_key_turn(d, 2, 1.0, AYATSURI_X, 270.0);
+    assert(f64_abs(leans(d, 0.5) + 45.0) < 0.00001, "270 degrees take the shorter way, backwards");
+    d = ayatsuri_clip(r, "wheel", 1.0);
+    for (var i = 1; i <= 8; i = i + 1) { ayatsuri_key_turn(d, 2, f64_from(i) / 8.0, AYATSURI_X, 90.0 * f64_from(i)); }
+    assert(f64_abs(leans(d, 0.3125) + 135.0) < 0.00001, "with keys on the way it goes around: 225 degrees");
+    assert(f64_abs(leans(d, 0.9375) + 45.0) < 0.00001, "...twice: 675");
+
+    test_group("calls about the same bone and time add up");
+    fresh();
+    c = ayatsuri_clip(r, "twice", 1.0);
+    ayatsuri_key_turn(c, 1, 0.5, AYATSURI_X, 90.0);
+    ayatsuri_key_turn(c, 1, 0.5, AYATSURI_Y, 90.0);
+    ayatsuri_key_move(c, 1, 0.5, 1.0, 0.0, 0.0);
+    ayatsuri_key_move(c, 1, 0.5, 0.0, 2.0, 0.0);
+    ayatsuri_key_size(c, 1, 0.5, 2.0, 2.0, 2.0);
+    ayatsuri_key_size(c, 1, 0.5, 1.0, 2.0, 1.0);
+    ayatsuri_at(c, 0.5, p);
+    ayatsuri_follow(p, 1, 0.0, 0.25, 0.0, &x);
+    # 0.25 up, four times as large, forward by the turn about X, to the right by that about Y, and then moved.
+    var off: f64 = worse(worse(worse(0.0, x[0] - 2.0), x[1] - 2.0), x[2]);
+    assert(off < 0.0000003, "sized, turned about X and then Y, and moved");
+
+    test_group("a pose as a key");
+    fresh();
+    ayatsuri_turn_about(p, 1, 1.0, 2.0, 3.0, 40.0);
+    ayatsuri_move(p, 2, 0.25, 0.0, -0.5);
+    ayatsuri_size(p, 2, 1.5, 1.0, 0.75);
+    var before: u8[512];
+    var after: u8[512];
+    ayatsuri_joints(p, &before);
+    c = ayatsuri_clip(r, "pose", 1.0);
+    assert_eq(ayatsuri_key_pose(c, 0.5, p), AYATSURI_ERR_NONE, "taken");
+    ayatsuri_at(c, 0.5, p);
+    ayatsuri_joints(p, &after);
+    var apart = 0;
+    for (var i = 0; i < 2 * sizeof(SrJoint); i = i + 4) {
+        var steps = steps32(load32(&before + i) & 0xFFFFFFFF, load32(&after + i) & 0xFFFFFFFF);
+        if (steps > apart) { apart = steps; }
+    }
+    assert(apart <= 1, "the same joints at its time, within 1 ulp");
+    var clip: *SrAnimationClip = ayatsuri_clip_for_soorat(c);
+    assert_eq(clip.channel_count, 3, "what is at rest takes no channel: a turn, a way and a size are left");
+    assert_eq(clip.duration == f32_from(1.0), 1, "it takes a second for soorat");
+    ayatsuri_at(c, 1.0, p);
+    ayatsuri_where(p, 2, &x);
+    assert(x[0] == 0.0 && x[1] == 0.5 && x[2] == 0.0, "and it ends at rest");
+
+    test_group("the movements of a rig");
+    fresh();
+    c = ayatsuri_clip(r, "walk", 1.2);
+    d = ayatsuri_clip(r, "run", 0.7);
+    assert(ayatsuri_clips(r) == 2 && ayatsuri_clip_at(r, 1) == c && ayatsuri_clip_find(r, "run") == d, "found");
+    assert(ayatsuri_clip_at(r, 0) == 0 && ayatsuri_clip_at(r, 3) == 0 && ayatsuri_clip_find(r, "fly") == 0, "or not");
+    assert_eq(is(ayatsuri_clip_name(d), "run"), 1, "a name");
+    assert(ayatsuri_clip_length(c) == f32_to(f32_from(1.2)), "a length is an f32");
+    assert_eq(ayatsuri_at(c, 0.5, p), AYATSURI_ERR_NONE, "one without keys is rest");
+    ayatsuri_bone(r, "head", 2, 0.0, 1.0, 0.25);
+    ayatsuri_key_move(c, 2, 0.6, 0.0, 0.0, 1.0);
+    ayatsuri_pose_drop(p);
+    ayatsuri_pose(p, r);
+    assert(ahead(c, 0.6) == 1.0, "a bone may come later than a movement");
+
+    test_group("from picture to picture nothing is allocated");
+    fl_fail_after(0);
+    var ok = 1;
+    for (var i = 0; i < 100; i = i + 1) { if (ayatsuri_at(c, f64_from(i) / 60.0, p) != 0) { ok = 0; } }
+    fl_fail_after(-1);
+    assert_eq(ok, 1, "100 pictures without memory");
+
+    test_group("what is refused, by the names of the movement and the bone");
+    fresh();
+    assert_eq(ayatsuri_clip(r, "", 1.0) == 0 && refused(AYATSURI_ERR_NAME, 0, 0) == 1, 1, "a movement without a name");
+    nod();
+    assert_eq(ayatsuri_clip(r, "nod", 1.0) == 0 && refused(AYATSURI_ERR_TWICE, "nod", 0) == 1, 1, "a name used twice");
+    fresh();
+    ayatsuri_clip(r, "nod", 0.0);
+    assert_eq(refused(AYATSURI_ERR_LENGTH, "nod", 0), 1, "no length");
+    fresh();
+    ayatsuri_clip(r, "nod", none);
+    assert_eq(refused(AYATSURI_ERR_LENGTH, "nod", 0), 1, "one that is no number");
+    fresh();
+    ayatsuri_clip(r, "nod", 200000.0);
+    assert_eq(refused(AYATSURI_ERR_LENGTH, "nod", 0), 1, "more than a day");
+    assert_eq(ayatsuri_key_move(nod(), 2, 1.5, 0.0, 0.0, 0.0), AYATSURI_ERR_TIME, "a key after the end");
+    assert_eq(refused(AYATSURI_ERR_TIME, "nod", "chest"), 1, "...by both names");
+    ayatsuri_key_turn(nod(), 1, -0.1, AYATSURI_X, 1.0);
+    assert_eq(refused(AYATSURI_ERR_TIME, "nod", "hips"), 1, "before the beginning");
+    ayatsuri_key_turn(nod(), 1, none, AYATSURI_X, 1.0);
+    assert_eq(refused(AYATSURI_ERR_TIME, "nod", "hips"), 1, "a time that is no number");
+    ayatsuri_key_turn(nod(), 2, 0.5, 7, 1.0);
+    assert_eq(refused(AYATSURI_ERR_TURN, "nod", "chest"), 1, "no such axis");
+    ayatsuri_key_turn(nod(), 2, 0.5, AYATSURI_X, none);
+    assert_eq(refused(AYATSURI_ERR_TURN, "nod", "chest"), 1, "no angle");
+    ayatsuri_key_move(nod(), 2, 0.5, none, 0.0, 0.0);
+    assert_eq(refused(AYATSURI_ERR_PLACE, "nod", "chest"), 1, "no way");
+    ayatsuri_key_size(nod(), 2, 0.5, 1.0, 0.0, 1.0);
+    assert_eq(refused(AYATSURI_ERR_SIZE, "nod", "chest"), 1, "no size");
+    ayatsuri_key_size(nod(), 3, 0.5, 1.0, 1.0, 1.0);
+    assert_eq(refused(AYATSURI_ERR_BONE, "nod", 0), 1, "no such bone");
+    ayatsuri_ease(nod(), 5);
+    assert_eq(refused(AYATSURI_ERR_EASE, "nod", 0), 1, "no such easing");
+    c = nod();
+    ayatsuri_key_move(c, 2, 0.5, 0.0, 0.0, 1.0);
+    ayatsuri_at(c, 0.5, p);
+    assert_eq(ayatsuri_at(c, none, p), AYATSURI_ERR_TIME, "a moment that is no number");
+    ayatsuri_where(p, 2, &x);
+    assert(x[2] == 1.0, "...and the pose is as it was");
+    ayatsuri_key_move(c, 2, 5.0, 0.0, 0.0, 1.0);
+    assert_eq(ayatsuri_key_move(c, 2, 0.5, 0.0, 0.0, 1.0), AYATSURI_ERR_TIME, "after an error nothing is added");
+    assert_eq(ayatsuri_at(c, 0.5, p), AYATSURI_ERR_RIG, "...and nothing is played");
+    assert_eq(ayatsuri_clip_for_soorat(c), 0, "...also not by soorat");
+    assert_eq(ayatsuri_key_move(0, 1, 0.0, 0.0, 0.0, 0.0), AYATSURI_ERR_RIG, "a movement that wasn't made");
+    assert(ayatsuri_ease(0, 1) == AYATSURI_ERR_RIG && ayatsuri_clip_for_soorat(0) == 0, "...in every call");
+    var other: AyatsuriRig;
+    ayatsuri_init(&other);
+    ayatsuri_bone(&other, "hips", 0, 0.0, 0.0, 0.0);
+    ayatsuri_bone(&other, "chest", 1, 0.0, 0.5, 0.0);
+    d = ayatsuri_clip(&other, "nod", 1.0);
+    fresh();
+    assert_eq(ayatsuri_at(d, 0.0, p), AYATSURI_ERR_RIG, "another rig's movement");
+    assert_eq(ayatsuri_key_pose(d, 0.0, p), AYATSURI_ERR_RIG, "another rig's pose");
+    ayatsuri_drop(&other);
+
+    test_group("memory refused at every step");
+    var steps = 0;
+    var clean = 1;
+    while (steps < 200) {
+        fresh();
+        ayatsuri_turn(p, 1, AYATSURI_Z, 30.0);
+        fl_fail_after(steps);
+        c = ayatsuri_clip(r, "nod", 1.0);
+        ayatsuri_ease(c, AYATSURI_SOFT);
+        ayatsuri_key_turn(c, 2, 0.5, AYATSURI_X, 30.0);
+        ayatsuri_key_move(c, 2, 0.25, 0.0, 0.0, 1.0);
+        ayatsuri_key_pose(c, 0.75, p);
+        var bad = ayatsuri_at(c, 0.5, p);
+        fl_fail_after(-1);
+        if (bad == AYATSURI_ERR_NONE) { break; }
+        if (ayatsuri_error(r) != AYATSURI_ERR_NONE && ayatsuri_error(r) != AYATSURI_ERR_MEMORY) { clean = 0; }
+        if (ayatsuri_error(r) == AYATSURI_ERR_NONE) {                   # it was refused while playing: once more
+            if (bad != AYATSURI_ERR_MEMORY || ayatsuri_at(c, 0.5, p) != AYATSURI_ERR_NONE) { clean = 0; }
+        }
+        steps = steps + 1;
+    }
+    assert(steps > 10 && steps < 200, "refused at some steps, and then it went through");
+    assert_eq(clean, 1, "each time with the error, and what can be tried again works");
+    ayatsuri_pose_drop(p);
+    ayatsuri_drop(r);
+    return verdict();
+}
+
+var result = main();
+sys_exit_group(result);

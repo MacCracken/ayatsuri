@@ -18,8 +18,15 @@ fn measure(name: cstring, what, r: *AyatsuriRig, p: *AyatsuriPose, count) {
     return 0;
 }
 
-# One of the things that are timed: 0 to turn every bone, 1 the matrices in f64, 2 soorat's joints, 3 soorat's matrices.
+var moment = 0;                                      # in ticks of 1/60 s
+
+# One of the things that are timed: 0 to turn every bone, 1 the matrices in f64, 2 soorat's joints, 3 soorat's matrices,
+# 4 and 5 the pose of a movement in which every bone turns, evenly and softly.
 fn step(what, r: *AyatsuriRig, p: *AyatsuriPose) {
+    if (what >= 4) {
+        moment = (moment + 1) % 120;
+        ayatsuri_at(ayatsuri_clip_at(r, what - 3), f64_from(moment) / 60.0, p);
+    }
     if (what == 0) {
         ayatsuri_rest(p);
         for (var i = 1; i <= 64; i = i + 1) { ayatsuri_turn_about(p, i, 0.3, 0.4, f64_from(i) / 64.0, f64_from(i)); }
@@ -49,10 +56,21 @@ fn main() {
         ayatsuri_bone(&r, &text, parent, f64_from(i % 5) / 5.0, f64_from(i) / 40.0, f64_from(i % 3) / 7.0);
     }
     ayatsuri_pose(&p, &r);
+    for (var k = 0; k < 2; k = k + 1) {
+        var c: *AyatsuriClip = ayatsuri_clip(&r, "even\0soft\0" + 5 * k, 2.0);
+        ayatsuri_ease(c, k);
+        for (var i = 1; i <= 64; i = i + 1) {
+            for (var j = 1; j < 32; j = j + 1) {
+                ayatsuri_key_turn_about(c, i, f64_from(j) / 16.0, 0.3, 0.4, f64_from(i) / 64.0, f64_from(j * i % 97));
+            }
+        }
+    }
     measure("64 bones turned", 0, &r, &p, 200);
     measure("64 matrices in f64", 1, &r, &p, 200);
     measure("64 joints for soorat", 2, &r, &p, 200);
     measure("64 matrices by soorat", 3, &r, &p, 200);
+    measure("64 bones from an even movement", 4, &r, &p, 200);
+    measure("64 bones from a soft movement", 5, &r, &p, 200);
     ayatsuri_pose_drop(&p);
     ayatsuri_drop(&r);
     return 0;

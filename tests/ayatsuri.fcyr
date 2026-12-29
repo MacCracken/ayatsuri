@@ -5,21 +5,6 @@
 include "src/lib.cyr"
 include "tests/tell.cyr"
 
-# A number that is mostly ordinary and sometimes zero, tiny, huge, endless or none.
-fn odd(): f64 {
-    var x: f64 = within(2.0);
-    var zero: f64 = 0.0;
-    var k = below(40);
-    if (k == 0) { return zero; }
-    if (k == 1) { return -zero; }
-    if (k == 2) { return x / 1000000000000000000000.0; }
-    if (k == 3) { return x * 900000000.0; }
-    if (k == 4) { return zero / zero; }
-    if (k == 5) { return 1.0 / zero; }
-    if (k == 6) { return x * 1000000000000000000000.0; }
-    return x;
-}
-
 var before: f64[1536];
 var after: f64[1536];
 var joints: u8[14336];

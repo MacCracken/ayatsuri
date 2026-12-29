@@ -33,8 +33,10 @@ part_hygiene() {
     # src/lib.cyr and [lib] name the same modules in the same order.
     diff <(sed -n 's/^include "\(.*\)"$/\1/p' src/lib.cyr) <(sed -n '/^\[lib\]/,/^\]/s/^    "\(.*\)",$/\1/p' cyrius.cyml) \
         || bad "src/lib.cyr and [lib] differ"
-    # The table of expected values is what its script writes.
-    python3 tests/reference/pose.py --check > "$OUT/reference.log" || { cat "$OUT/reference.log"; bad "a table of expected values"; }
+    # The tables of expected values are what their scripts write.
+    for f in pose clip; do
+        python3 "tests/reference/$f.py" --check > "$OUT/reference.log" || { cat "$OUT/reference.log"; bad "a table of expected values"; }
+    done
     # The examples print what is written beside them.
     for f in docs/examples/*.cyr; do
         cyrius fmt --check "$f" > /dev/null 2>&1 || bad "format of $f"

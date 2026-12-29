@@ -1,0 +1,118 @@
+# curve.tcyr — 60 random movements against a second calculation in 60 digits (tests/reference/clip.py): what is given to
+# soorat, and what comes out at the keys, between them, and outside of the movement.
+
+include "src/lib.cyr"
+include "tests/tell.cyr"
+include "tests/reference/clip_data.cyr"
+
+# The f64 with the bits at p.
+fn number(p): f64 {
+    var x: f64 = load64(p);
+    return x;
+}
+
+# The step of f32 at x, above 0.
+fn ulp32(x: f64): f64 {
+    var bits = f32_from(x) & 0x7F800000;
+    return f32_to(bits) / 8388608.0;
+}
+
+# Runs the suite.
+fn main() {
+    begin();
+    var r: AyatsuriRig;
+    var p: AyatsuriPose;
+    var js: u8[512];
+    ayatsuri_init(&r);
+    var bad = 0;
+    var modes: i64[3];
+    memset(&modes, 0, 24);
+    var stamped = 0;
+    var valued = 0;
+    var apart = 0;
+    var straight = 0;                                # numbers that are not the nearest f32: even and held tracks
+    var curved = 0;                                  # and those with a soft key
+    var missed = 0;                                  # numbers that aren't the key's at the time of a key
+    var all = 0;
+    var worst: f64 = 0.0;                            # how far a soft one is off, in ulp of the largest of its keys
+    for (var i = 0; i < TRACKS; i = i + 1) {
+        var t = &tracks + 144 * i;
+        var part = load64(t);
+        ayatsuri_drop(&r);
+        ayatsuri_bone(&r, "one", 0, number(t + 96), number(t + 104), number(t + 112));
+        ayatsuri_bone(&r, "two", 1, number(t + 120), number(t + 128), number(t + 136));
+        var c: *AyatsuriClip = ayatsuri_clip(&r, "a movement", number(t + 8));
+        for (var k = load64(t + 16); k < load64(t + 16) + load64(t + 24); k = k + 1) {
+            var at = &keys + 48 * k;
+            var x: f64 = number(at + 16);
+            var y: f64 = number(at + 24);
+            var z: f64 = number(at + 32);
+            ayatsuri_ease(c, load64(at + 8));
+            if (part == 0) { ayatsuri_key_move(c, 2, number(at), x, y, z); }
+            if (part == 1) { ayatsuri_key_turn_about(c, 2, number(at), x, y, z, number(at + 40)); }
+            if (part == 2) { ayatsuri_key_size(c, 2, number(at), x, y, z); }
+        }
+        if (ayatsuri_pose(&p, &r) != 0 || ayatsuri_clip_for_soorat(c) == 0) {
+            bad = bad + 1;
+            continue;
+        }
+        # What soorat is given.
+        var s: *AyatsuriTrack = _ayatsuri_track_at(c, 0);
+        var wide = 3 + (part == 1);
+        var n = load64(t + 40);
+        if (s.mode != load64(t + 32) || s.count != n) { bad = bad + 1; }
+        modes[load64(t + 32)] = modes[load64(t + 32)] + 1;
+        var largest: f64 = 0.0;
+        for (var k = 0; k < n; k = k + 1) {
+            if ((load32(s.times + 4 * k) & 0xFFFFFFFF) != stamps[load64(t + 48) + k]) { stamped = stamped + 1; }
+        }
+        var each = wide;
+        if (s.mode == SR_INTERPOLATION_CUBICSPLINE) { each = 3 * wide; }
+        for (var k = 0; k < n * each; k = k + 1) {
+            var steps = steps32(load32(s.values + 4 * k) & 0xFFFFFFFF, values[load64(t + 56) + k]);
+            if (steps > 0) { valued = valued + 1; }
+            if (steps > apart) { apart = steps; }
+            var slope = each > wide && (k % each < wide || k % each >= 2 * wide);
+            if (slope == 0) { largest = worse(largest, f32_to(load32(s.values + 4 * k))); }
+        }
+        # What comes out.
+        for (var k = 0; k < load64(t + 72); k = k + 1) {
+            if (ayatsuri_at(c, number(&asked + 8 * (load64(t + 64) + k)), &p) != 0) { bad = bad + 1; }
+            if (ayatsuri_joints(&p, &js) != 0) { bad = bad + 1; }
+            var got = &js + sizeof(SrJoint) + offsetof(SrJoint, translation);
+            if (part == 1) { got = &js + sizeof(SrJoint) + offsetof(SrJoint, rotation); }
+            if (part == 2) { got = &js + sizeof(SrJoint) + offsetof(SrJoint, scale); }
+            for (var j = 0; j < wide; j = j + 1) {
+                var want = wanted[load64(t + 80) + wide * k + j];
+                all = all + 1;
+                if (steps32(load32(got + 4 * j) & 0xFFFFFFFF, want) == 0) { continue; }
+                if (k < 4 && k < n) { missed = missed + 1; }             # the first four moments are times of keys
+                if (each == wide) { straight = straight + 1; }
+                else {
+                    curved = curved + 1;
+                    var off: f64 = f32_to(load32(got + 4 * j)) - f32_to(want);
+                    worst = worse(worst, off / ulp32(largest));
+                }
+            }
+        }
+        ayatsuri_pose_drop(&p);
+    }
+    ayatsuri_drop(&r);
+    test_group("random movements against 60 digits");
+    assert_eq(bad, 0, "every one is made, with the sampler that it should have");
+    assert(modes[0] > 5 && modes[1] > 5 && modes[2] > 20, "even, held and soft ones");
+    assert_eq(stamped, 0, "the times");
+    told("numbers and slopes for soorat that are not the nearest f32", f64_from(valued));
+    assert(apart <= 1, "...by 1 ulp at most");
+    assert_eq(missed, 0, "at a key every movement gives the key, bit for bit");
+    assert_eq(straight, 0, "even and held tracks: every number is the nearest f32");
+    told("of so many numbers", f64_from(all));
+    told("...so many of soft tracks are not the nearest f32", f64_from(curved));
+    # soorat takes the part of the way between two keys as an f32 for a cubic, and only there.
+    told("...by so many ulp of the largest key, at most", worst);
+    assert(worst <= 1.0, "within 1 ulp of that");
+    return verdict();
+}
+
+var r = main();
+sys_exit_group(r);

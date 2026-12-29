@@ -1,0 +1,49 @@
+# duck.cyr — a rider ducks and comes up again: one key for each bone, and the rest follows.
+#
+#     cyrius build docs/examples/duck.cyr build/duck && build/duck
+
+include "dist/ayatsuri.cyr"
+
+# Makes the rider and the movement, and says how high the shoulders and the crown are, ten times.
+fn main() {
+    alloc_init();
+    var r: AyatsuriRig;
+    ayatsuri_init(&r);
+    var hips = ayatsuri_bone(&r, "hips", 0, 0.0, 1.125, 0.0);
+    var chest = ayatsuri_bone(&r, "chest", hips, 0.0, 2.125, 0.0);
+    var head = ayatsuri_bone(&r, "head", chest, 0.0, 2.25, 0.0);
+
+    var duck: *AyatsuriClip = ayatsuri_clip(&r, "duck", 0.45);           # seconds
+    ayatsuri_ease(duck, AYATSURI_SOFT);
+    ayatsuri_key_move(duck, chest, 0.15, 0.0, -0.5, 0.0);
+    ayatsuri_key_turn(duck, chest, 0.15, AYATSURI_X, 30.0);
+    ayatsuri_key_turn(duck, head, 0.15, AYATSURI_X, -30.0);              # looks ahead
+    if (ayatsuri_error(&r) != AYATSURI_ERR_NONE) {
+        println(ayatsuri_error_text(ayatsuri_error(&r)));
+        return 1;
+    }
+
+    var p: AyatsuriPose;
+    var shoulders: f64[3];
+    var crown: f64[3];
+    ayatsuri_pose(&p, &r);
+    println("  time  shoulders  crown (cm)");
+    for (var i = 0; i <= 9; i = i + 1) {
+        ayatsuri_at(duck, 0.05 * f64_from(i), &p);
+        ayatsuri_where(&p, chest, &shoulders);
+        ayatsuri_follow(&p, head, 0.0, 2.75, 0.0, &crown);
+        print("  ", 2);
+        fmt_float(0.05 * f64_from(i), 2);
+        print("  ", 2);
+        fmt_float(100.0 * shoulders[1], 2);
+        print("     ", 5);
+        fmt_float(100.0 * crown[1], 2);
+        println("");
+    }
+    ayatsuri_pose_drop(&p);
+    ayatsuri_drop(&r);
+    return 0;
+}
+
+var r = main();
+sys_exit_group(r);

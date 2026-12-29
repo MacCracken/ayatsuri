@@ -20,6 +20,8 @@ modules = [
     "src/turn.cyr",
     "src/pose.cyr",
     "src/joint.cyr",
+    "src/clip.cyr",
+    "src/play.cyr",
 ]
 
 [deps]

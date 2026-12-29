@@ -19,6 +19,20 @@ fn _ayatsuri_put(p, x: f64, y: f64, z: f64): i64 {
     return 0;
 }
 
+# Stores a turn of any length as 4 f32 of length 1 at p. One that is made of such f32 already, as soorat gives it
+# between two keys, is left as it is: to divide it by its length once more could change the last bit.
+fn _ayatsuri_put_turn(p, x: f64, y: f64, z: f64, w: f64): i64 {
+    var square: f64 = x * x + y * y + z * z + w * w;
+    var long: f64 = f64_sqrt(square);
+    if (f64_abs(square - 1.0) < 0.0000005) {         # four numbers, each off by half a step of 2^-24 at most
+        if (f32_to(f32_from(x)) == x && f32_to(f32_from(y)) == y && f32_to(f32_from(z)) == z
+          && f32_to(f32_from(w)) == w) { long = 1.0; }
+    }
+    _ayatsuri_put(p, x / long, y / long, z / long);
+    store32(p + 12, f32_from(w / long + 0.0));
+    return 0;
+}
+
 # soorat's joint for bone `id` in the array at `out`.
 fn _ayatsuri_joint_at(out, id): *SrJoint { return out + (id - 1) * sizeof(SrJoint); }
 
@@ -26,24 +40,24 @@ fn _ayatsuri_joint_at(out, id): *SrJoint { return out + (id - 1) * sizeof(SrJoin
 # error code.
 fn ayatsuri_joints(p: *AyatsuriPose, out): i64 {
     if (_ayatsuri_change(p, 1) == 0) { return _ayatsuri_why(p); }
+    var places: f64[384];                            # of all bones, so that each is worked out once
     for (var id = 1; id <= ayatsuri_bones(p.rig); id = id + 1) {
         var c: *AyatsuriChange = _ayatsuri_change_at(p, id);
         var j: *SrJoint = _ayatsuri_joint_at(out, id);
         var at = out + (id - 1) * sizeof(SrJoint);
         var parent = ayatsuri_bone_parent(p.rig, id);
-        var place: f64[3];
-        var from: f64[3];
-        memset(&from, 0, 24);
-        _ayatsuri_rest(p.rig, id, &place);
-        if (parent != 0) { _ayatsuri_rest(p.rig, parent, &from); }
+        var place: *f64 = _ayatsuri_f64s(&places + 24 * (id - 1));
+        var way: f64[3];
+        _ayatsuri_rest(p.rig, id, place);
+        for (var k = 0; k < 3; k = k + 1) {          # as _ayatsuri_way has it
+            way[k] = place[k];
+            if (parent != 0) { way[k] = place[k] - places[3 * (parent - 1) + k]; }
+        }
         SrJoint_default(j);
         j.parent = parent - 1;
         _ayatsuri_put(at + offsetof(SrJoint, inverse_bind) + 48, -place[0], -place[1], -place[2]);
-        _ayatsuri_put(at + offsetof(SrJoint, translation), place[0] - from[0] + c.vx, place[1] - from[1] + c.vy,
-          place[2] - from[2] + c.vz);
-        var long: f64 = f64_sqrt(c.qx * c.qx + c.qy * c.qy + c.qz * c.qz + c.qw * c.qw);
-        _ayatsuri_put(at + offsetof(SrJoint, rotation), c.qx / long, c.qy / long, c.qz / long);
-        store32(at + offsetof(SrJoint, rotation) + 12, f32_from(c.qw / long + 0.0));
+        _ayatsuri_put(at + offsetof(SrJoint, translation), way[0] + c.vx, way[1] + c.vy, way[2] + c.vz);
+        _ayatsuri_put_turn(at + offsetof(SrJoint, rotation), c.qx, c.qy, c.qz, c.qw);
         _ayatsuri_put(at + offsetof(SrJoint, scale), c.sx, c.sy, c.sz);
     }
     return AYATSURI_ERR_NONE;

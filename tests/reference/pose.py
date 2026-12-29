@@ -177,7 +177,7 @@ def main():
             f"const RIGS = {len(rigs) // 4};"]
     for name, values, wide in (("rigs", rigs, 4), ("bones", bones, 4), ("changes", changes, 6), ("wanted", wanted, 4),
                                ("joints", joints, 8)):
-        text.append(f"var {name}: i64[{len(values)}] = {{")
+        text.append(f"var {name}: {'u32' if name == 'joints' else 'i64'}[{len(values)}] = {{")
         text += ["    " + ", ".join(str(v) for v in values[i:i + wide]) + "," for i in range(0, len(values), wide)]
         text.append("};")
     text = "\n".join(text) + "\n"

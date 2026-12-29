@@ -1,0 +1,249 @@
+# play.cyr — a movement as soorat plays it, and a pose from it at any time.
+#
+# A track becomes a sampler of glTF: times, values and one of its three ways to go from key to key, and soorat's
+# keyframes are made from those by the same call that its loader of files uses. So a movement that is played from a
+# program and the same one from a file go the same way, and there is no second player to prove right.
+#
+# - Only even and held keys: LINEAR, or STEP when all are held. A turn then goes evenly along the shorter arc.
+# - Any soft key: CUBICSPLINE. From a to b in the time d, the curve with the slopes u (b - a) / d at its beginning and
+#   v (b - a) / d at its end is a + (b - a) h(s), and h is s for (u, v) = (1, 1), 3 s^2 - 2 s^3 for (0, 0), s^2 for
+#   (0, 2) and 2 s - s^2 for (2, 0) (glTF 2.0, appendix C.5). A turn goes along the same arc, but its angle isn't quite
+#   h: the numbers of the quaternion are mixed and made to length 1 again.
+# - A held key among others gets a twin just before it, with the value of the key before.
+#
+# At a key a movement gives the key, bit for bit. soorat makes a turn to length 1 also there. So the four f32 of a turn
+# are chosen such that this leaves them as they are.
+
+const _AYATSURI_KEYS_APART = 0.000001;               # seconds: keys nearer than this are not joined by a slope
+
+# What soorat makes of a turn at a key: 4 f32 at `out` from 4 at `q`, of length 1 as nearly as f32 has it.
+fn _ayatsuri_settled(q, out): i64 {
+    for (var round = 0; round < 8; round = round + 1) {
+        sr_slerp(q, q, 0, out);
+        if (load64(q) == load64(out) && load64(q + 8) == load64(out + 8)) { return 0; }
+        memcpy(q, out, 16);
+    }
+    return 0;
+}
+
+# The value of key `i` of the track as f32: 3 or 4 of them at `out`. `last` is the value before it, or 0: a turn is
+# written with the signs for which the way from there is the shorter one.
+fn _ayatsuri_value(c: *AyatsuriClip, t: *AyatsuriTrack, k: *AyatsuriKey, last, out): i64 {
+    if (t.part == AYATSURI_SIZE) { return _ayatsuri_put(out, k.x, k.y, k.z); }
+    if (t.part == AYATSURI_MOVE) {                   # the way from the parent, as in src/joint.cyr
+        var way: f64[3];
+        _ayatsuri_way(c.rig, t.bone, &way);
+        return _ayatsuri_put(out, way[0] + k.x, way[1] + k.y, way[2] + k.z);
+    }
+    var q: u8[16];
+    var long: f64 = f64_sqrt(k.x * k.x + k.y * k.y + k.z * k.z + k.w * k.w);
+    var sign: f64 = k.w;                             # the first turn is less than half a turn from rest
+    if (last != 0) {
+        sign = k.x * f32_to(load32(last)) + k.y * f32_to(load32(last + 4)) + k.z * f32_to(load32(last + 8))
+        + k.w * f32_to(load32(last + 12));
+    }
+    if (sign < 0.0) { long = -long; }
+    _ayatsuri_put(&q, k.x / long, k.y / long, k.z / long);
+    store32(&q + 12, f32_from(k.w / long + 0.0));
+    return _ayatsuri_settled(&q, out);
+}
+
+# 1 when every key of the track is at rest, so that it changes nothing.
+fn _ayatsuri_idle(t: *AyatsuriTrack): i64 {
+    var b: *AyatsuriBuf = _ayatsuri_keys(t);
+    for (var i = 0; i < b.len; i = i + 1) {
+        var k: *AyatsuriKey = _ayatsuri_key_at(t, i);
+        var one: f64 = 0.0;
+        if (t.part == AYATSURI_SIZE) { one = 1.0; }
+        if (k.x != one || k.y != one || k.z != one) { return 0; }
+    }
+    return 1;
+}
+
+# The slopes at the beginning and the end of the way to a key, by its easing, as parts of the even one.
+fn _ayatsuri_slopes(ease): (f64, f64) {
+    var from: f64 = 0.0;
+    var to: f64 = 0.0;
+    if (ease == AYATSURI_EVEN) { from = 1.0; to = 1.0; }
+    if (ease == AYATSURI_SOFT_START) { to = 2.0; }
+    if (ease == AYATSURI_SOFT_END) { from = 2.0; }
+    return (from, to);
+}
+
+# Makes the sampler of a track that isn't idle: times, values, count and mode. 1, or 0 when memory is refused.
+fn _ayatsuri_sample(c: *AyatsuriClip, t: *AyatsuriTrack): i64 {
+    var keys: *AyatsuriBuf = _ayatsuri_keys(t);
+    var wide = 3;
+    if (t.part == AYATSURI_TURN) { wide = 4; }
+    var first: *AyatsuriKey = _ayatsuri_key_at(t, 0);
+    var final: *AyatsuriKey = _ayatsuri_key_at(t, keys.len - 1);
+    var end = f32_from(c.length) & 0xFFFFFFFF;
+    var opens = first.time != 0;                     # without a key at the ends the bone is at rest there
+    var closes = final.time != end;
+    var soft = 0;
+    var held = 0;
+    var ways = keys.len + opens + closes - 1;
+    for (var i = 1 - opens; i < keys.len + closes; i = i + 1) {
+        var k: *AyatsuriKey = final;                 # at rest again as softly as to the last key
+        if (i < keys.len) { k = _ayatsuri_key_at(t, i); }
+        if (k.ease == AYATSURI_HOLD) { held = held + 1; }
+        elif (k.ease != AYATSURI_EVEN) { soft = 1; }
+    }
+    t.mode = SR_INTERPOLATION_LINEAR;
+    if (soft == 1) { t.mode = SR_INTERPOLATION_CUBICSPLINE; }
+    if (held == ways && ways > 0) { t.mode = SR_INTERPOLATION_STEP; }
+    var each = wide;                                 # f32 for each time
+    if (soft == 1) { each = 3 * wide; }
+    var most = 2 * (ways + 1);
+    t.times = fl_alloc(4 * most);
+    t.values = fl_alloc(4 * most * each);
+    if (t.times == 0 || t.values == 0) { return 0; }
+    memset(t.values, 0, 4 * most * each);
+    var rest: AyatsuriKey;
+    memset(&rest, 0, sizeof(AyatsuriKey));
+    if (t.part == AYATSURI_TURN) { rest.w = 1.0; }
+    if (t.part == AYATSURI_SIZE) { rest.x = 1.0; rest.y = 1.0; rest.z = 1.0; }
+    var value: u8[16];
+    var last = 0;                                    # where the value before is, or 0
+    var n = 0;
+    for (var i = 0 - opens; i < keys.len + closes; i = i + 1) {
+        var k: *AyatsuriKey = &rest;
+        var ease = final.ease;
+        rest.time = 0;
+        if (i == keys.len) { rest.time = end; }
+        if (i >= 0 && i < keys.len) {
+            k = _ayatsuri_key_at(t, i);
+            ease = k.ease;
+        }
+        _ayatsuri_value(c, t, k, last, &value);
+        if (last != 0 && ease == AYATSURI_HOLD && t.mode != SR_INTERPOLATION_STEP) {
+            if (k.time - 1 > load32(t.times + 4 * (n - 1))) {            # the f32 before it, its twin
+                n = _ayatsuri_point(t, n, k.time - 1, wide, each, last, AYATSURI_HOLD);
+            }
+        }
+        n = _ayatsuri_point(t, n, k.time, wide, each, &value, ease);
+        last = t.values + 4 * each * (n - 1);
+        if (soft == 1) { last = last + 4 * wide; }
+    }
+    t.count = n;
+    return 1;
+}
+
+# Adds the time `time` with the `wide` f32 at `value` to the sampler that has `n`, reached with `ease`: n + 1.
+fn _ayatsuri_point(t: *AyatsuriTrack, n, time, wide, each, value, ease): i64 {
+    store32(t.times + 4 * n, time);
+    var to = t.values + 4 * each * n;
+    if (each == wide) {
+        memcpy(to, value, 4 * wide);
+        return n + 1;
+    }
+    memcpy(to + 4 * wide, value, 4 * wide);          # slope into it, value, slope out of it
+    if (n == 0) { return 1; }
+    var from = to - 4 * each;
+    var here: f64 = f32_to(time);
+    var there: f64 = f32_to(load32(t.times + 4 * (n - 1)));
+    var u, v = _ayatsuri_slopes(ease);
+    if (here - there < _AYATSURI_KEYS_APART) { u = 0.0; v = 0.0; }
+    for (var k = 0; k < 4 * wide; k = k + 4) {
+        var a: f64 = f32_to(load32(from + 4 * wide + k));
+        var b: f64 = f32_to(load32(value + k));
+        store32(from + 8 * wide + k, f32_from(u * (b - a) / (here - there) + 0.0));
+        store32(to + k, f32_from(v * (b - a) / (here - there) + 0.0));
+    }
+    return n + 1;
+}
+
+# Makes what soorat plays of the movement, unless it is there. An error code.
+fn _ayatsuri_ready(c: *AyatsuriClip): i64 {
+    var r: *AyatsuriRig = c.rig;
+    if (r.error != AYATSURI_ERR_NONE) { return AYATSURI_ERR_RIG; }
+    if (c.ready == 1 && c.bones == ayatsuri_bones(r)) { return AYATSURI_ERR_NONE; }
+    _ayatsuri_unready(c);
+    var b: *AyatsuriBuf = _ayatsuri_tracks(c);
+    c.channels = fl_alloc(b.len * sizeof(SrAnimationChannel) + 8);
+    if (c.channels == 0) { return AYATSURI_ERR_MEMORY; }
+    memset(c.channels, 0, b.len * sizeof(SrAnimationChannel) + 8);
+    for (var i = 0; i < b.len; i = i + 1) {
+        var t: *AyatsuriTrack = _ayatsuri_track_at(c, i);
+        if (_ayatsuri_idle(t) == 1) { continue; }
+        var h: *SrAnimationChannel = _ayatsuri_channel_at(c, c.count);
+        c.count = c.count + 1;
+        var ok = _ayatsuri_sample(c, t);
+        if (ok == 1) {
+            var wide = 3;
+            if (t.part == AYATSURI_TURN) { wide = 4; }
+            var values = t.count;
+            if (t.mode == SR_INTERPOLATION_CUBICSPLINE) { values = 3 * t.count; }
+            h.joint_index = t.bone - 1;
+            h.property = t.part;
+            ok = sr_build_keyframes(h, t.times, t.count, t.values, values, wide, t.mode, fl_allocator());
+        }
+        if (ok == 0) {
+            _ayatsuri_unready(c);
+            return AYATSURI_ERR_MEMORY;
+        }
+    }
+    c.clip.name = c.name;
+    c.clip.name_len = strlen(c.name);
+    c.clip.duration = f32_from(c.length);
+    c.clip.channels = c.channels;
+    c.clip.channel_count = c.count;
+    c.bones = ayatsuri_bones(r);
+    c.ready = 1;
+    return AYATSURI_ERR_NONE;
+}
+
+# The movement as soorat's SrAnimationClip, to play with SrAnimationClip_sample on the joints of a pose at rest: its
+# address, or 0 when the rig has an error or memory is refused. It stays until a key or a bone is added.
+#must_use
+fn ayatsuri_clip_for_soorat(c: *AyatsuriClip): *SrAnimationClip {
+    if (c == 0) { return 0; }
+    if (_ayatsuri_ready(c) != AYATSURI_ERR_NONE) { return 0; }
+    var a = c;
+    return a + offsetof(AyatsuriClip, clip);
+}
+
+# Puts the pose `p` to where the movement is after `seconds`. Before its beginning and after its end that is as at its
+# beginning and its end. Bones that don't move in it are at rest. An error code, and then the pose is as it was.
+fn ayatsuri_at(c: *AyatsuriClip, seconds: f64, p: *AyatsuriPose): i64 {
+    if (c == 0) { return _ayatsuri_refuse(p, AYATSURI_ERR_RIG, 0); }
+    var mine: *AyatsuriRig = c.rig;
+    if (p.rig != mine || _ayatsuri_fits(p) == 0) { return _ayatsuri_refuse(p, AYATSURI_ERR_RIG, 0); }
+    if (seconds != seconds) { return _ayatsuri_refuse(p, AYATSURI_ERR_TIME, 0); }
+    var bad = _ayatsuri_ready(c);
+    if (bad != AYATSURI_ERR_NONE) { return _ayatsuri_refuse(p, bad, 0); }
+    var time = f32_from(seconds + 0.0) & 0xFFFFFFFF;
+    ayatsuri_rest(p);
+    for (var i = 0; i < c.count; i = i + 1) {
+        var h: *SrAnimationChannel = _ayatsuri_channel_at(c, i);
+        var a: *AyatsuriChange = _ayatsuri_change_at(p, h.joint_index + 1);
+        var v: u8[16];
+        var turns = h.property == SR_ANIMATION_PROPERTY_ROTATION;
+        if (h.interpolation == SR_INTERPOLATION_CUBICSPLINE) {
+            sr_interpolate_cubic(h.keyframes, h.keyframe_count, time, &v, 4, turns);
+        } elif (turns == 1) { sr_interpolate_rotation(h.keyframes, h.keyframe_count, time, &v, 4); }
+        else { sr_interpolate_keyframes(h.keyframes, h.keyframe_count, time, &v, 4); }
+        var x: f64 = f32_to(load32(&v));
+        var y: f64 = f32_to(load32(&v + 4));
+        var z: f64 = f32_to(load32(&v + 8));
+        if (h.property == SR_ANIMATION_PROPERTY_TRANSLATION) {
+            var way: f64[3];                         # a difference of two f32 of about the same size is exact in f64
+            _ayatsuri_way(mine, h.joint_index + 1, &way);
+            a.vx = x - way[0];
+            a.vy = y - way[1];
+            a.vz = z - way[2];
+        }
+        if (turns == 1) {
+            a.qx = x;
+            a.qy = y;
+            a.qz = z;
+            a.qw = f32_to(load32(&v + 12));
+        }
+        if (h.property == SR_ANIMATION_PROPERTY_SCALE) {
+            a.sx = x;
+            a.sy = y;
+            a.sz = z;
+        }
+    }
+    return AYATSURI_ERR_NONE;
+}

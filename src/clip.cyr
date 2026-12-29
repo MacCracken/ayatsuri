@@ -1,0 +1,364 @@
+# clip.cyr — movements: how far each bone is moved, turned and grown at some moments, the keys.
+#
+# A movement has a name and a length, and belongs to its rig. A key says how a bone differs from rest at its time, as a
+# pose does, and an easing says how the bone gets there from the key before. A bone is at rest at the beginning and at
+# the end of a movement, unless it has a key there; so a movement with one key goes there and back. Bones without keys
+# stay at rest.
+#
+# Times are f32, as in glTF and in soorat. A key and a question that are given the same number meet exactly.
+
+# What a track changes, by its numbers in soorat: SR_ANIMATION_PROPERTY_*.
+enum AyatsuriPart {
+    AYATSURI_MOVE = 0;
+    AYATSURI_TURN = 1;
+    AYATSURI_SIZE = 2;
+}
+
+# How a bone gets to a key from the one before. s goes from 0 to 1 in the time between them.
+enum AyatsuriEase {
+    AYATSURI_EVEN = 0;               # s: always equally fast
+    AYATSURI_SOFT = 1;               # 3 s^2 - 2 s^3: begins and ends slowly
+    AYATSURI_SOFT_START = 2;         # s^2: begins slowly and ends fast
+    AYATSURI_SOFT_END = 3;           # 2 s - s^2: begins fast and ends slowly
+    AYATSURI_HOLD = 4;               # stays where it is, and is there at once when the time has come
+}
+
+# A key: its time as the bits of an f32, how the bone gets there, and the way (x, y, z), the turn (x, y, z, w, of any
+# length) or the size (x, y, z).
+struct AyatsuriKey { time; ease; x: f64; y: f64; z: f64; w: f64; }
+
+# The keys of one bone and one part of it, in the order of their times. What soorat plays of it is made in src/play.cyr:
+# `times`, `values` and `mode` are those of a sampler in glTF, with `count` times.
+struct AyatsuriTrack { bone; part; keys: AyatsuriBuf; times; values; count; mode; }
+
+# length: in seconds, exact in f32. ease: that of the keys to come. ready: 1 while what soorat plays is up to date, for
+# `bones` bones. channels: soorat's channels, `count` of them, and clip: its record of the movement.
+struct AyatsuriClip {
+    rig: *AyatsuriRig; name; length: f64; ease; tracks: AyatsuriBuf;
+    ready; bones; channels; count; clip: SrAnimationClip;
+}
+
+const _AYATSURI_LONGEST = 100000.0;                  # seconds: more than a day
+const _AYATSURI_SHORTEST = 0.001;
+
+fn _ayatsuri_clips(r: *AyatsuriRig): *AyatsuriBuf { var p = r; return p + offsetof(AyatsuriRig, clips); }
+fn _ayatsuri_tracks(c: *AyatsuriClip): *AyatsuriBuf { var p = c; return p + offsetof(AyatsuriClip, tracks); }
+fn _ayatsuri_keys(t: *AyatsuriTrack): *AyatsuriBuf { var p = t; return p + offsetof(AyatsuriTrack, keys); }
+
+# Track `i` of the movement and key `i` of the track, from 0 and there.
+fn _ayatsuri_track_at(c: *AyatsuriClip, i): *AyatsuriTrack {
+    var b: *AyatsuriBuf = _ayatsuri_tracks(c);
+    return b.ptr + i * sizeof(AyatsuriTrack);
+}
+fn _ayatsuri_key_at(t: *AyatsuriTrack, i): *AyatsuriKey {
+    var b: *AyatsuriBuf = _ayatsuri_keys(t);
+    return b.ptr + i * sizeof(AyatsuriKey);
+}
+
+# soorat's channel `i`, from 0 and there.
+fn _ayatsuri_channel_at(c: *AyatsuriClip, i): *SrAnimationChannel {
+    return c.channels + i * sizeof(SrAnimationChannel);
+}
+
+# ── movements ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# How many movements the rig has.
+#must_use
+fn ayatsuri_clips(r: *AyatsuriRig): i64 {
+    var b: *AyatsuriBuf = _ayatsuri_clips(r);
+    return b.len;
+}
+
+# Movement number `i` of the rig, from 1 in the order they were made, or 0.
+#must_use
+fn ayatsuri_clip_at(r: *AyatsuriRig, i): *AyatsuriClip {
+    if (i < 1 || i > ayatsuri_clips(r)) { return 0; }
+    var b: *AyatsuriBuf = _ayatsuri_clips(r);
+    return load64(b.ptr + 8 * (i - 1));
+}
+
+# The movement called `name`, or 0.
+#must_use
+fn ayatsuri_clip_find(r: *AyatsuriRig, name: cstring): *AyatsuriClip {
+    if (name == 0) { return 0; }
+    for (var i = 1; i <= ayatsuri_clips(r); i = i + 1) {
+        var c: *AyatsuriClip = ayatsuri_clip_at(r, i);
+        if (streq(c.name, name) == 1) { return c; }
+    }
+    return 0;
+}
+
+# The name of the movement, and how many seconds it takes: exact in f32, so not always quite what was asked for.
+#must_use
+fn ayatsuri_clip_name(c: *AyatsuriClip): cstring { return c.name; }
+
+# How many seconds the movement takes.
+#must_use
+fn ayatsuri_clip_length(c: *AyatsuriClip): f64 { return c.length; }
+
+# Room for a movement, all zero, or 0 when memory is refused.
+fn _ayatsuri_clip_room(): *AyatsuriClip {
+    var p = fl_alloc(sizeof(AyatsuriClip));
+    if (p != 0) { memset(p, 0, sizeof(AyatsuriClip)); }
+    return p;
+}
+
+# Notes an error of the rig about the movement called `clip` and bone `id`, or about none for 0, unless there is one
+# already. Returns `code`.
+fn _ayatsuri_blame(r: *AyatsuriRig, code, clip: cstring, id): i64 {
+    if (r.error == AYATSURI_ERR_NONE) {
+        r.error = code;
+        if (_ayatsuri_utf8(clip) == 1) { r.within = _ayatsuri_copy_text(clip); }
+        if (ayatsuri_bone_name(r, id) != 0) { r.lost = _ayatsuri_copy_text(ayatsuri_bone_name(r, id)); }
+    }
+    return code;
+}
+
+# Adds a movement called `name` that takes `seconds`: its address, which stays as long as the rig, or 0 when it is
+# refused. No two movements of a rig have the same name.
+fn ayatsuri_clip(r: *AyatsuriRig, name: cstring, seconds: f64): *AyatsuriClip {
+    if (r.error != AYATSURI_ERR_NONE) { return 0; }
+    var bad = AYATSURI_ERR_NONE;
+    if (_ayatsuri_utf8(name) == 0) { bad = AYATSURI_ERR_NAME; }
+    elif (ayatsuri_clip_find(r, name) != 0) { bad = AYATSURI_ERR_TWICE; }
+    elif (!(seconds >= _AYATSURI_SHORTEST && seconds <= _AYATSURI_LONGEST)) { bad = AYATSURI_ERR_LENGTH; }
+    var c: *AyatsuriClip = 0;
+    if (bad == AYATSURI_ERR_NONE) {
+        c = _ayatsuri_clip_room();
+        if (c != 0) { c.name = _ayatsuri_copy_text(name); }
+        var at = 0;
+        if (c != 0 && c.name != 0) { at = _ayatsuri_buf_add(_ayatsuri_clips(r), 1, 8); }
+        if (at == 0) {
+            if (c != 0 && c.name != 0) { fl_free(c.name); }
+            if (c != 0) { fl_free(c); }
+            bad = AYATSURI_ERR_MEMORY;
+        } else { store64(at, c); }
+    }
+    if (bad != AYATSURI_ERR_NONE) {
+        _ayatsuri_blame(r, bad, name, 0);
+        return 0;
+    }
+    c.rig = r;
+    c.length = f32_to(f32_from(seconds));
+    return c;
+}
+
+# Frees what soorat plays of the movement, if there is something.
+fn _ayatsuri_unready(c: *AyatsuriClip): i64 {
+    var b: *AyatsuriBuf = _ayatsuri_tracks(c);
+    for (var i = 0; i < b.len; i = i + 1) {
+        var t: *AyatsuriTrack = _ayatsuri_track_at(c, i);
+        if (t.times != 0) { fl_free(t.times); }
+        if (t.values != 0) { fl_free(t.values); }
+        t.times = 0;
+        t.values = 0;
+        t.count = 0;
+    }
+    if (c.channels != 0) {
+        for (var i = 0; i < c.count; i = i + 1) {
+            var h: *SrAnimationChannel = _ayatsuri_channel_at(c, i);
+            if (h.keyframes != 0) { fl_free(h.keyframes); }
+        }
+        fl_free(c.channels);
+    }
+    c.channels = 0;
+    c.count = 0;
+    c.ready = 0;
+    return 0;
+}
+
+# Frees every movement of the rig.
+fn _ayatsuri_clips_drop(r: *AyatsuriRig): i64 {
+    for (var i = 1; i <= ayatsuri_clips(r); i = i + 1) {
+        var c: *AyatsuriClip = ayatsuri_clip_at(r, i);
+        _ayatsuri_unready(c);
+        var b: *AyatsuriBuf = _ayatsuri_tracks(c);
+        for (var k = 0; k < b.len; k = k + 1) { _ayatsuri_buf_drop(_ayatsuri_keys(_ayatsuri_track_at(c, k))); }
+        _ayatsuri_buf_drop(b);
+        fl_free(c.name);
+        fl_free(c);
+    }
+    return _ayatsuri_buf_drop(_ayatsuri_clips(r));
+}
+
+# ── keys ────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# Says how bones get to the keys that are made from now on. Without it they move evenly. An error code.
+fn ayatsuri_ease(c: *AyatsuriClip, ease): i64 {
+    if (c == 0) { return AYATSURI_ERR_RIG; }
+    var r: *AyatsuriRig = c.rig;
+    if (r.error != AYATSURI_ERR_NONE) { return r.error; }
+    if (ease < AYATSURI_EVEN || ease > AYATSURI_HOLD) { return _ayatsuri_blame(r, AYATSURI_ERR_EASE, c.name, 0); }
+    c.ease = ease;
+    return AYATSURI_ERR_NONE;
+}
+
+# The track of bone `id` for `part`, made when there is none: or 0 when memory is refused.
+fn _ayatsuri_track(c: *AyatsuriClip, id, part): *AyatsuriTrack {
+    var b: *AyatsuriBuf = _ayatsuri_tracks(c);
+    for (var i = b.len - 1; i >= 0; i = i - 1) {
+        var t: *AyatsuriTrack = _ayatsuri_track_at(c, i);
+        if (t.bone == id && t.part == part) { return t; }
+    }
+    if (_ayatsuri_buf_add(b, 1, sizeof(AyatsuriTrack)) == 0) { return 0; }
+    var t: *AyatsuriTrack = _ayatsuri_track_at(c, b.len - 1);
+    t.bone = id;
+    t.part = part;
+    return t;
+}
+
+# The key of the track at `time`, an f32's bits, made at rest when there is none: or 0 when memory is refused.
+fn _ayatsuri_key(c: *AyatsuriClip, t: *AyatsuriTrack, time): *AyatsuriKey {
+    var b: *AyatsuriBuf = _ayatsuri_keys(t);
+    var at = b.len;                                  # times are not negative, so their bits are in the same order
+    while (at > 0) {
+        var k: *AyatsuriKey = _ayatsuri_key_at(t, at - 1);
+        if (k.time == time) { return k; }
+        if (k.time < time) { break; }
+        at = at - 1;
+    }
+    if (_ayatsuri_buf_add(b, 1, sizeof(AyatsuriKey)) == 0) { return 0; }
+    for (var i = b.len - 1; i > at; i = i - 1) {
+        memcpy(_ayatsuri_key_at(t, i), _ayatsuri_key_at(t, i - 1), sizeof(AyatsuriKey));
+    }
+    var k: *AyatsuriKey = _ayatsuri_key_at(t, at);
+    memset(k, 0, sizeof(AyatsuriKey));
+    k.time = time;
+    if (t.part == AYATSURI_TURN) { k.w = 1.0; }
+    if (t.part == AYATSURI_SIZE) { k.x = 1.0; k.y = 1.0; k.z = 1.0; }
+    return k;
+}
+
+# Adds the change v of `part` to what bone `id` has at `seconds`: 3 f64 for a way or a size, 4 for a turn. An error
+# code.
+fn _ayatsuri_key_add(c: *AyatsuriClip, id, seconds: f64, part, v: *f64): i64 {
+    var r: *AyatsuriRig = c.rig;
+    var time = f32_from(seconds + 0.0) & 0xFFFFFFFF;
+    var when: f64 = f32_to(time);
+    if (!(when >= 0.0 && when <= c.length)) { return _ayatsuri_blame(r, AYATSURI_ERR_TIME, c.name, id); }
+    var t: *AyatsuriTrack = _ayatsuri_track(c, id, part);
+    var k: *AyatsuriKey = 0;
+    var before: *AyatsuriBuf = 0;
+    if (t != 0) {
+        before = _ayatsuri_keys(t);
+        k = _ayatsuri_key(c, t, time);
+    }
+    if (k == 0) {
+        # A track without a key says nothing, and goes again.
+        if (t != 0 && before.len == 0) {
+            var b: *AyatsuriBuf = _ayatsuri_tracks(c);
+            b.len = b.len - 1;
+        }
+        return _ayatsuri_blame(r, AYATSURI_ERR_MEMORY, c.name, id);
+    }
+    _ayatsuri_unready(c);
+    k.ease = c.ease;
+    var mine: *f64 = _ayatsuri_f64s(_ayatsuri_key_numbers(k));
+    if (part == AYATSURI_MOVE) { for (var i = 0; i < 3; i = i + 1) { mine[i] = mine[i] + v[i] + 0.0; } }
+    if (part == AYATSURI_TURN) { _ayatsuri_then(mine, v, mine); }
+    if (part == AYATSURI_SIZE) { for (var i = 0; i < 3; i = i + 1) { mine[i] = mine[i] * v[i]; } }
+    return AYATSURI_ERR_NONE;
+}
+
+# The address of a key's four numbers.
+fn _ayatsuri_key_numbers(k: *AyatsuriKey): i64 { var a = k; return a + offsetof(AyatsuriKey, x); }
+
+# What is wrong with a call about bone `id` of the movement, or AYATSURI_ERR_NONE.
+fn _ayatsuri_key_ok(c: *AyatsuriClip, id): i64 {
+    if (c == 0) { return AYATSURI_ERR_RIG; }
+    var r: *AyatsuriRig = c.rig;
+    if (r.error != AYATSURI_ERR_NONE) { return r.error; }
+    if (id < 1 || id > ayatsuri_bones(r)) { return _ayatsuri_blame(r, AYATSURI_ERR_BONE, c.name, 0); }
+    return AYATSURI_ERR_NONE;
+}
+
+# What bone `id` has at `seconds` for `part`, at p, with room for 4 f64: its key's, or rest when it has none there.
+fn _ayatsuri_key_now(c: *AyatsuriClip, id, seconds: f64, part, p: *f64): i64 {
+    memset(p, 0, 32);
+    if (part == AYATSURI_TURN) { p[3] = 1.0; }
+    if (part == AYATSURI_SIZE) { p[0] = 1.0; p[1] = 1.0; p[2] = 1.0; }
+    var b: *AyatsuriBuf = _ayatsuri_tracks(c);
+    for (var i = 0; i < b.len; i = i + 1) {
+        var t: *AyatsuriTrack = _ayatsuri_track_at(c, i);
+        if (t.bone != id || t.part != part) { continue; }
+        var keys: *AyatsuriBuf = _ayatsuri_keys(t);
+        for (var j = 0; j < keys.len; j = j + 1) {
+            var k: *AyatsuriKey = _ayatsuri_key_at(t, j);
+            if (k.time == (f32_from(seconds + 0.0) & 0xFFFFFFFF)) { memcpy(p, _ayatsuri_key_numbers(k), 32); }
+        }
+    }
+    return 0;
+}
+
+# At `seconds`, bone `id` is moved by (x, y, z) metres from rest, in the directions of its parent. Calls about the same
+# bone and time add up, as in a pose. An error code, which the rig keeps.
+fn ayatsuri_key_move(c: *AyatsuriClip, id, seconds: f64, x: f64, y: f64, z: f64): i64 {
+    var bad = _ayatsuri_key_ok(c, id);
+    if (bad != AYATSURI_ERR_NONE) { return bad; }
+    var v: f64[4];
+    _ayatsuri_key_now(c, id, seconds, AYATSURI_MOVE, &v);
+    if (_ayatsuri_near(v[0] + x) == 0 || _ayatsuri_near(v[1] + y) == 0 || _ayatsuri_near(v[2] + z) == 0) {
+        return _ayatsuri_blame(c.rig, AYATSURI_ERR_PLACE, c.name, id);
+    }
+    v[0] = x;
+    v[1] = y;
+    v[2] = z;
+    return _ayatsuri_key_add(c, id, seconds, AYATSURI_MOVE, &v);
+}
+
+# At `seconds`, bone `id` is turned by `degrees` about the axis (x, y, z) through its place, in the directions of its
+# parent. Between two keys a bone takes the shorter way around, so a wheel needs a key at least for every half turn. An
+# error code, which the rig keeps.
+fn ayatsuri_key_turn_about(c: *AyatsuriClip, id, seconds: f64, x: f64, y: f64, z: f64, degrees: f64): i64 {
+    var bad = _ayatsuri_key_ok(c, id);
+    if (bad != AYATSURI_ERR_NONE) { return bad; }
+    var q: f64[4];
+    if (_ayatsuri_turn_of(x, y, z, degrees, &q) == 0) {
+        return _ayatsuri_blame(c.rig, AYATSURI_ERR_TURN, c.name, id);
+    }
+    return _ayatsuri_key_add(c, id, seconds, AYATSURI_TURN, &q);
+}
+
+# The same about AYATSURI_X, AYATSURI_Y or AYATSURI_Z.
+fn ayatsuri_key_turn(c: *AyatsuriClip, id, seconds: f64, axis, degrees: f64): i64 {
+    var a: f64[3];
+    a[0] = 0.0;
+    a[1] = 0.0;
+    a[2] = 0.0;
+    if (axis >= AYATSURI_X && axis <= AYATSURI_Z) { a[axis] = 1.0; }
+    return ayatsuri_key_turn_about(c, id, seconds, a[0], a[1], a[2], degrees);
+}
+
+# At `seconds`, bone `id` is x, y and z times as large as at rest, and what hangs on it with it. An error code, which
+# the rig keeps.
+fn ayatsuri_key_size(c: *AyatsuriClip, id, seconds: f64, x: f64, y: f64, z: f64): i64 {
+    var bad = _ayatsuri_key_ok(c, id);
+    if (bad != AYATSURI_ERR_NONE) { return bad; }
+    var v: f64[4];
+    _ayatsuri_key_now(c, id, seconds, AYATSURI_SIZE, &v);
+    if (_ayatsuri_sized(v[0] * x) == 0 || _ayatsuri_sized(v[1] * y) == 0 || _ayatsuri_sized(v[2] * z) == 0) {
+        return _ayatsuri_blame(c.rig, AYATSURI_ERR_SIZE, c.name, id);
+    }
+    v[0] = x;
+    v[1] = y;
+    v[2] = z;
+    return _ayatsuri_key_add(c, id, seconds, AYATSURI_SIZE, &v);
+}
+
+# At `seconds`, every bone is as in the pose `p` of the same rig. A part of a bone that is at rest in every key takes no
+# room in a file. An error code, which the rig keeps.
+fn ayatsuri_key_pose(c: *AyatsuriClip, seconds: f64, p: *AyatsuriPose): i64 {
+    var bad = _ayatsuri_key_ok(c, 1);
+    if (bad != AYATSURI_ERR_NONE) { return bad; }
+    var from: *AyatsuriRig = p.rig;
+    if (from != c.rig || _ayatsuri_fits(p) == 0) { return _ayatsuri_blame(c.rig, AYATSURI_ERR_RIG, c.name, 0); }
+    for (var id = 1; id <= ayatsuri_bones(from) && bad == AYATSURI_ERR_NONE; id = id + 1) {
+        var a: *AyatsuriChange = _ayatsuri_change_at(p, id);
+        bad = ayatsuri_key_move(c, id, seconds, a.vx, a.vy, a.vz);
+        if (bad == AYATSURI_ERR_NONE) {
+            bad = _ayatsuri_key_add(c, id, seconds, AYATSURI_TURN, _ayatsuri_f64s(_ayatsuri_turn_at(a)));
+        }
+        if (bad == AYATSURI_ERR_NONE) { bad = ayatsuri_key_size(c, id, seconds, a.sx, a.sy, a.sz); }
+    }
+    return bad;
+}

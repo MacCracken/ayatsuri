@@ -2,7 +2,7 @@
 
 **ayatsuri** (操り, Japanese: working a puppet by its strings) is a [Cyrius](https://github.com/MacCracken/cyrius) library that gives a model bones, bends its surface with them, and makes, mixes and exports its movements.
 
-> **Status: on the way to 0.1.0.** Bones and poses work ([guide](docs/guides/bones-and-a-pose.md)). Binding a surface to them, movements and files come next ([roadmap](docs/development/roadmap.md)). Nothing is released, and names may change.
+> **Status: on the way to 0.1.0.** Bones and poses work ([guide](docs/guides/bones-and-a-pose.md)), and so do movements ([guide](docs/guides/movements.md)). Binding a surface to bones, and files, come next ([roadmap](docs/development/roadmap.md)). Nothing is released, and names may change.
 
 ![Five blocky figures in a row, standing on the right and ducked on the left](docs/images/riders.png)
 
@@ -25,20 +25,21 @@ ayatsuri_turn(&p, fore, AYATSURI_Z, 60.0);
 ayatsuri_follow(&p, hand, 0.93, 1.4, 0.0, &tip);                      # where the tip of the hand goes
 ```
 
-The [whole program](docs/examples/arm.cyr) also has [soorat](https://github.com/MacCracken/soorat) make the matrices for drawing.
+A movement is a name, a length and some keys. This one goes down and comes up again:
+
+```cyrius
+var duck: *AyatsuriClip = ayatsuri_clip(&r, "duck", 0.45);            # seconds
+ayatsuri_ease(duck, AYATSURI_SOFT);
+ayatsuri_key_move(duck, chest, 0.15, 0.0, -0.5, 0.0);
+ayatsuri_at(duck, 0.1, &p);                                           # the pose after a tenth of a second
+```
+
+The [whole program](docs/examples/arm.cyr) of the arm also has [soorat](https://github.com/MacCracken/soorat) make the matrices for drawing.
 
 ## What it is to be
 
-A [katachi](https://github.com/MacCracken/katachi) model is a program. Its rig is a few more lines in it, and so will its movements be. A sketch, no code that exists:
-
-```cyrius
-ayatsuri_bind(r, rider);                          # which bone moves which vertex, and how much
-
-var duck = ayatsuri_clip(r, "duck", 0.45);        # seconds
-ayatsuri_key_move(duck, chest, 0.10, 0.0, -0.52, 0.0);
-```
-
-In a game the other half runs: which movements play, how much of each, and the matrices to draw with. It has a bundle of its own, without a modeler in it.
+A [katachi](https://github.com/MacCracken/katachi) model is a program. Its rig and its movements will be a few more lines in it, and one more call binds the surface to the bones. In a game the other half runs: which movements play, how much of each,
+and the matrices to draw with. It has a bundle of its own, without a modeler in it.
 
 ## What it promises
 
@@ -47,7 +48,7 @@ In a game the other half runs: which movements play, how much of each, and the m
 - **At rest nothing moves**: a rig in its rest pose gives the model back, bit for bit.
 - **Files that others read** (to come): glTF 2.0, tried with more than one reader.
 
-The first three hold today, for bones and poses. The gate checks them every time.
+The first three hold today, for bones, poses and movements. The gate checks them every time.
 
 ## Who does what
 

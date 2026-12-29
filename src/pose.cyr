@@ -39,14 +39,19 @@ fn _ayatsuri_refuse(p: *AyatsuriPose, code, id): i64 {
     return code;
 }
 
+# 1 when the pose has a change for every bone that its rig has.
+fn _ayatsuri_fits(p: *AyatsuriPose): i64 {
+    var b: *AyatsuriBuf = _ayatsuri_changes(p);
+    return b.len != 0 && b.len == ayatsuri_bones(p.rig);
+}
+
 # The change of bone `id`, or 0 with an error noted when there is none.
 fn _ayatsuri_change(p: *AyatsuriPose, id): *AyatsuriChange {
-    var b: *AyatsuriBuf = _ayatsuri_changes(p);
-    if (b.len == 0 || b.len != ayatsuri_bones(p.rig)) {
+    if (_ayatsuri_fits(p) == 0) {
         _ayatsuri_refuse(p, AYATSURI_ERR_RIG, 0);
         return 0;
     }
-    if (id < 1 || id > b.len) {
+    if (id < 1 || id > ayatsuri_bones(p.rig)) {
         _ayatsuri_refuse(p, AYATSURI_ERR_BONE, 0);
         return 0;
     }
@@ -55,8 +60,7 @@ fn _ayatsuri_change(p: *AyatsuriPose, id): *AyatsuriChange {
 
 # Why _ayatsuri_change gave nothing.
 fn _ayatsuri_why(p: *AyatsuriPose): i64 {
-    var b: *AyatsuriBuf = _ayatsuri_changes(p);
-    if (b.len == 0 || b.len != ayatsuri_bones(p.rig)) { return AYATSURI_ERR_RIG; }
+    if (_ayatsuri_fits(p) == 0) { return AYATSURI_ERR_RIG; }
     return AYATSURI_ERR_BONE;
 }
 
@@ -143,6 +147,9 @@ fn ayatsuri_turn(p: *AyatsuriPose, id, axis, degrees: f64): i64 {
     return ayatsuri_turn_about(p, id, a[0], a[1], a[2], degrees);
 }
 
+# 1 when s is a size that a bone may have.
+fn _ayatsuri_sized(s: f64): i64 { return s >= _AYATSURI_LEAST && s <= _AYATSURI_LARGEST; }
+
 # Makes bone `id`, and what hangs on it, x, y and z times as large along its own directions. An error code.
 fn ayatsuri_size(p: *AyatsuriPose, id, x: f64, y: f64, z: f64): i64 {
     var c: *AyatsuriChange = _ayatsuri_change(p, id);
@@ -151,10 +158,8 @@ fn ayatsuri_size(p: *AyatsuriPose, id, x: f64, y: f64, z: f64): i64 {
     s[0] = c.sx * x;
     s[1] = c.sy * y;
     s[2] = c.sz * z;
-    for (var k = 0; k < 3; k = k + 1) {
-        if (!(s[k] >= _AYATSURI_LEAST && s[k] <= _AYATSURI_LARGEST)) {
-            return _ayatsuri_refuse(p, AYATSURI_ERR_SIZE, id);
-        }
+    if (_ayatsuri_sized(s[0]) == 0 || _ayatsuri_sized(s[1]) == 0 || _ayatsuri_sized(s[2]) == 0) {
+        return _ayatsuri_refuse(p, AYATSURI_ERR_SIZE, id);
     }
     c.sx = s[0];
     c.sy = s[1];

@@ -14,6 +14,7 @@ The methods that ayatsuri's code will follow, and those that its probes follow a
 | Weights for meshes with holes | Dionne and de Lasa, *Geodesic Voxel Binding for Production Character Meshes*, SCA 2013 | 3.3 |
 | The probe's figure | Gibson, *Constrained Elastic Surface Nets*, MICCAI 1998 | M0 |
 | Turns between two keys | Shoemake, *Animating Rotation with Quaternion Curves*, SIGGRAPH 1985; as in the specification's appendix C | M0, 2.1 |
+| Easings | the cubic curves of Hermite, as in the specification's appendix C.5; which slopes, is ours ([ADR 0012](adr/0012-a-movement-is-what-gltf-can-hold.md)) | 2.1 |
 | The middle of several turns | Markley, Cheng, Crassidis and Oshman, *Averaging Quaternions*, Journal of Guidance, Control, and Dynamics 30(4), 2007 | 5.1 |
 | Fades that need only one movement | Bollo, *Inertialization: High-Performance Animation Transitions in Gears of War*, GDC 2018 | 5.4 |
 

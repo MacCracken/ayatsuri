@@ -187,7 +187,8 @@ Nothing has been filed. Each is checked against the target's issues first.
 | R8 | hisab | **A direct solver for sparse symmetric systems.** tawami asks for the same (its S6) and has one of its own by now, with blocks of three | nothing: 3.1 writes one of about 200 lines |
 | R9 | cyrius-mine-cart | **Room for more than five riders** in its check of heights (`tall` in `mc_cart_model_ok`), which also asks for parts called `rider` and `ducked`; and a new revision for recorded rides | 1.4, as part of it |
 | R10 | sharira | **Arms for the biped, and names.** Its two-legged body has two limbs, called `limb_0` and `limb_1`. Not on its roadmap | 4.3, for two-legged figures |
-| R11 | soorat | **A read beyond the end** in its glTF loader (2.1.0): 16-bit and 8-bit indices are first read as 32-bit ones, so the second half of the list is read past its end. The values come out right, but the program can crash. Found on 2026-12-28 by katachi's fuzzer; `_sr_gl_primitive` and the sparse accessors in `src/gltf.cyr` | nothing waits for it, but every program that loads a `.glb` is concerned |
+| R11 ✅ | soorat | **A read beyond the end** in its glTF loader: 16-bit and 8-bit indices were first read as 32-bit ones. Found on 2026-12-28 by katachi's fuzzer, repaired in soorat 2.1.1, released on 2026-12-29. The pin here is 2.1.0; the core that this library takes has no loader in it | — |
+| R12 | soorat | **The exact part of the way between two keys for cubic tracks, too.** Its even tracks take it exactly, and give the nearest f32. For CUBICSPLINE it is rounded to an f32 first, which makes a result up to 1 ulp of the largest key wrong (`_sr_cubic_bracket`) | nothing: 1 ulp is what was promised |
 
 Until R4, movements are checked as rows of plain models in `katachi-view`, which needs nothing new.
 

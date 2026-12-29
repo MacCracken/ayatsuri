@@ -12,9 +12,9 @@
 
 struct AyatsuriBone { name; parent; x: f64; y: f64; z: f64; }
 
-# widest: for each axis the largest place or way from a parent so far. lost: the name of the bone that couldn't be made,
-# or 0.
-struct AyatsuriRig { bones: AyatsuriBuf; widest: f64[3]; error; lost; }
+# widest: for each axis the largest place or way from a parent so far. clips: the addresses of its movements
+# (src/clip.cyr). lost: a copy of the name of the bone that the error is about, or 0, and within: that of the movement.
+struct AyatsuriRig { bones: AyatsuriBuf; widest: f64[3]; clips: AyatsuriBuf; error; lost; within; }
 
 # The most bones a rig may have: as many as soorat draws with.
 const AYATSURI_MOST_BONES = 128;
@@ -49,13 +49,15 @@ fn ayatsuri_bones(r: *AyatsuriRig): i64 {
     return b.len;
 }
 
-# Frees everything `r` holds and makes it empty, its error gone.
+# Frees everything `r` holds, its movements too, and makes it empty, its error gone.
 fn ayatsuri_drop(r: *AyatsuriRig): i64 {
     for (var i = 1; i <= ayatsuri_bones(r); i = i + 1) {
         var a: *AyatsuriBone = _ayatsuri_bone_at(r, i);
         fl_free(a.name);
     }
     if (r.lost != 0) { fl_free(r.lost); }
+    if (r.within != 0) { fl_free(r.within); }
+    _ayatsuri_clips_drop(r);
     _ayatsuri_buf_drop(_ayatsuri_bones(r));
     return ayatsuri_init(r);
 }
@@ -64,9 +66,14 @@ fn ayatsuri_drop(r: *AyatsuriRig): i64 {
 #must_use
 fn ayatsuri_error(r: *AyatsuriRig): i64 { return r.error; }
 
-# The name of the bone that the error is about and that wasn't made, or 0 when what it was given is no name.
+# The name of the bone that the error is about, also when it wasn't made. 0 when it is about none, or what was given is
+# no name.
 #must_use
 fn ayatsuri_error_name(r: *AyatsuriRig): cstring { return r.lost; }
+
+# The name of the movement that the error is about, or 0.
+#must_use
+fn ayatsuri_error_clip(r: *AyatsuriRig): cstring { return r.within; }
 
 # Notes an error about the bone called `name`, which wasn't made, unless there is one already: 0, for no bone.
 fn _ayatsuri_lose(r: *AyatsuriRig, code, name: cstring): i64 {
@@ -166,6 +173,17 @@ fn _ayatsuri_rest(r: *AyatsuriRig, id, out: *f64): i64 {
         var steps: f64 = f64_round_ties_away(at[k] / step);
         out[k] = steps * step + 0.0;
     }
+    return 0;
+}
+
+# The way from the place of its parent to that of bone `id`, which is there: 3 f64 at `out`, exact in f32.
+fn _ayatsuri_way(r: *AyatsuriRig, id, out: *f64): i64 {
+    var parent = ayatsuri_bone_parent(r, id);
+    _ayatsuri_rest(r, id, out);
+    if (parent == 0) { return 0; }
+    var from: f64[3];
+    _ayatsuri_rest(r, parent, &from);
+    for (var k = 0; k < 3; k = k + 1) { out[k] = out[k] - from[k] + 0.0; }
     return 0;
 }
 
