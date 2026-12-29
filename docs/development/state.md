@@ -7,7 +7,7 @@
 
 ## Version
 
-**0.1.0**, complete on 2026-12-29. The tag is the maintainer's.
+**0.1.0**, released on 2026-12-29.
 
 ## Where it stands
 
@@ -19,7 +19,7 @@
 - **Phase 2.3 is done**: soorat reads the files back to the last bit, and Blender plays them. It drops the slopes of soft keys, so there is a way to save for it ([ADR 0016](../adr/0016-straight-keys-for-those-who-need-them.md)).
 - **Phase 2.1b is done**: `build`, `pose` and `film` as commands of a model ([guide](../guides/a-model-with-commands.md)).
 - **Phase 1.4 is done** here: the [cart](../examples/models/cart.cyr) whose rider ducks, and its table for cyrius-mine-cart. The change to the game was tried in a copy and is [ready as a patch](mine-cart-duck.md).
-- **0.1.0 is complete** and can be tagged. After it comes 0.2.0, soft skin ([roadmap](roadmap.md#020--soft-skin)). 0.4.0, mixing, could also come first.
+- **0.1.0 is released.** It was tried from GitHub in two fresh projects, a game and a model. After it comes 0.2.0, soft skin ([roadmap](roadmap.md#020--soft-skin)). 0.4.0, mixing, could also come first.
 - **Decided on 2026-12-28**: katachi's writer carries the numbers of bones and weights ([ADR 0010](../adr/0010-katachi-carries-the-numbers.md)). It is in katachi since 0.1.1, and so in the 0.1.2 that the second bundle takes.
 - **Open, for the maintainer**: does kiran's `AnimNode::once`, which plays for ever, go into its port plan as a conflict ([R7](plan.md#5-requests-to-other-projects))?
 
@@ -36,7 +36,7 @@
 - the commands of a model, by way of the cart: its files are the same on all three targets, 19 wrong command lines are refused, and a second program draws five riders from 20 places without a wrong pixel
 - three examples with the output they must print
 - **Of what the plan rests on**: four probes, on x86_64, aarch64 (qemu) and Windows (wine), with the same findings and the same 11 files on all three; three second calculations in Python; Khronos's validator and soorat on the files with bones.
-- `bash scripts/gates.sh` runs all of it in about a minute, or in two when the machine is busy. In CI a missing target or tool is a failure, not a skipped part. CI passed up to phase 2.1 and **fails since 1.2** (commits 292da3a and c642ac7), in a part that isn't known yet: the same commit passes here, in a fresh clone, with 4 cores and 16 GB, and in a new Ubuntu 24.04 with GitHub's own steps. The gate now says as a public note on the run which part it was
+- `bash scripts/gates.sh` runs all of it in about a minute, or in two when the machine is busy. In CI a missing target or tool is a failure, not a skipped part. CI passes: for 0.1.0 on GitHub, with Ubuntu 26.04
 
 ## Speed
 

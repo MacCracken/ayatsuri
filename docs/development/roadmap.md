@@ -9,7 +9,7 @@ this, and nothing here blocks it.
 | Release | Theme | Milestone | State |
 |---|---|---|---|
 | — | Preparation | M0 | done 2026-12-28 |
-| **0.1.0** | A rig, and movements in a file | M1 and M2 | ready 2026-12-29 |
+| **0.1.0** | A rig, and movements in a file | M1 and M2 | released 2026-12-29 |
 | **0.2.0** | Soft skin | M3 | |
 | **0.3.0** | Movement by rules | M4 | |
 | **0.4.0** | Mixing | M5 | |
@@ -63,7 +63,7 @@ the maintainer's choice.
       was to be 1e-7 m; the tube of a metre is within 3.1e-8. For larger models it can't be a fixed number, as the steps of an f32 grow with the size, so the gate now works out for each vertex how much rounding to f32 can cost there, and no vertex is farther off than 0.17 of it.
       **Blender 5.3** plays held and even movements right and drops the slopes of soft keys ([note 009](../architecture/009-what-blender-leaves-out.md)). So there is a second way to save, with straight keys ([ADR 0016](../adr/0016-straight-keys-for-those-who-need-them.md)), and saved
       that way the rider is within 0.6 µm there. The maintainer has pictures from Blender of both.
-- [ ] **Release 0.1.0**
+- [x] **Release 0.1.0** (2026-12-29)
 
 ## 0.2.0 — Soft skin
 
