@@ -1,0 +1,230 @@
+# reach.fcyr — random limbs on random bodies in random poses, asked for places, for hands that stay and for steps, with
+# numbers that sometimes are none. Whatever is asked for either works, and then the end is where it was sent, or is
+# refused with an error, and then nothing has moved.
+
+include "tests/model.cyr"
+
+# Says what went wrong: 1.
+fn broken(what: cstring): i64 {
+    print("fuzz: ", 6);
+    println(what);
+    return 1;
+}
+
+# How far a is from b.
+fn apart(a: *f64, b: *f64): f64 {
+    return f64_sqrt((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]) + (a[2] - b[2]) * (a[2] - b[2]));
+}
+
+# A random rig: a body of one or two bones, and a limb that hangs on it, now and then with a bone in its joint. How many
+# metres its parts are apart goes to `size`. 1 when the limb is one.
+fn figure_of(r: *AyatsuriRig, l: *AyatsuriLimb, size: *f64): i64 {
+    ayatsuri_drop(r);
+    size[0] = 1.0;
+    if (below(4) == 0) { size[0] = 100.0; }
+    if (below(4) == 0) { size[0] = 0.01; }
+    var s: f64 = size[0];
+    var body = ayatsuri_bone(r, "body", 0, within(s), within(s), within(s));
+    if (below(2) == 0) { body = ayatsuri_bone(r, "chest", body, within(s), within(s), within(s)); }
+    var at: f64[3];
+    var way: f64[3];
+    for (var k = 0; k < 3; k = k + 1) { at[k] = within(s); way[k] = within(0.4 * s); }
+    var half = below(3) == 0;
+    var upper = ayatsuri_bone(r, "upper", body, at[0], at[1], at[2]);
+    var above = upper;
+    for (var k = 0; k < 3; k = k + 1) { at[k] = at[k] + way[k]; }
+    if (half == 1) {
+        above = ayatsuri_bone(r, "half", upper, at[0], at[1], at[2]);
+        for (var k = 0; k < 3; k = k + 1) { at[k] = at[k] + 0.2 * way[k]; }
+    }
+    var lower = ayatsuri_bone(r, "lower", above, at[0], at[1], at[2]);
+    for (var k = 0; k < 3; k = k + 1) {
+        at[k] = at[k] + 0.8 * way[k];
+        if (half == 0) { at[k] = at[k] + within(0.3 * s); }
+    }
+    var tip = ayatsuri_bone(r, "tip", lower, at[0], at[1], at[2]);
+    var ok = ayatsuri_limb(l, r, upper, tip, within(1.0), within(1.0), within(1.0));
+    if (ok != AYATSURI_ERR_NONE) { return 0; }
+    if (below(4) == 0) { ayatsuri_limb_range(l, f64_abs(within(40.0)), 90.0 + f64_abs(within(90.0))); }
+    if (below(3) == 0) { ayatsuri_limb_level(l); }
+    return ayatsuri_error(r) == AYATSURI_ERR_NONE;
+}
+
+# Whether one random place is reached, or refused with nothing moved: 0 when all is well.
+fn reaching(r: *AyatsuriRig, l: *AyatsuriLimb, s: f64, reached: *i64): i64 {
+    var p: AyatsuriPose;
+    ayatsuri_pose(&p, r);
+    for (var i = below(4); i > 0; i = i - 1) {
+        var id = 1 + below(ayatsuri_bones(r));
+        ayatsuri_turn_about(&p, id, within(1.0), within(1.0), within(1.0), within(200.0));
+        if (below(3) == 0) { ayatsuri_move(&p, id, within(0.2 * s), within(0.2 * s), within(0.2 * s)); }
+        if (below(4) == 0) {
+            var by: f64 = 1.0 + within(0.5);
+            ayatsuri_size(&p, id, by, by, by * f64_from(1 + (below(4) == 0)));
+        }
+        if (below(60) == 0) { ayatsuri_size(&p, id, 0.000001, 0.000001, 0.000001); }
+    }
+    p.error = AYATSURI_ERR_NONE;
+    p.error_bone = 0;
+    var b: *AyatsuriBuf = _ayatsuri_changes(&p);
+    var before: u8[1024];
+    memcpy(&before, b.ptr, b.len * sizeof(AyatsuriChange));
+    var to: f64[3];
+    ayatsuri_where(&p, l.upper, &to);
+    var hip: f64[3];
+    memcpy(&hip, &to, 24);
+    for (var k = 0; k < 3; k = k + 1) { to[k] = to[k] + within(0.6 * s); }
+    if (below(10) == 0) { ayatsuri_where(&p, l.tip, &to); }              # where it is already
+    if (below(20) == 0) { to[below(3)] = odd(); }
+    if (below(20) == 0) { ayatsuri_where(&p, l.upper, &to); }
+    p.error = AYATSURI_ERR_NONE;
+    var ok = 0;
+    if (below(2) == 0) { ok = ayatsuri_reach(&p, l, to[0], to[1], to[2]); }
+    else {
+        var u: f64 = within(1.0);
+        if (below(20) == 0) { u = odd(); }
+        ok = ayatsuri_reach_side(&p, l, to[0], to[1], to[2], u, within(1.0), within(1.0));
+    }
+    var wrong = 0;
+    if (ok == AYATSURI_ERR_NONE) {
+        var x: f64[3];
+        reached[0] = reached[0] + 1;
+        if (ayatsuri_where(&p, l.tip, &x) != AYATSURI_ERR_NONE) { wrong = broken("a pose out of this world"); }
+        # A body that is as good as gone magnifies what rounding does.
+        elif (!(apart(&x, &to) <= 0.0000000001 * (s + apart(&hip, &to)))) { wrong = broken("the end isn't there"); }
+    } else {
+        if (memeq(&before, b.ptr, b.len * sizeof(AyatsuriChange)) == 0) {
+            wrong = broken("a refused place moved a bone");
+        }
+        if (ayatsuri_pose_error(&p) != ok) { wrong = broken("an error that the pose doesn't keep"); }
+    }
+    ayatsuri_pose_drop(&p);
+    return wrong;
+}
+
+# Whether a limb stays where it is held while its body moves: 0 when all is well.
+fn holding(r: *AyatsuriRig, l: *AyatsuriLimb, s: f64, n, held: *i64): i64 {
+    var text: u8[32];
+    var p: AyatsuriPose;
+    var to: f64[3];
+    fmt_int_buf(n, &text);
+    var c: *AyatsuriClip = ayatsuri_clip(r, &text, 1.0);
+    ayatsuri_ease(c, below(5));
+    for (var i = below(4); i > 0; i = i - 1) {
+        var id = 1 + below(l.upper);
+        ayatsuri_key_turn_about(c, id, f64_abs(within(1.0)), within(1.0), within(1.0), within(1.0), within(30.0));
+        if (below(2) == 0) { ayatsuri_key_move(c, id, f64_abs(within(1.0)), within(0.1 * s), 0.0, within(0.1 * s)); }
+    }
+    ayatsuri_ease(c, below(5));
+    var from: f64 = f64_abs(within(0.5));
+    var until: f64 = from + f64_abs(within(0.5));
+    var near: f64 = s * 0.001 * (1.0 + f64_abs(within(9.0)));
+    if (below(30) == 0) { near = odd(); }
+    ayatsuri_pose(&p, r);
+    ayatsuri_at(c, from, &p);
+    ayatsuri_where(&p, l.tip, &to);
+    for (var k = 0; k < 3; k = k + 1) { to[k] = to[k] + within(0.1 * s); }
+    var ok = ayatsuri_hold(c, l, from, until, to[0], to[1], to[2], near);
+    var wrong = 0;
+    if (ok != ayatsuri_error(r)) { wrong = broken("an error that the rig doesn't keep"); }
+    if (ok == AYATSURI_ERR_NONE && near >= 0.0001 * s) {
+        held[0] = held[0] + 1;
+        for (var i = 0; i < 40; i = i + 1) {
+            var x: f64[3];
+            ayatsuri_at(c, from + (until - from) * f64_from(below(1001)) / 1000.0, &p);
+            ayatsuri_where(&p, l.tip, &x);
+            # It is looked at three times between two keys, and may be a little farther beside them.
+            if (!(apart(&x, &to) <= 1.25 * near + 0.000001 * s)) { wrong = broken("a hand that slips"); }
+        }
+    }
+    ayatsuri_pose_drop(&p);
+    return wrong;
+}
+
+# Whether a random gait on a random body is made or refused, and its end is its beginning: 0 when all is well.
+fn stepping(r: *AyatsuriRig, made: *i64): i64 {
+    var legs: u8[512];
+    var g: AyatsuriGait;
+    var p: AyatsuriPose;
+    var plan = below(2);
+    var high: f64 = 0.1 + f64_abs(within(3.0));
+    ayatsuri_drop(r);
+    var pelvis = ayatsuri_body(r, plan, 1.0 + f64_abs(within(500.0)), high, &legs);
+    ayatsuri_gait(&g, 2 * plan + below(2 + 2 * plan), high);
+    g.stride = g.stride * f64_abs(within(1.5));
+    g.x = within(1.0);
+    g.within = high / 200.0;
+    if (below(4) == 0) { g.down = f64_abs(within(1.0)); }
+    if (below(4) == 0) { g.when[below(4)] = f64_abs(within(1.0)); }
+    if (below(30) == 0) { g.stride = odd(); }
+    if (below(30) == 0) { g.lift = odd(); }
+    if (below(30) == 0) { g.z = odd(); }
+    var c: *AyatsuriClip = ayatsuri_clip(r, "go", g.seconds);
+    var low: f64 = ayatsuri_gait_low(&g, &legs, g.feet, 5.0 + f64_abs(within(40.0)));
+    if (c != 0) { lowered(c, pelvis, low); }
+    var ok = ayatsuri_steps(c, &g, &legs, g.feet);
+    var wrong = 0;
+    if (ok != ayatsuri_error(r) && c != 0) { return broken("an error that the rig doesn't keep"); }
+    if (ok != AYATSURI_ERR_NONE) { return 0; }
+    made[0] = made[0] + 1;
+    ayatsuri_pose(&p, r);
+    for (var i = 0; i < g.feet; i = i + 1) {
+        var a: f64[3];
+        var b: f64[3];
+        var l: *AyatsuriLimb = _ayatsuri_leg_at(&legs, i);
+        ayatsuri_at(c, 0.0, &p);
+        ayatsuri_where(&p, l.tip, &a);
+        ayatsuri_at(c, ayatsuri_clip_length(c), &p);
+        ayatsuri_where(&p, l.tip, &b);
+        if (memeq(&a, &b, 24) == 0) { wrong = broken("an end that isn't the beginning"); }
+        # Two moments of the foot on the ground, in the world.
+        var speed: f64 = ayatsuri_steps_speed(c, &g);
+        var norm: f64 = f64_sqrt(g.x * g.x + g.z * g.z);
+        for (var k = 0; k < 2; k = k + 1) {
+            var x: *f64 = &a;
+            if (k == 1) { x = &b; }
+            var part: f64 = g.when[i] + g.down * f64_from(1 + below(999)) / 1000.0;
+            var time: f64 = part;
+            if (time >= 1.0) { time = time - 1.0; }
+            ayatsuri_at(c, time * ayatsuri_clip_length(c), &p);
+            ayatsuri_where(&p, l.tip, x);
+            x[0] = x[0] + speed * part * ayatsuri_clip_length(c) * g.x / norm;
+            x[2] = x[2] + speed * part * ayatsuri_clip_length(c) * g.z / norm;
+        }
+        if (!(apart(&a, &b) <= 2.5 * g.within)) { wrong = broken("a foot that slips"); }
+    }
+    ayatsuri_pose_drop(&p);
+    return wrong;
+}
+
+# Runs it: 1 when something went wrong.
+fn main() {
+    alloc_init();
+    var r: AyatsuriRig;
+    var l: AyatsuriLimb;
+    var size: f64[1];
+    ayatsuri_init(&r);
+    var bad = 0;
+    var reached = 0;
+    var held = 0;
+    var made = 0;
+    for (var i = 0; i < 1500 && bad == 0; i = i + 1) {
+        if (figure_of(&r, &l, &size) == 0) { continue; }
+        for (var k = 0; k < 12 && bad == 0; k = k + 1) { bad = reaching(&r, &l, size[0], &reached); }
+        if (i % 6 == 0 && bad == 0) { bad = holding(&r, &l, size[0], i, &held); }
+        if (i % 30 == 0 && bad == 0) { bad = stepping(&r, &made); }
+    }
+    ayatsuri_drop(&r);
+    if (bad == 1) { return 1; }
+    print("fuzz: ", 6);
+    fmt_int(reached);
+    print(" random places reached, ", 24);
+    fmt_int(held);
+    print(" hands held and ", 16);
+    fmt_int(made);
+    println(" gaits stepped, and what can't be done refused");
+    return 0;
+}
+
+var r = main();
+sys_exit_group(r);

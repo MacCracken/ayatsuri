@@ -2,7 +2,7 @@
 
 **ayatsuri** (操り, Japanese: working a puppet by its strings) is a [Cyrius](https://github.com/MacCracken/cyrius) library that gives a model bones, bends its surface with them, and makes, mixes and exports its movements.
 
-> **Status: 0.2.0.** A rig with movements, bound to a [katachi](https://github.com/MacCracken/katachi) model part by part or [by its shape](docs/guides/soft-skin.md), as pictures, as a glTF file with bones, and for playing in a game. Reaching, steps and mixing are to come ([roadmap](docs/development/roadmap.md)).
+> **Status: 0.3.0.** A rig with movements, bound to a [katachi](https://github.com/MacCracken/katachi) model part by part or [by its shape](docs/guides/soft-skin.md), as pictures, as a glTF file with bones, and for playing in a game. Hands [reach and feet step](docs/guides/steps.md). Mixing is to come ([roadmap](docs/development/roadmap.md)).
 > Until 1.0.0 names may change.
 
 ![Five blocky figures in a row, standing on the right and ducked on the left](docs/images/riders.png)
@@ -21,7 +21,7 @@ modules = ["dist/soorat.cyr"]
 
 [deps.ayatsuri]
 git = "https://github.com/MacCracken/ayatsuri.git"
-tag = "0.2.0"
+tag = "0.3.0"
 modules = ["dist/ayatsuri.cyr"]
 ```
 
@@ -77,6 +77,22 @@ ayatsuri_bind_like(&s, belt, body);                                   # the belt
 ![A figure raises an arm and takes a step, with a belt and a helmet](docs/images/figure.png)
 
 How that works, what helps an elbow that bends far, and what `check` says about a rig is in [a soft skin](docs/guides/soft-skin.md).
+
+A figure walks by itself, and its feet stay where they are put down:
+
+```cyrius
+var pelvis = ayatsuri_body(&r, AYATSURI_FOUR_LEGS, 500.0, 1.3, &legs);         # a horse, its hips at 1.3 m
+ayatsuri_gait(&g, AYATSURI_TROT, 1.3);
+var trot: *AyatsuriClip = ayatsuri_clip(&r, "trot", g.seconds);
+var low: f64 = ayatsuri_gait_low(&g, &legs, 4, 15.0);                          # how far it goes down for its steps
+ayatsuri_key_move(trot, pelvis, 0.0, 0.0, -low, 0.0);
+ayatsuri_key_move(trot, pelvis, g.seconds, 0.0, -low, 0.0);
+ayatsuri_steps(trot, &g, &legs, 4);
+```
+
+![A horse from the side, eight moments each of walk, trot, canter and gallop](docs/images/horse.png)
+
+In six gaits a foot that is down is never farther than 0.6 mm from where it was put. A hand stays on a lever the same way. See [reaching and steps](docs/guides/steps.md).
 
 This half is for making, and has a [bundle of its own](docs/adr/0004-two-bundles.md), `dist/ayatsuri-rig.cyr`.
 

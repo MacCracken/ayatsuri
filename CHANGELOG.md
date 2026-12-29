@@ -2,7 +2,7 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [0.3.0] - 2026-12-29
 
 ### Added
 - **Reaching** (`ayatsuri_limb`, `ayatsuri_reach`, `ayatsuri_reach_side`): a limb of two bones bends so that its end is at a place, its joint to one side only and within a range (`ayatsuri_limb_range`). A place out of reach is an error ([ADR 0020](docs/adr/0020-a-joint-has-one-side.md)). A

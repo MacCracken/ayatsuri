@@ -20,7 +20,7 @@ joint goes, and turns each bone the shortest way. Then a kneecap points to where
 
 ## Consequences
 
-- **Positive** — The end is within 2.4e-14 of the limb's length of its place, at 20,000 random ones. The plan allowed 1.41 mrad until sharira's 2.3. Nothing of 4.1 waits for it any more.
+- **Positive** — The end is within 2.4e-14 of the limb's length of its place, at 20,000 random ones, and within 8e-12 for a limb with a bone in its joint that is stretched to its last bit. The plan allowed 1.41 mrad until sharira's 2.3. Nothing of 4.1 waits for it any more.
 - **Positive** — A soft arm with a bone in its elbow reaches as any other does.
 - **Negative** — A hand that follows a target has to be asked whether it got there. A game that wants "as near as it can" moves the target itself.
 - **Negative** — A thigh or a bone in the knee may grow, but only in all directions alike. Grown in one, it would bend what hangs on it.

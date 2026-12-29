@@ -1,0 +1,39 @@
+# reach.bcyr — how long it takes to reach a place, to keep a hand somewhere for two seconds, and to let a horse trot.
+# `cyrius bench tests` runs it.
+
+include "tests/model.cyr"
+
+# Runs it.
+fn main() {
+    alloc_init();
+    var r: AyatsuriRig;
+    var p: AyatsuriPose;
+    var legs: u8[512];
+    ayatsuri_init(&r);
+    var pelvis = ayatsuri_body(&r, AYATSURI_FOUR_LEGS, 500.0, 1.2, &legs);
+    ayatsuri_pose(&p, &r);
+    var b = bench_new("reach");
+    for (var i = 0; i < 1000; i = i + 1) {
+        bench_start(b);
+        for (var k = 0; k < 10; k = k + 1) { ayatsuri_reach(&p, &legs, 0.36, 0.4, 0.3 + 0.0001 * f64_from(i)); }
+        bench_stop(b);
+    }
+    bench_report(b);
+    b = bench_new("trot_of_a_horse");
+    for (var i = 0; i < 20; i = i + 1) {
+        ayatsuri_drop(&r);
+        pelvis = ayatsuri_body(&r, AYATSURI_FOUR_LEGS, 500.0, 1.2, &legs);
+        var g: AyatsuriGait;
+        ayatsuri_gait(&g, AYATSURI_TROT, 1.2);
+        var c: *AyatsuriClip = ayatsuri_clip(&r, "trot", g.seconds);
+        lowered(c, pelvis, ayatsuri_gait_low(&g, &legs, 4, 15.0));
+        bench_start(b);
+        ayatsuri_steps(c, &g, &legs, 4);
+        bench_stop(b);
+    }
+    bench_report(b);
+    return 0;
+}
+
+var r = main();
+sys_exit_group(r);

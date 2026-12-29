@@ -11,7 +11,7 @@ this, and nothing here blocks it.
 | — | Preparation | M0 | done 2026-12-28 |
 | **0.1.0** | A rig, and movements in a file | M1 and M2 | released 2026-12-29 |
 | **0.2.0** | Soft skin | M3 | released 2026-12-29 |
-| **0.3.0** | Movement by rules | M4 | |
+| **0.3.0** | Movement by rules | M4 | ready 2026-12-29 |
 | **0.4.0** | Mixing | M5 | |
 | **0.5.0** | Ready for the frontend | M6, ayatsuri's half | |
 | **0.6.0** | In the engine | M7 | after kiran's port |
@@ -34,8 +34,7 @@ What a phase waits for that isn't in our hands. None of it is worked on from her
 | **W8** Draw a bent model (R4) | soorat | 7.2 | not planned there |
 | **W9** ✅ A writer that carries numbers for each vertex (R3) | katachi 0.1.1 | — | open since 2026-12-29: katachi 0.1.2 has it, too |
 
-**What needs what here.** 0.2.0 and 0.3.0 need 0.1.0, and not each other. 0.4.0 needs only the phases 1.1 and 2.1, which are done. So as long as W1 is closed, or when a game wants mixing early, 0.4.0 can come first; that is
-the maintainer's choice.
+**What needs what here.** 0.4.0, mixing, needs only the phases 1.1 and 2.1, which are done. 0.5.0 needs nothing of it, but waits for a decision (W5).
 
 ## 0.1.0 — A rig, and movements in a file
 
@@ -95,7 +94,7 @@ It starts when a figure needs soft skin: the rider's 20 triangles don't.
 - [x] **4.3 sharira's bodies as rigs** (2026-12-29, [ADR 0022](../adr/0022-shariras-bodies-stand-on-the-ground.md), [guide](../guides/steps.md)). A skeleton for two or four legs and a mass, every bone named. A cat, a horse and a person stand on the ground and do all their gaits, within a millimetre. sharira has the back of a
       four-legged body upright and the legs of a two-legged one in the middle of its back; both are put right here. Two-legged figures have no arms until sharira gives them some (R10). The sample is a [horse](../examples/models/horse.cyr), whose finished file a reader plays that knows only the specification.
 - [x] **4.4 The other gaits** (2026-12-29, with 4.2): walk, canter and gallop, and a person's walk and run. All six keep the limit of 4.2, with 0.42 to 0.58 mm. W4 wasn't needed: sharira is told a stride with which its feet stay.
-- [ ] **Release 0.3.0**
+- [ ] **Release 0.3.0**: everything is ready, tried through a tag in a clone. It waits for the maintainer to push and tag it
 
 ## 0.4.0 — Mixing
 
