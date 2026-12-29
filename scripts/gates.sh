@@ -144,6 +144,10 @@ samples() {
     ! grep 'warning:' "$dir.log" || return 1
     # shellcheck disable=SC2086 # nothing, or a command
     (cd "$dir" && $how "../$(basename "$dir").exe") > "$dir.said" 2>&1 || { cat "$dir.said"; return 1; }
+    cyrius build --features rig "$@" tests/warmth.cyr "$dir.warmth.exe" > "$dir.log" 2>&1 || { tail -5 "$dir.log"; return 1; }
+    ! grep 'warning:' "$dir.log" || return 1
+    # shellcheck disable=SC2086 # nothing, or a command
+    (cd "$dir" && $how "../$(basename "$dir").warmth.exe") > "$dir.said" 2>&1 || { cat "$dir.said"; return 1; }
     commands "$dir" "$how" "$@" || return 1
     (cd "$dir" && find . -type f -exec sha256sum -- {} + | sort -k 2) > "$dir.sums"
 }
@@ -200,6 +204,8 @@ part_files() {
     echo "$n models with bones, the same bytes on: ${names[*]}"
     commands_right "$OUT/files/elf" || bad "the commands of a model"
     python3 tests/reference/judge.py "$OUT/files/elf" 2> "$OUT/files/judge.log" || bad "what the files say"
+    OPENBLAS_NUM_THREADS=${OPENBLAS_NUM_THREADS:-4} python3 tests/reference/warm.py "$OUT/files/elf" 2> "$OUT/files/warm.log" \
+        || { cat "$OUT/files/warm.log"; bad "the weights from the shape"; }
     # soorat's loader is in a bundle that has its core in it as well, so its reader is a program with a manifest of its own.
     (cd tests/soorat && { cyrius deps --verify || cyrius deps; } && cyrius build src/read.cyr build/read) > "$OUT/files/read.log" 2>&1 \
         || { tail -5 "$OUT/files/read.log"; bad "building the reader with soorat"; }

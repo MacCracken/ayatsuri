@@ -15,15 +15,18 @@
 struct AyatsuriHold { many; bone: i64[4]; weight: f64[4]; }
 
 # mesh: the address of the KatachiMesh. holds: an AyatsuriHold for every vertex of the mesh, by its number there; still:
-# where each of them was when the skin was made, 3 f64. error_part, error_vertex: what the error is about, or 0 and -1.
+# where each of them was when the skin was made, 3 f64. ends: an AyatsuriEnd for every bone (src/warm.cyr), or none.
+# error_part, error_vertex, error_bone: what the error is about, or 0, -1 and 0.
 struct AyatsuriSkin {
     rig: *AyatsuriRig;
     mesh;
     holds: AyatsuriBuf;
     still: AyatsuriBuf;
+    ends: AyatsuriBuf;
     error;
     error_part;
     error_vertex;
+    error_bone;
 }
 
 # Every part of the mesh, as KATACHI_ALL is. (This bundle has to compile without katachi, so it can name no type or
@@ -83,6 +86,7 @@ fn ayatsuri_skin(s: *AyatsuriSkin, r: *AyatsuriRig, m): i64 {
 # Frees what the skin holds. The rig and the mesh stay, and a mesh that is bent stays bent.
 fn ayatsuri_skin_drop(s: *AyatsuriSkin): i64 {
     _ayatsuri_buf_drop(_ayatsuri_stills(s));
+    _ayatsuri_buf_drop(_ayatsuri_ends(s));
     return _ayatsuri_buf_drop(_ayatsuri_holds(s));
 }
 
@@ -97,6 +101,10 @@ fn ayatsuri_skin_error_part(s: *AyatsuriSkin): i64 { return s.error_part; }
 # The vertex of that part, or -1.
 #must_use
 fn ayatsuri_skin_error_vertex(s: *AyatsuriSkin): i64 { return s.error_vertex; }
+
+# The bone that the error is about, or 0.
+#must_use
+fn ayatsuri_skin_error_bone(s: *AyatsuriSkin): i64 { return s.error_bone; }
 
 # 1 when the skin can be changed: it has no error, and its mesh has the vertices it had. Else 0, with an error noted.
 fn _ayatsuri_bindable(s: *AyatsuriSkin): i64 {

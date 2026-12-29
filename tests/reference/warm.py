@@ -1,0 +1,104 @@
+#!/usr/bin/env python3
+"""warm.py: the weights that a surface gets from its shape, worked out a second time.
+
+Reads what tests/warmth.cyr wrote, and shares no code with the library. Every face gets its middle as a point of its own,
+as the library's method has it, but the way from there is another one: the finer surface of triangles is written down
+whole, its matrix comes from the slopes of the functions that are 1 at one corner and 0 at the others, and not from
+cotangents, and is brought back to the vertices by the matrix that says what a middle is the mean of. Whether the way
+to a bone stays inside is asked of every triangle, by the signs of volumes. And the system is a full one, solved by LAPACK.
+
+    python3 tests/reference/warm.py build/gates/files/elf
+"""
+import pathlib
+import sys
+
+import numpy as np
+
+
+def volume(a, b, c, d):
+    """Six times the volume of the tetrahedra."""
+    return np.einsum("...i,...i", np.cross(b - a, c - a), d - a)
+
+
+def read(path):
+    raw = np.fromfile(path, dtype="<i8")
+    n, faces, corners, bones, lines = (int(x) for x in raw[:5])
+    parts, at = [], 5
+    for size in (3 * n, faces + 1, corners, 6 * lines, lines, n * bones):
+        parts.append(raw[at:at + size])
+        at += size
+    assert at == len(raw)
+    points, first, vertex, line, whose, out = parts
+    return (points.view("<f8").reshape(n, 3), [vertex[a:b] for a, b in zip(first, first[1:])],
+            line.view("<f8").reshape(lines, 2, 3), whose, out.view("<f8").reshape(bones, n))
+
+
+def again(path):
+    """How many vertices and how many of them don't see their bone, and the largest difference of a weight."""
+    points, faces, lines, whose, given = read(path)
+    n = len(points)
+    back = np.zeros((n + len(faces), n))                                         # what each point of the finer surface is
+    back[:n] = np.eye(n)
+    for f, face in enumerate(faces):
+        back[n + f, face] = 1 / len(face)
+    fine = back @ points
+    tri = np.array([(a, b, n + f) for f, face in enumerate(faces) for a, b in zip(face, np.roll(face, -1))])
+    owner = np.array([f for f, face in enumerate(faces) for _ in face])
+
+    corners = fine[tri]
+    normal = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
+    twice = np.linalg.norm(normal, axis=1)
+    unit = normal / twice[:, None]
+    # The slope of the function that is 1 at a corner and 0 at the others: across the opposite side, one over the height.
+    slope = np.stack([np.cross(unit, corners[:, (k + 2) % 3] - corners[:, (k + 1) % 3]) / twice[:, None] for k in range(3)], 1)
+    stiff = np.zeros((len(fine), len(fine)))
+    area = np.zeros(len(fine))
+    for i in range(3):
+        np.add.at(area, tri[:, i], twice / 6)
+        for j in range(3):
+            np.add.at(stiff, (tri[:, i], tri[:, j]), np.einsum("ij,ij->i", slope[:, i], slope[:, j]) * twice / 2)
+    stiff, area = back.T @ stiff @ back, back.T @ area
+
+    way = lines[:, 1] - lines[:, 0]
+    part = np.einsum("nbk,bk->nb", points[:, None] - lines[None, :, 0], way) / np.einsum("bk,bk->b", way, way)
+    spot = lines[None, :, 0] + np.clip(part, 0, 1)[..., None] * way
+    far = np.linalg.norm(points[:, None] - spot, axis=2)
+    near = far.min(axis=1)
+    touching = far <= near[:, None] * (1 + 5e-10)
+    share = np.stack([touching[:, whose == b].any(axis=1) for b in range(len(given))], 1)
+    count = share.sum(axis=1)
+
+    hidden = 0
+    heat = np.zeros(n)
+    a, b, c = corners[:, 0], corners[:, 1], corners[:, 2]
+    mine = np.zeros((len(faces), n), bool)
+    for f, face in enumerate(faces):
+        mine[f, face] = True
+    for v in range(n):
+        p, q = points[v], spot[v, far[v].argmin()]
+        across = volume(a, b, c, p) * volume(a, b, c, q) < 0
+        x, y, z = (volume(p, q, *side) for side in ((a, b), (b, c), (c, a)))
+        through = ((x >= 0) & (y >= 0) & (z >= 0)) | ((x <= 0) & (y <= 0) & (z <= 0))
+        if (~mine[owner, v] & across & through).any():
+            hidden += 1
+        else:
+            heat[v] = count[v] / near[v] ** 2
+
+    source = area * heat
+    found = np.linalg.solve(stiff + np.diag(source), source[:, None] * share / count[:, None]).T
+    return n, hidden, np.abs(found - given).max(), np.abs(given.sum(axis=0) - 1).max(), given.min()
+
+
+def main():
+    files = sorted(pathlib.Path(sys.argv[1]).glob("*.warm"))
+    worst = 0
+    for path in files:
+        n, hidden, off, whole, least = again(path)
+        worst = max(worst, off)
+        print(f"{path.name}: {n} vertices, {hidden} hidden, {off:.1e} off, sums within {whole:.1e}, least {least:.1e}", file=sys.stderr)
+    print(f"weights from the shape of {len(files)} surfaces, by a second calculation: {'within 1e-12' if worst < 1e-12 else worst}")
+    return not (files and worst < 1e-12)
+
+
+if __name__ == "__main__":
+    sys.exit(int(main()))

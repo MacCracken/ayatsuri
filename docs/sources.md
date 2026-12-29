@@ -7,6 +7,8 @@ The methods that ayatsuri's code will follow, and those that its probes follow a
 | Skins, weights, keys, curves | Khronos Group, *glTF 2.0 Specification*, §3.7.3, §3.11 and appendix C | 1.2, 1.3, 2.1, 2.2 |
 | Weights by the warmth of the bones | Baran and Popović, *Automatic Rigging and Animation of 3D Characters*, ACM Transactions on Graphics 26(3), 2007, section 4 (read) | M0, 3.1 |
 | The surface's Laplacian | Meyer, Desbrun, Schröder and Barr, *Discrete Differential-Geometry Operators for Triangulated 2-Manifolds*, 2003 | M0, 3.1 |
+| The Laplacian of faces with more than three corners | Bunge, Herholz, Kazhdan and Botsch, *Polygon Laplacian Made Simple*, Computer Graphics Forum 39(2), 2020; the middle is where the corners' mean is, and not where the squares of the areas are least | 3.1 |
+| Cutting a face that its middle doesn't see whole | Meisters, *Polygons Have Ears*, The American Mathematical Monthly 82(6), 1975 | 3.1 |
 | Its system of equations | Davis, *Direct Methods for Sparse Linear Systems*, SIAM 2006, chapter 4 | M0, 3.1 |
 | The order of its unknowns | George, *Nested Dissection of a Regular Finite Element Mesh*, SIAM Journal on Numerical Analysis 10(2), 1973 | M0, 3.1 |
 | Whether a bone can be seen | Möller and Trumbore, *Fast, Minimum Storage Ray/Triangle Intersection*, Journal of Graphics Tools 2(1), 1997 | M0, 3.1 |

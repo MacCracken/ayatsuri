@@ -2,6 +2,12 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+- **Where a bone ends** (`ayatsuri_end`), for bones on which no other hangs, and bones that warm nothing (`ayatsuri_cold`).
+- **Weights from the shape**, for now inside only: by the warmth of the bones, with the Laplacian of the faces as they are, solved directly.
+
 ## [0.1.0] - 2026-12-29
 
 ### Added

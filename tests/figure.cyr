@@ -1,0 +1,167 @@
+# figure.cyr — a figure in one closed skin, with 15 bones: what the suites for soft skin are tried on, until katachi can
+# join limbs to a trunk. Include it after tests/model.cyr.
+
+# The figure's bones, in metres: from, to, and how thick the body is around them. Spine, chest, head, and for the left
+# side upper arm, forearm, hand, thigh, shin and foot.
+var figure_bones: f64[63] = {
+    0.0, 0.95, 0.0, 0.0, 1.22, 0.0, 0.14,
+    0.0, 1.22, 0.0, 0.0, 1.45, 0.0, 0.15,
+    0.0, 1.45, 0.0, 0.0, 1.70, 0.0, 0.10,
+    0.17, 1.42, 0.0, 0.45, 1.40, 0.0, 0.05,
+    0.45, 1.40, 0.0, 0.71, 1.40, 0.0, 0.042,
+    0.71, 1.40, 0.0, 0.86, 1.40, 0.0, 0.045,
+    0.10, 0.92, 0.0, 0.11, 0.50, 0.0, 0.085,
+    0.11, 0.50, 0.0, 0.11, 0.09, 0.0, 0.058,
+    0.11, 0.09, 0.0, 0.11, 0.05, 0.17, 0.045 };
+
+enum FigureBone {
+    SPINE = 1;
+    CHEST = 2;
+    HEAD = 3;
+    UPPER_ARM = 4;
+    FOREARM = 5;
+    HAND = 6;
+    THIGH = 7;
+    SHIN = 8;
+    FOOT = 9;
+}
+
+# How far p is outside the figure.
+fn outside(p: *f64): f64 {
+    var best: f64 = 1000.0;
+    var near: f64[3];
+    var q: f64[3];
+    put(&q, f64_abs(p[0]), p[1], p[2]);
+    for (var i = 0; i < 9; i = i + 1) {
+        var b: *f64 = _ayatsuri_f64s(&figure_bones + 56 * i);
+        var d: f64 = f64_sqrt(_ayatsuri_away(&q, b, &near)) - b[6];
+        if (d < best) { best = d; }
+    }
+    return best;
+}
+
+# The figure's bones as a rig. The right side comes after the left one, 6 bones later.
+fn figure_rig(r: *AyatsuriRig) {
+    var names: i64[9];
+    names[0] = "spine";
+    names[1] = "chest";
+    names[2] = "head";
+    names[3] = "upper arm";
+    names[4] = "forearm";
+    names[5] = "hand";
+    names[6] = "thigh";
+    names[7] = "shin";
+    names[8] = "foot";
+    ayatsuri_drop(r);
+    for (var i = 0; i < 15; i = i + 1) {
+        var name: u8[32];
+        var from = i;
+        var way: f64 = 1.0;
+        var parent = i;                              # the one before, but for the beginning of each limb
+        memcpy(&name, names[i % 9], strlen(names[i % 9]) + 1);
+        if (i >= 9) {
+            from = i - 6;
+            way = -1.0;
+            memcpy(&name, "right ", 6);
+            memcpy(&name + 6, names[from], strlen(names[from]) + 1);
+        }
+        if (from == 3) { parent = CHEST; }
+        if (from == 6) { parent = SPINE; }
+        var b: *f64 = _ayatsuri_f64s(&figure_bones + 56 * from);
+        ayatsuri_bone(r, &name, parent, way * b[0], b[1], b[2]);
+    }
+    return 0;
+}
+
+# Says where the figure's bones end: with `all` 1 each one, with 0 only those on which nothing hangs.
+fn figure_ends(s: *AyatsuriSkin, all) {
+    for (var i = 0; i < 15; i = i + 1) {
+        var from = i;
+        var way: f64 = 1.0;
+        if (i >= 9) {
+            from = i - 6;
+            way = -1.0;
+        }
+        var b: *f64 = _ayatsuri_f64s(&figure_bones + 56 * from);
+        if (all == 1 || from == 2 || from == 5 || from == 8) { ayatsuri_end(s, i + 1, way * b[3], b[4], b[5]); }
+    }
+    return s.error;
+}
+
+# The surface of the figure on a grid of cubes `h` metres wide, as a part of quads, or of triangles for `cut` 1: a
+# vertex for each cube that it passes through, in the middle of where it crosses the edges, and a face for each edge
+# that it crosses (Gibson, "Constrained elastic surface nets", 1998).
+fn figure(m: *KatachiMesh, h: f64, cut): i64 {
+    var low: f64[3];
+    put(&low, -1.0, -0.05, -0.25);
+    var nx = f64_to(2.0 / h) + 2;
+    var ny = f64_to(1.95 / h) + 2;
+    var nz = f64_to(0.55 / h) + 2;
+    var all = nx * ny * nz;
+    var field: *f64 = _ayatsuri_f64s(fl_alloc(8 * all));
+    var cube: *i64 = _ayatsuri_i64s(fl_alloc(8 * all));
+    var p: f64[3];
+    for (var i = 0; i < all; i = i + 1) {
+        p[0] = low[0] + h * (f64_from(i % nx) + 0.37);           # so that no corner lies on the surface
+        p[1] = low[1] + h * (f64_from((i / nx) % ny) + 0.41);
+        p[2] = low[2] + h * (f64_from(i / (nx * ny)) + 0.43);
+        field[i] = outside(&p);
+        cube[i] = -1;
+    }
+    var step: i64[3];
+    step[0] = 1;
+    step[1] = nx;
+    step[2] = nx * ny;
+    var part = katachi_part(m, "body");
+    for (var z = 0; z + 1 < nz; z = z + 1) {
+        for (var y = 0; y + 1 < ny; y = y + 1) {
+            for (var x = 0; x + 1 < nx; x = x + 1) {
+                var i = x + nx * (y + ny * z);
+                var sum: f64[3];
+                put(&sum, 0.0, 0.0, 0.0);
+                var crossed = 0;
+                for (var c = 0; c < 8; c = c + 1) {
+                    for (var k = 0; k < 3; k = k + 1) {
+                        if (((c >> k) & 1) == 1) { continue; }
+                        var a = i + (c & 1) + ((c >> 1) & 1) * nx + ((c >> 2) & 1) * nx * ny;
+                        var fa: f64 = field[a];
+                        var fb: f64 = field[a + step[k]];
+                        if ((fa < 0.0) == (fb < 0.0)) { continue; }
+                        for (var j = 0; j < 3; j = j + 1) { sum[j] = sum[j] + f64_from((c >> j) & 1); }
+                        sum[k] = sum[k] + fa / (fa - fb);
+                        crossed = crossed + 1;
+                    }
+                }
+                if (crossed == 0) { continue; }
+                var many: f64 = f64_from(crossed);
+                cube[i] = katachi_vertex(m, low[0] + h * (f64_from(x) + 0.37 + sum[0] / many),
+                  low[1] + h * (f64_from(y) + 0.41 + sum[1] / many), low[2] + h * (f64_from(z) + 0.43 + sum[2] / many));
+            }
+        }
+    }
+    var ids: i64[4];
+    for (var i = 0; i < nx * ny * (nz - 1); i = i + 1) {
+        for (var k = 0; k < 3; k = k + 1) {
+            if (i + step[k] >= all) { continue; }
+            if ((field[i] < 0.0) == (field[i + step[k]] < 0.0)) { continue; }
+            var u = step[(k + 1) % 3];
+            var w = step[(k + 2) % 3];
+            ids[0] = cube[i - u - w];
+            ids[1] = cube[i - w];
+            ids[2] = cube[i];
+            ids[3] = cube[i - u];
+            if (field[i] >= 0.0) {
+                ids[1] = ids[3];
+                ids[3] = cube[i - w];
+            }
+            if (cut == 0) { katachi_face(m, &ids, 4); continue; }
+            katachi_face(m, &ids, 3);
+            ids[1] = ids[2];
+            ids[2] = ids[3];
+            katachi_face(m, &ids, 3);
+        }
+    }
+    fl_free(field);
+    fl_free(cube);
+    return part;
+}

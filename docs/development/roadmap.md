@@ -71,10 +71,8 @@ It starts when a figure needs soft skin: the rider's 20 triangles don't.
 
 *Done when* an arm with elbow and wrist bends to 120° and a figure raises it by 80°, without a weight set by hand and without a tear, and `check` finds the four mistakes in four broken rigs.
 
-- [ ] **3.1 Weights from the shape.** By the warmth of the bones, solved directly ([note 005](../architecture/005-weights-are-solved-at-once.md)).
-  - *Done when* they agree with the formula on a tube, within 2e-5 at rings 5 mm apart and four times better at half of that; with a second program on a small figure within 1e-12; 10,000 vertices with 15 bones take less than half a second on the reference
-    machine; and the weights have the same bits on three targets.
-  - *Waits for* 1.2. A solver from hisab (R8) would be welcome, but isn't waited for.
+- [x] **3.1 Weights from the shape** (2026-12-29). By the warmth of the bones, solved directly ([note 005](../architecture/005-weights-are-solved-at-once.md)). On a tube they are within 2e-5 of the formula at rings 5 mm apart, and four times better at every halving, with triangles and
+      with quads. A second program works them out again for four surfaces, a figure with 15 bones among them, and differs by less than 1e-14. 10,000 vertices take 0.37 s. The weights have the same bits on three targets. For now they are inside: what binds with them comes with 3.2.
 - [ ] **3.2 Down to four without a tear.** The plain way tears the trunk ([note 003](../architecture/003-cutting-to-four-tears.md)). Taking the fifth weight off is the first candidate, and a decision (ADR) ends the search.
   - *Done when* on the figure of the probe, with an arm raised by 80° and a leg forward by 60°, no edge gets longer than twice what it gets with all bones, and a mesh three times as fine doesn't make it worse.
   - *Waits for* 3.1.

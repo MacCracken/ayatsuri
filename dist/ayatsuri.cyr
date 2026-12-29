@@ -39,6 +39,8 @@ enum AyatsuriErrorCode {
     AYATSURI_ERR_FILE = 22;          # katachi's file has no place for bones: it is written in a way not known here
     AYATSURI_ERR_WRITE = 23;         # the file can't be written to the disk
     AYATSURI_ERR_RATE = 24;          # fewer than one key a second, or more than 1000
+    AYATSURI_ERR_END = 25;           # a bone at the end of a limb whose own end nobody said
+    AYATSURI_ERR_COLD = 26;          # a piece of the surface that no bone sees, or no bone at all that warms
 }
 
 # The text for a code, in lower case and without a full stop.
@@ -71,6 +73,8 @@ fn ayatsuri_error_text(code): cstring {
     if (code == AYATSURI_ERR_FILE) { return "katachi's file has no place for bones"; }
     if (code == AYATSURI_ERR_WRITE) { return "the file can't be written"; }
     if (code == AYATSURI_ERR_RATE) { return "a movement is written with 1 to 1000 keys a second"; }
+    if (code == AYATSURI_ERR_END) { return "nothing hangs on this bone, and its end isn't said"; }
+    if (code == AYATSURI_ERR_COLD) { return "no bone can be seen from this piece of the surface"; }
     return "unknown error";
 }
 

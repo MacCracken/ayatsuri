@@ -1,0 +1,102 @@
+# warmth.cyr — writes a few surfaces with their bones and the weights that ayatsuri works out for them into the folder
+# it is started in, for tests/reference/warm.py, which works them out again. The gate runs it on every target and
+# compares the bytes.
+#
+# <name>.warm holds words: how many vertices, faces, corners, bones and lines; then three f64 a vertex, the first corner
+# of each face and one more, the vertex of each corner, six f64 a line, whose each is, and a row of weights for each
+# bone.
+
+include "lib/assert.cyr"
+include "tests/model.cyr"
+include "tests/figure.cyr"
+
+var bad = 0;
+
+# Works out the weights of the only part and writes all of it.
+fn keep(name: cstring, s: *AyatsuriSkin, r: *AyatsuriRig, m: *KatachiMesh) {
+    var w: AyatsuriWarm;
+    var code = _ayatsuri_warmth(&w, s, 1);
+    if (code != AYATSURI_ERR_NONE) {
+        println(name);
+        println(ayatsuri_error_text(code));
+        bad = bad + 1;
+        return 0;
+    }
+    var words = 5 + 3 * w.n + w.faces + 1 + w.corners + 7 * w.lines + w.n * w.bones;
+    var p = fl_alloc(8 * words);
+    store64(p, w.n);
+    store64(p + 8, w.faces);
+    store64(p + 16, w.corners);
+    store64(p + 24, w.bones);
+    store64(p + 32, w.lines);
+    var to = p + 40;
+    memcpy(to, w.at, 24 * w.n);
+    to = to + 24 * w.n;
+    memcpy(to, w.first, 8 * (w.faces + 1));
+    to = to + 8 * (w.faces + 1);
+    memcpy(to, w.vertex, 8 * w.corners);
+    to = to + 8 * w.corners;
+    memcpy(to, w.line, 48 * w.lines);
+    to = to + 48 * w.lines;
+    memcpy(to, w.whose, 8 * w.lines);
+    to = to + 8 * w.lines;
+    memcpy(to, w.out, 8 * w.n * w.bones);
+    if (file_write_atomic(name, p, 8 * words) != 0) { bad = bad + 1; }
+    fl_free(p);
+    _ayatsuri_warm_drop(&w);
+    ayatsuri_skin_drop(s);
+    ayatsuri_drop(r);
+    katachi_drop(m);
+    return 0;
+}
+
+# Writes them all: 1 when one of them couldn't be.
+fn main() {
+    alloc_init();
+    var m: KatachiMesh;
+    var r: AyatsuriRig;
+    var s: AyatsuriSkin;
+    katachi_init(&m);
+    ayatsuri_init(&r);
+    # The figure as the probe had it: of triangles, and with one line for each bone.
+    figure(&m, 0.06, 1);
+    figure_rig(&r);
+    ayatsuri_skin(&s, &r, &m);
+    figure_ends(&s, 1);
+    keep("figure.warm", &s, &r, &m);
+    # Of quads, and with the lines that bones have by themselves.
+    figure(&m, 0.05, 0);
+    figure_rig(&r);
+    ayatsuri_skin(&s, &r, &m);
+    figure_ends(&s, 0);
+    keep("quads.warm", &s, &r, &m);
+    # A pipe with two round lids of 17 corners.
+    tube(&m, 9, 17);
+    var foot = ayatsuri_bone(&r, "foot", 0, 0.0, 0.0, 0.0);
+    var middle = ayatsuri_bone(&r, "middle", foot, 0.0, 0.5, 0.01);
+    ayatsuri_skin(&s, &r, &m);
+    ayatsuri_end(&s, middle, 0.0, 0.97, 0.0);
+    keep("lids.warm", &s, &r, &m);
+    # A bracket: its front and back are faces of 6 corners, one of which goes inward.
+    var o: KatachiPath;
+    katachi_path_init(&o);
+    katachi_to(&o, 0.0, 0.0);
+    katachi_to(&o, 2.0, 0.0);
+    katachi_to(&o, 2.0, 1.0);
+    katachi_to(&o, 1.0, 1.0);
+    katachi_to(&o, 1.0, 2.0);
+    katachi_to(&o, 0.0, 2.0);
+    katachi_extrude(&m, "bracket", &o, 1.0);
+    katachi_path_drop(&o);
+    var up = ayatsuri_bone(&r, "up", 0, 0.5, 0.5, 0.0);
+    var along = ayatsuri_bone(&r, "along", up, 0.6, 0.5, 0.1);
+    ayatsuri_skin(&s, &r, &m);
+    ayatsuri_end(&s, up, 0.5, 1.8, 0.1);
+    ayatsuri_end(&s, along, 1.7, 0.45, -0.1);
+    keep("bracket.warm", &s, &r, &m);
+    println("4 surfaces with their weights");
+    return bad > 0;
+}
+
+var r = main();
+sys_exit_group(r);

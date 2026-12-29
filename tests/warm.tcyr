@@ -1,0 +1,300 @@
+# warm.tcyr — weights from the shape: on a tube against their formula, and what can't be worked out.
+#
+# The tube. It lies around the X axis from -1 to 1 and is open at both ends, r = 0.1 thick, and two bones along the
+# axis meet at 0. All places on it are as far from their bone, so the warmth w of the second one obeys r^2 w'' = w - p,
+# with p 0 to the left and 1 to the right, and w' = 0 at the ends: w = cosh((1 - |x|) / r) / (2 cosh(1 / r)) for x < 0,
+# and 1 less that for x > 0.
+
+include "tests/model.cyr"
+include "tests/figure.cyr"
+
+# An open tube around the X axis from -1 to 1 with `rings` rings on each side of 0, of quads, or of triangles for `cut`
+# 1.
+fn open_tube(m: *KatachiMesh, rings, round, cut): i64 {
+    var part = katachi_part(m, "tube");
+    for (var i = 0; i <= 2 * rings; i = i + 1) {
+        for (var j = 0; j < round; j = j + 1) {
+            var turn: f64 = 6.283185307179586 * f64_from(j) / f64_from(round);
+            katachi_vertex(m, f64_from(i - rings) / f64_from(rings), 0.1 * ganita_f64_cos_cr(turn),
+              0.1 * ganita_f64_sin_cr(turn));
+        }
+    }
+    var ids: i64[4];
+    for (var i = 0; i < 2 * rings; i = i + 1) {
+        for (var j = 0; j < round; j = j + 1) {
+            ids[0] = i * round + j;
+            ids[1] = i * round + (j + 1) % round;
+            ids[2] = ids[1] + round;
+            ids[3] = ids[0] + round;
+            if (cut == 0) { katachi_face(m, &ids, 4); continue; }
+            katachi_face(m, &ids, 3);
+            ids[1] = ids[2];
+            ids[2] = ids[3];
+            katachi_face(m, &ids, 3);
+        }
+    }
+    return part;
+}
+
+# A box around the origin, `wide` metres wide, in the part that is there.
+fn hand_box(m: *KatachiMesh, wide: f64) {
+    var first = katachi_part_vertices(m, katachi_parts(m));
+    for (var i = 0; i < 8; i = i + 1) {
+        katachi_vertex(m, wide * (f64_from(i & 1) - 0.5), wide * (f64_from((i >> 2) & 1) - 0.5),
+          wide * (f64_from((i >> 1) & 1) - 0.5));
+    }
+    for (var f = 0; f < 6; f = f + 1) {
+        var ids: i64[4];
+        for (var k = 0; k < 4; k = k + 1) { ids[k] = first + sides[4 * f + k]; }
+        katachi_face(m, &ids, 4);
+    }
+    return 0;
+}
+var sides: i64[24] = { 0, 1, 3, 2, 4, 6, 7, 5, 0, 4, 5, 1, 2, 3, 7, 6, 0, 2, 6, 4, 1, 5, 7, 3 };
+
+# How far the weights of such a tube are from the formula, at most.
+fn off(rings, round, cut): f64 {
+    var m: KatachiMesh;
+    var r: AyatsuriRig;
+    var s: AyatsuriSkin;
+    var w: AyatsuriWarm;
+    katachi_init(&m);
+    ayatsuri_init(&r);
+    var part = open_tube(&m, rings, round, cut);
+    var left = ayatsuri_bone(&r, "left", 0, -1.0, 0.0, 0.0);
+    var right = ayatsuri_bone(&r, "right", left, 0.0, 0.0, 0.0);
+    ayatsuri_skin(&s, &r, &m);
+    ayatsuri_end(&s, right, 1.0, 0.0, 0.0);
+    var worst: f64 = 0.0;
+    if (_ayatsuri_warmth(&w, &s, part) != AYATSURI_ERR_NONE) { worst = 1000.0; }
+    for (var v = 0; v < w.n && worst < 1000.0; v = v + 1) {
+        var x: f64 = w.at[3 * v];
+        var far: f64 = 10.0 * (1.0 - f64_abs(x));
+        var want: f64 = (ganita_f64_exp_cr(far) + ganita_f64_exp_cr(-far))
+        / (2.0 * (ganita_f64_exp_cr(10.0) + ganita_f64_exp_cr(-10.0)));
+        if (x > 0.0) { want = 1.0 - want; }
+        worst = worse(worst, w.out[w.n + v] - want);
+        worst = worse(worst, w.out[v] - (1.0 - want));
+    }
+    _ayatsuri_warm_drop(&w);
+    ayatsuri_skin_drop(&s);
+    ayatsuri_drop(&r);
+    katachi_drop(&m);
+    return worst;
+}
+
+# Cuts the flat outline of `n` corners at `flat`, 2 f64 each, turned out of the way, into triangles. How many of those
+# go around the wrong way or have no area; and `off` gets by how much their areas together miss the outline's.
+fn cut_badly(flat: *f64, n, off: *f64): i64 {
+    var at: *f64 = _ayatsuri_f64s(fl_alloc(24 * n));
+    var v: *i64 = _ayatsuri_i64s(fl_alloc(8 * n));
+    var out: *i64 = _ayatsuri_i64s(fl_alloc(24 * n));
+    var area: f64 = 0.0;
+    for (var i = 0; i < n; i = i + 1) {
+        var j = (i + 1) % n;
+        area = area + (flat[2 * i] * flat[2 * j + 1] - flat[2 * j] * flat[2 * i + 1]) / 2.0;
+        v[i] = i;
+        # An orthogonal frame that lies askew: (2, 1, 2) / 3 and (-2, 2, 1) / 3.
+        put(at + 3 * i, (2.0 * flat[2 * i] - 2.0 * flat[2 * i + 1]) / 3.0, (flat[2 * i] + 2.0 * flat[2 * i + 1]) / 3.0,
+          (2.0 * flat[2 * i] + flat[2 * i + 1]) / 3.0);
+    }
+    _ayatsuri_cut(at, v, n, out);
+    var bad = 0;
+    var sum: f64 = 0.0;
+    for (var t = 0; t < n - 2; t = t + 1) {
+        var a: *f64 = flat + 2 * out[3 * t];
+        var b: *f64 = flat + 2 * out[3 * t + 1];
+        var c: *f64 = flat + 2 * out[3 * t + 2];
+        var one: f64 = ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) / 2.0;
+        if (!(one > 0.0)) { bad = bad + 1; }
+        sum = sum + one;
+    }
+    off[0] = sum / area - 1.0;
+    fl_free(at);
+    fl_free(v);
+    fl_free(out);
+    return bad;
+}
+
+var bracket: f64[12] = { 0.0, 0.0, 2.0, 0.0, 2.0, 1.0, 1.0, 1.0, 1.0, 2.0, 0.0, 2.0 };
+var bay: f64[16] = { 0.0, 0.0, 3.0, 0.0, 3.0, 3.0, 2.0, 3.0, 2.0, 1.0, 1.0, 1.0, 1.0, 3.0, 0.0, 3.0 };
+
+# A figure's skin, new, with the ends of its limbs.
+fn dressed(s: *AyatsuriSkin, r: *AyatsuriRig, m: *KatachiMesh) {
+    ayatsuri_skin_drop(s);
+    ayatsuri_drop(r);
+    katachi_drop(m);
+    figure(m, 0.08, 0);
+    figure_rig(r);
+    ayatsuri_skin(s, r, m);
+    return figure_ends(s, 0);
+}
+
+# Runs the suite.
+fn main() {
+    begin();
+    test_group("faces that have to be cut");
+    var by: f64[1];
+    assert_eq(cut_badly(&bracket, 6, &by), 0, "a bracket");
+    assert(f64_abs(by[0]) < 0.000000000000001, "...has the area it had");
+    assert_eq(cut_badly(&bay, 8, &by), 0, "a bay, which no point sees whole");
+    assert(f64_abs(by[0]) < 0.000000000000001, "...too");
+    var comb: *f64 = _ayatsuri_f64s(fl_alloc(16 * 402));
+    for (var i = 0; i < 200; i = i + 1) {            # 200 teeth, whose tips are the outline's upper side
+        comb[2 * i] = 200.0 - f64_from(i);
+        comb[2 * i + 1] = 1.0 + 5.0 * f64_from(i % 2);
+    }
+    comb[400] = 0.0;
+    comb[401] = 0.0;
+    comb[402] = 200.0;
+    comb[403] = 0.0;
+    assert_eq(cut_badly(comb, 202, &by), 0, "a comb of 202 corners");
+    assert(f64_abs(by[0]) < 0.0000000000001, "...too");
+    var star: f64[20];
+    for (var i = 0; i < 10; i = i + 1) {
+        var turn: f64 = 0.6283185307179586 * f64_from(i);
+        var far: f64 = 1.0 + 2.0 * f64_from(i % 2);
+        star[2 * i] = far * ganita_f64_cos_cr(turn);
+        star[2 * i + 1] = far * ganita_f64_sin_cr(turn);
+    }
+    assert_eq(cut_badly(&star, 10, &by), 0, "a star, though its middle sees all of it");
+    fl_free(comb);
+
+    test_group("a tube with two bones, against its formula");
+    for (var cut = 1; cut >= 0; cut = cut - 1) {
+        var last: f64 = 0.0;
+        for (var rings = 25; rings <= 200; rings = rings * 2) {
+            var worst: f64 = off(rings, 24, cut);
+            told("off by", worst);
+            if (rings > 25) { assert(last / worst > 3.8 && last / worst < 4.2, "half the way, a quarter as far off"); }
+            last = worst;
+        }
+        assert(last < 0.00002, "with rings 5 mm apart within 2e-5");
+    }
+
+    test_group("a figure");
+    var m: KatachiMesh;
+    var r: AyatsuriRig;
+    var s: AyatsuriSkin;
+    var w: AyatsuriWarm;
+    katachi_init(&m);
+    ayatsuri_init(&r);
+    memset(&s, 0, sizeof(AyatsuriSkin));
+    dressed(&s, &r, &m);
+    assert_eq(_ayatsuri_warmth(&w, &s, 1), AYATSURI_ERR_NONE, "15 bones in one skin");
+    assert_eq(w.lines, 19, "14 ways from a bone to one that hangs on it, and the ends of head, hands and feet");
+    var least: f64 = 0.0;
+    var sums: f64 = 0.0;
+    var own = 0;
+    for (var v = 0; v < w.n; v = v + 1) {
+        var sum: f64 = 0.0;
+        var best = 0;
+        for (var b = 0; b < w.bones; b = b + 1) {
+            var x: f64 = w.out[b * w.n + v];
+            sum = sum + x;
+            if (x < least) { least = x; }
+            if (x > w.out[best * w.n + v]) { best = b; }
+        }
+        sums = worse(sums, sum - 1.0);
+        if (w.at[3 * v] > 0.55 && w.at[3 * v] < 0.65) { own = own + (best + 1 != FOREARM); }
+    }
+    told("sums of weights, away from 1", sums);
+    assert(sums < 0.0000000000001, "the weights of a vertex sum to 1");
+    told("the least weight", least);
+    # On a grid as coarse as this the warmth can swing below 0 beside a bone's border. Whoever binds with it takes 0.
+    assert(least > -0.001, "none is far below 0");
+    assert_eq(own, 0, "and the middle of the forearm follows the forearm most");
+    _ayatsuri_warm_drop(&w);
+
+    test_group("as many as a hundred bones");
+    ayatsuri_skin_drop(&s);
+    ayatsuri_drop(&r);
+    katachi_drop(&m);
+    tube(&m, 201, 8);                                # 1 m high, with a ring for each half centimetre
+    for (var i = 0; i < 100; i = i + 1) {
+        var name: u8[8];
+        fmt_int_buf(i, &name);
+        ayatsuri_bone(&r, &name, i, 0.0, f64_from(i) / 100.0, 0.0);
+    }
+    ayatsuri_skin(&s, &r, &m);
+    ayatsuri_end(&s, 100, 0.0, 1.0, 0.0);
+    _ayatsuri_warmth(&w, &s, 1);
+    var looked = 0;
+    own = 0;
+    for (var v = 0; v < w.n; v = v + 1) {
+        var y: f64 = 200.0 * w.at[3 * v + 1];        # in half centimetres: between two joints when it is odd
+        var half = f64_to(y + 0.5);
+        if (half % 2 == 0 || w.at[3 * v] == 0.0) { continue; }
+        if (half < 20 || half > 180) { continue; }   # near a lid the last bone has all of it around it
+        var best = 0;
+        for (var b = 1; b < 100; b = b + 1) { if (w.out[b * w.n + v] > w.out[best * w.n + v]) { best = b; } }
+        looked = looked + 1;
+        own = own + (best != half / 2);
+    }
+    assert(looked == 480 && own == 0, "beside the middle of each bone the surface follows that one most");
+    _ayatsuri_warm_drop(&w);
+    dressed(&s, &r, &m);
+
+    test_group("what can't be worked out is named");
+    ayatsuri_skin_drop(&s);
+    ayatsuri_skin(&s, &r, &m);
+    assert_eq(_ayatsuri_warmth(&w, &s, 1), AYATSURI_ERR_END, "nobody has said where the head ends");
+    assert_eq(ayatsuri_skin_error_bone(&s), HEAD, "...and it says so");
+    _ayatsuri_warm_drop(&w);
+    dressed(&s, &r, &m);
+    ayatsuri_cold(&s, HEAD);
+    assert_eq(_ayatsuri_warmth(&w, &s, 1), AYATSURI_ERR_NONE, "a head that warms nothing");
+    var given: f64 = 0.0;
+    for (var v = 0; v < w.n; v = v + 1) { given = worse(given, w.out[(HEAD - 1) * w.n + v]); }
+    assert(given == 0.0, "...gets no weight");
+    _ayatsuri_warm_drop(&w);
+    dressed(&s, &r, &m);
+    for (var id = 1; id <= 15; id = id + 1) { ayatsuri_cold(&s, id); }
+    assert_eq(_ayatsuri_warmth(&w, &s, 1), AYATSURI_ERR_COLD, "no bone that warms");
+    _ayatsuri_warm_drop(&w);
+    dressed(&s, &r, &m);
+    assert_eq(ayatsuri_end(&s, 16, 0.0, 0.0, 0.0), AYATSURI_ERR_BONE, "the end of a bone that isn't there");
+    dressed(&s, &r, &m);
+    var zero: f64 = 0.0;
+    assert_eq(ayatsuri_end(&s, HEAD, zero / zero, 0.0, 0.0), AYATSURI_ERR_PLACE, "an end that is nowhere");
+    dressed(&s, &r, &m);
+    assert_eq(_ayatsuri_warmth(&w, &s, 2), AYATSURI_ERR_PART, "a part that isn't there");
+    # A box in a box, in one part: the bone is in the inner one, and the outer one doesn't see it.
+    ayatsuri_skin_drop(&s);
+    ayatsuri_drop(&r);
+    katachi_drop(&m);
+    katachi_part(&m, "boxes");
+    hand_box(&m, 1.0);
+    hand_box(&m, 3.0);
+    var core = ayatsuri_bone(&r, "core", 0, 0.0, -0.1, 0.0);
+    ayatsuri_skin(&s, &r, &m);
+    ayatsuri_end(&s, core, 0.0, 0.1, 0.0);
+    assert_eq(_ayatsuri_warmth(&w, &s, 1), AYATSURI_ERR_COLD, "a piece that no bone sees");
+    assert_eq(ayatsuri_skin_error_vertex(&s), 8, "...by its first vertex");
+    _ayatsuri_warm_drop(&w);
+
+    test_group("memory refused at every step");
+    var steps = 0;
+    var clean = 1;
+    while (steps < 200) {
+        dressed(&s, &r, &m);
+        var held = fl_live_count();
+        fl_fail_after(steps);
+        var code = _ayatsuri_warmth(&w, &s, 1);
+        fl_fail_after(-1);
+        _ayatsuri_warm_drop(&w);
+        if (fl_live_count() != held) { clean = 0; }
+        if (code == AYATSURI_ERR_NONE) { break; }
+        if (code != AYATSURI_ERR_MEMORY) { clean = 0; }
+        steps = steps + 1;
+    }
+    assert(steps > 25 && steps < 200, "refused at some steps, and then it went through");
+    assert_eq(clean, 1, "each time with the error, and nothing left behind");
+    ayatsuri_skin_drop(&s);
+    ayatsuri_drop(&r);
+    katachi_drop(&m);
+    return verdict();
+}
+
+var r = main();
+sys_exit_group(r);
