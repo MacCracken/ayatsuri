@@ -9,36 +9,6 @@
 
 include "tests/model.cyr"
 
-# Six times the volume of the pyramid from (0, 0, 0) to the triangle a, b, c.
-fn six(a: *f64, b: *f64, c: *f64): f64 {
-    return a[0] * (b[1] * c[2] - b[2] * c[1]) + a[1] * (b[2] * c[0] - b[0] * c[2]) + a[2] * (b[0] * c[1] - b[1] * c[0]);
-}
-
-# The volume of a part from what can be read of it. A face of four corners that isn't flat counts with the middle of its
-# two ways to be cut into triangles.
-fn volume(m: *KatachiMesh, part): f64 {
-    var sum: f64 = 0.0;
-    var at: f64[12];
-    for (var k = 0; k < katachi_part_faces(m, part); k = k + 1) {
-        var n = katachi_face_corners(m, part, k);
-        if (n == 4) {
-            for (var i = 0; i < 4; i = i + 1) {
-                katachi_vertex_place(m, part, katachi_face_vertex(m, part, k, i), &at + 24 * i);
-            }
-            sum = sum + (six(&at, &at + 24, &at + 48) + six(&at, &at + 48, &at + 72)
-              + six(&at, &at + 24, &at + 72) + six(&at + 24, &at + 48, &at + 72)) / 2.0;
-            continue;
-        }
-        katachi_vertex_place(m, part, katachi_face_vertex(m, part, k, 0), &at);
-        for (var i = 1; i < n - 1; i = i + 1) {
-            katachi_vertex_place(m, part, katachi_face_vertex(m, part, k, i), &at + 24);
-            katachi_vertex_place(m, part, katachi_face_vertex(m, part, k, i + 1), &at + 48);
-            sum = sum + six(&at, &at + 24, &at + 48);
-        }
-    }
-    return sum / 6.0;
-}
-
 # How many problems katachi finds.
 fn problems(m: *KatachiMesh): i64 {
     var report: KatachiReport;

@@ -1,0 +1,103 @@
+# elbow.tcyr — a joint that bends to 120 degrees, bound by its shape: how much of its volume it loses, and what a bone
+# helps that takes half of the turn. The numbers of docs/guides/soft-skin.md are from here.
+#
+# Without help the loss has a formula. Along a round tube of radius r the weight of the second bone is w = e^(s / r) / 2
+# before the joint and 1 - e^(-s / r) / 2 behind it, s being the way from there. A slice of the bent tube has 1 - c (2 w
+# (1 - w) - s w' (2 w - 1)) of its volume, with c = 1 - cos of the angle: what is linear in the way across cancels out.
+# Summed up over s that is c (3/2 - 3/4) r, so the tube loses as much as 3/4 r (1 - cos) of its length has.
+
+include "tests/model.cyr"
+
+# What became of a tube of 1 m and a radius of 5 cm that bends in its middle. lost: how much less volume it has, as the
+# length of tube, in radii, that has as much. thin, folded: whether ayatsuri_check found the one or the other.
+struct Elbow { lost: f64; thin; folded; }
+
+# Bends the tube by `degrees`, with a bone between its two that is `long` radii long and takes half of the turn, or
+# with none for 0.
+fn bend(e: *Elbow, long: f64, degrees: f64) {
+    var m: KatachiMesh;
+    var r: AyatsuriRig;
+    var s: AyatsuriSkin;
+    var p: AyatsuriPose;
+    var report: AyatsuriReport;
+    katachi_init(&m);
+    ayatsuri_init(&r);
+    var part = tube(&m, 200, 24);
+    var lower = ayatsuri_bone(&r, "lower", 0, 0.0, 0.0, 0.0);
+    var share: f64 = degrees;
+    var before = lower;
+    if (long > 0.0) {
+        before = ayatsuri_bone(&r, "elbow", lower, 0.0, 0.5 - 0.025 * long, 0.0);
+        share = degrees / 2.0;
+    }
+    var upper = ayatsuri_bone(&r, "upper", before, 0.0, 0.5 + 0.025 * long, 0.0);
+    ayatsuri_skin(&s, &r, &m);
+    ayatsuri_end(&s, upper, 0.0, 1.0, 0.0);
+    ayatsuri_bind_warm(&s, part);
+    ayatsuri_pose(&p, &r);
+    if (long > 0.0) { ayatsuri_turn(&p, before, AYATSURI_Z, share); }
+    ayatsuri_turn(&p, upper, AYATSURI_Z, share);
+    ayatsuri_check(&s, &report);
+    ayatsuri_check_pose(&s, &p, &report);
+    e.thin = ayatsuri_problems(&report, AYATSURI_THIN_JOINT);
+    e.folded = ayatsuri_problems(&report, AYATSURI_BENT_TOO_FAR);
+    var whole: f64 = volume(&m, part);
+    ayatsuri_bend(&s, part, &p);
+    e.lost = (1.0 - volume(&m, part) / whole) / 0.05;
+    ayatsuri_report_drop(&report);
+    ayatsuri_pose_drop(&p);
+    ayatsuri_skin_drop(&s);
+    ayatsuri_drop(&r);
+    katachi_drop(&m);
+    return 0;
+}
+
+# Notes whether the loss is that of the formula, to 3 in 1000: the tube has 24 sides and its ends are closed.
+fn by_formula(e: *Elbow, versed: f64) {
+    assert(f64_abs(e.lost / (0.75 * versed) - 1.0) < 0.003, "...as the formula has it");
+    return 0;
+}
+
+# Runs the suite.
+fn main() {
+    begin();
+    var e: Elbow;
+    test_group("without help");
+    bend(&e, 0.0, 60.0);
+    told("bent by 60 degrees it loses, in radii of tube", e.lost);
+    assert_eq(e.thin + e.folded, 0, "60 degrees");
+    by_formula(&e, 0.5);
+    bend(&e, 0.0, 90.0);
+    told("by 90", e.lost);
+    assert_eq(e.thin + e.folded, 0, "90 degrees are the most");
+    by_formula(&e, 1.0);
+    bend(&e, 0.0, 95.0);
+    assert(e.folded == 1, "...for at 95 it folds");
+    bend(&e, 0.0, 120.0);
+    told("by 120", e.lost);
+    assert(e.folded == 1 && e.thin == 1, "at 120 it is too thin as well");
+    by_formula(&e, 1.5);
+
+    test_group("with a bone that takes half of the turn");
+    bend(&e, 0.5, 120.0);
+    assert(e.folded == 1, "half a radius long it is too short");
+    bend(&e, 0.75, 120.0);
+    told("by 120, with one of three quarters of a radius", e.lost);
+    assert(e.folded + e.thin == 0 && e.lost < 0.85, "three quarters are enough");
+    bend(&e, 2.0, 120.0);
+    told("with one as long as the tube is thick", e.lost);
+    assert(e.folded + e.thin == 0 && e.lost < 0.71, "as long as the tube is thick it loses least");
+    bend(&e, 2.0, 90.0);
+    told("by 90, with that one", e.lost);
+    assert(e.lost < 0.41, "at 90 degrees it helps, too");
+    bend(&e, 3.5, 120.0);
+    told("with one of three and a half radii", e.lost);
+    assert(e.folded + e.thin == 0 && e.lost < 0.71 && e.lost > 0.70, "and longer ones don't help more");
+    bend(&e, 2.0, 140.0);
+    told("by 140, with one as long as the tube is thick", e.lost);
+    assert(e.folded + e.thin == 0, "then even 140 degrees are fine");
+    return verdict();
+}
+
+var r = main();
+sys_exit_group(r);

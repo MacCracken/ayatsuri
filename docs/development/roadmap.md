@@ -75,13 +75,13 @@ It starts when a figure needs soft skin: the rider's 20 triangles don't.
       with quads. A second program works them out again for four surfaces, a figure with 15 bones among them, and differs by less than 1e-14. 10,000 vertices take 0.37 s. The weights have the same bits on three targets.
 - [x] **3.2 Down to four without a tear** (2026-12-29, [ADR 0017](../adr/0017-less-the-fifth-and-the-rest-by-squares.md)). The fifth weight is taken off, and what is missing goes to the four by squares. On the figure of the probe no edge gets longer than 1.60 times what it gets with all bones when an arm
       is raised by 80°, and 1.19 times with a leg forward by 60°. With three times as many vertices it is 1.45 and 1.18.
-- [x] **3.3 What the warmth can't reach** (2026-12-29, [ADR 0018](../adr/0018-what-lies-on-a-body-is-bound-like-it.md)). A belt takes the weights of the body under it, and stays between 4.7 and 7.4 mm away in five poses; a helmet follows the head alone and never touches it. A skin with a hole works as it
+- [x] **3.3 What the warmth can't reach** (2026-12-29, [ADR 0018](../adr/0018-what-lies-on-a-body-is-bound-like-it.md)). A belt takes the weights of the body under it; in five poses its distance, 5.4 mm, changes by 2.0 mm at most, and it is never nearer than 4.7 mm. A helmet follows the head alone and never touches it. A skin with a hole works as it
       is. A piece that no bone sees is named by its part and first vertex, and nothing is bound.
 - [x] **3.4 `check` for rigs** (2026-12-29, [ADR 0019](../adr/0019-what-is-wrong-with-a-rig.md)). A vertex without a bone, more than four bones, a joint that keeps less than a third of its volume, and one that bends until faces turn inside out. Each has a rig that fails it and one that just passes, and the message
       names bone, part, movement and moment. The gate has a sleeve with each of them, on three targets.
-- [ ] **3.5 The arm and the figure.** Samples, and a guide on how to help a joint with a half-turned bone.
-  - *Done when* the arm bends at elbow and wrist to 120° with nothing for `check` to find, and the guide states how much of its volume the elbow loses, with and without the half-turned bone, as measured.
-  - *Waits for* 3.2 and 3.4. An arm can be made with katachi today. **A whole figure in one closed skin can't**: that takes its bridges (its phase 4.3) or joined solids (its M6). Until then the figure is the probe's, which has a mesher of its own.
+- [x] **3.5 The arm and the figure** (2026-12-29, [guide](../guides/soft-skin.md)). An [arm](../examples/models/arm.cyr) in one skin bends by 120° at elbow and wrist, and `check` finds nothing; without its two half-turned bones it finds four problems. The elbow loses as much volume as 0.70 radii of the arm have, and 1.13
+      without help, which is what a formula says. The figure of the probe, with belt and helmet, raises an arm by 80° and takes a step, as a file that soorat reads and Khronos's validator accepts. **It still has a mesher of its own in the tests**: a whole figure in one closed skin takes katachi's bridges (its phase 4.3) or
+      joined solids (its M6).
 - [ ] **Release 0.2.0**
 
 ## 0.3.0 — Movement by rules

@@ -14,6 +14,7 @@
 
 include "lib/assert.cyr"
 include "tests/model.cyr"
+include "tests/figure.cyr"
 
 # What is written to the text of a file: a line's first word, its numbers, and its end.
 struct Told { g: AyatsuriGlb; text: AyatsuriBuf; }
@@ -307,6 +308,26 @@ fn write_rider(s: *AyatsuriSkin, r: *AyatsuriRig, m: *KatachiMesh) {
     return write("rider", s, r, m);
 }
 
+# A figure in one skin, with a belt and a helmet, bound by its shape: it raises an arm, and takes a step.
+fn write_figure(s: *AyatsuriSkin, r: *AyatsuriRig, m: *KatachiMesh) {
+    var body = figure(m, 0.045, 0);
+    var around = belt(m);
+    var hat = helmet(m);
+    figure_rig(r);
+    var raise: *AyatsuriClip = ayatsuri_clip(r, "raise", 2.0);
+    ayatsuri_ease(raise, AYATSURI_SOFT);
+    ayatsuri_key_turn(raise, UPPER_ARM, 1.0, AYATSURI_Z, 80.0);
+    var step: *AyatsuriClip = ayatsuri_clip(r, "step", 1.0);
+    ayatsuri_key_turn(step, THIGH, 0.5, AYATSURI_X, -60.0);
+    ayatsuri_key_turn(step, SHIN, 0.5, AYATSURI_X, 60.0);
+    ayatsuri_skin(s, r, m);
+    figure_ends(s, 0);
+    ayatsuri_bind_warm(s, body);
+    ayatsuri_bind_like(s, around, body);
+    ayatsuri_bind(s, hat, HEAD);
+    return write("figure", s, r, m);
+}
+
 # Names that JSON has to take care of, for the bones and the movements of the random ones.
 fn odd_name(i, out) {
     fmt_int_buf(i, out);
@@ -373,6 +394,7 @@ fn main() {
     write_tube(&s, &r, &m);
     write_lips(&s, &r, &m);
     write_rider(&s, &r, &m);
+    write_figure(&s, &r, &m);
     for (var i = 0; i < 12; i = i + 1) { write_random(i, &s, &r, &m); }
     fmt_int(written);
     println(" models with bones");

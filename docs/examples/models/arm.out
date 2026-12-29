@@ -1,0 +1,12 @@
+arm: 0 problems, 2364 triangles
+arm, its bones and movements: 0 problems
+arm: 0 problems, 2364 triangles
+thin_joint at bone 'forearm' in part 'arm', 1.5 s into 'bend', at (0.284, 0.000, -0.041): the joint keeps less than a third of its volume (vertices: 64, what is left: 0.26)
+bent_too_far at bone 'forearm' in part 'arm', 1.0 s into 'bend', at (0.284, 0.041, 0.000): the joint bends so far that faces turn inside out (faces: 6)
+thin_joint at bone 'hand' in part 'arm', 1.5 s into 'bend', at (0.537, 0.000, -0.031): the joint keeps less than a third of its volume (vertices: 32, what is left: 0.27)
+bent_too_far at bone 'hand' in part 'arm', 1.5 s into 'bend', at (0.537, -0.024, 0.012): the joint bends so far that faces turn inside out (faces: 4)
+arm, its bones and movements: 4 problems
+arm.glb: 1 part, 5 bones, 1 movement
+straight.glb: 1 part, 5 bones, 1 movement
+bent.glb
+arm: an outline crosses or touches itself, or a hole isn't inside it: without.glb

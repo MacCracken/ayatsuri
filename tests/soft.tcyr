@@ -313,6 +313,14 @@ fn main() {
             if (fine == 1) { assert(by < last[i] * 1.1, "...and the finer mesh makes it no worse"); }
             last[i] = by;
         }
+        var report: AyatsuriReport;
+        ayatsuri_check(&s, &report);
+        for (var i = 0; i < 5; i = i + 1) {
+            pose_it(&p, i);
+            ayatsuri_check_pose(&s, &p, &report);
+        }
+        assert_eq(ayatsuri_problems(&report, AYATSURI_ALL), 0, "ayatsuri_check finds nothing in any of them");
+        ayatsuri_report_drop(&report);
         pose_it(&p, 0);
         assert(longer(&s, &w, &p, 1) > 2.7, "the four largest bones as they are would tear it");
         ayatsuri_pose_drop(&p);

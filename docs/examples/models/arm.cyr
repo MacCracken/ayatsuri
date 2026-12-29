@@ -1,0 +1,110 @@
+# arm.cyr — an arm in one skin that bends to 120 degrees at the elbow and at the wrist, without a weight set by hand.
+#
+#     cyrius build --features rig docs/examples/models/arm.cyr build/arm
+#     build/arm check                                  # nothing is wrong with it
+#     build/arm check --set help=0                     # and what is without the two bones that help
+#     build/arm film bend 7 film                       # seven moments of the movement, as models for katachi-view
+#     build/arm build arm.glb                          # with bones and movement, for a game that reads glTF
+#
+# It lies along the X axis from the shoulder to the fingertips, palm down. The bones at elbow and wrist are as long as
+# the arm is thick there, and take half of the turn each (docs/guides/soft-skin.md).
+
+include "dist/ayatsuri-rig.cyr"
+
+# Where the arm is measured, from the shoulder on: how far out, half its height and half its width, in metres.
+const SLICES = 9;
+var slices: f64[27] = {
+    0.00, 0.050, 0.050,
+    0.10, 0.052, 0.052,
+    0.28, 0.041, 0.041,                              # the elbow
+    0.36, 0.043, 0.043,
+    0.54, 0.026, 0.031,                              # the wrist
+    0.58, 0.022, 0.040,
+    0.64, 0.017, 0.045,
+    0.70, 0.013, 0.041,
+    0.74, 0.009, 0.026 };
+
+const ELBOW = 0.28;
+const WRIST = 0.54;
+const TIP = 0.735;
+const MOST = 200;                                    # slices
+
+# Its parameters.
+fn declare(p: *KatachiParams) {
+    katachi_whole(p, "help", 1, 0, 1, "1 with half-turned bones at elbow and wrist, 0 without");
+    katachi_number(p, "bend", 120.0, 0.0, 150.0, "how far elbow and wrist bend, in degrees");
+    return katachi_whole(p, "fine", 74, 20, MOST, "how many slices the skin has");
+}
+
+# What the slices say at x of column `k`, 1 or 2: smoothly from one to the next.
+fn slice(x: f64, k): f64 {
+    var i = 0;
+    while (i < SLICES - 2 && x > slices[3 * i + 3]) { i = i + 1; }
+    var t: f64 = (x - slices[3 * i]) / (slices[3 * i + 3] - slices[3 * i]);
+    t = t * t * (3.0 - 2.0 * t);
+    return slices[3 * i + k] + t * (slices[3 * i + 3 + k] - slices[3 * i + k]);
+}
+
+# The skin: `fine` slices of 16 corners each, one after the other: its part.
+fn skin(m: *KatachiMesh, fine): i64 {
+    var outlines: i64[MOST];
+    var at: f64[MOST];
+    var forms: KatachiPath[MOST];
+    for (var i = 0; i < fine; i = i + 1) {
+        var x: f64 = 0.74 * f64_from(i) / f64_from(fine - 1);
+        at[i] = x;
+        outlines[i] = &forms + i * sizeof(KatachiPath);
+        katachi_path_init(outlines[i]);
+        for (var j = 0; j < 16; j = j + 1) {
+            var turn: f64 = 6.283185307179586 * f64_from(j) / 16.0;
+            katachi_to(outlines[i], slice(x, 2) * ganita_f64_cos_cr(turn), slice(x, 1) * ganita_f64_sin_cr(turn));
+        }
+    }
+    var part = katachi_loft(m, "arm", &outlines, &at, fine);
+    for (var i = 0; i < fine; i = i + 1) { katachi_path_drop(outlines[i]); }
+    katachi_turn(m, part, KATACHI_Y, 90.0);          # from the Z axis to the X axis
+    return part;
+}
+
+# The model.
+fn build(m: *KatachiMesh, r: *AyatsuriRig, s: *AyatsuriSkin, p: *KatachiParams) {
+    var arm = skin(m, katachi_param_whole(p, "fine"));
+    var help = katachi_param_whole(p, "help");
+    var bend: f64 = katachi_param(p, "bend");
+    var upper = ayatsuri_bone(r, "upper arm", 0, 0.0, 0.0, 0.0);
+    var elbow = 0;
+    var fore = 0;
+    var wrist = 0;
+    var hand = 0;
+    if (help == 1) {
+        elbow = ayatsuri_bone(r, "elbow", upper, ELBOW - slice(ELBOW, 1), 0.0, 0.0);
+        fore = ayatsuri_bone(r, "forearm", elbow, ELBOW + slice(ELBOW, 1), 0.0, 0.0);
+        wrist = ayatsuri_bone(r, "wrist", fore, WRIST - slice(WRIST, 1), 0.0, 0.0);
+        hand = ayatsuri_bone(r, "hand", wrist, WRIST + slice(WRIST, 1), 0.0, 0.0);
+    } else {
+        fore = ayatsuri_bone(r, "forearm", upper, ELBOW, 0.0, 0.0);
+        hand = ayatsuri_bone(r, "hand", fore, WRIST, 0.0, 0.0);
+    }
+    var c: *AyatsuriClip = ayatsuri_clip(r, "bend", 3.0);
+    if (help == 1) {
+        for (var i = 1; i < 3; i = i + 1) {          # there after one second, and until the next has passed
+            ayatsuri_key_turn(c, elbow, f64_from(i), AYATSURI_Z, bend / 2.0);
+            ayatsuri_key_turn(c, fore, f64_from(i), AYATSURI_Z, bend / 2.0);
+        }
+        ayatsuri_key_turn(c, wrist, 0.5, AYATSURI_Z, 0.0);
+        ayatsuri_key_turn(c, hand, 0.5, AYATSURI_Z, 0.0);
+        ayatsuri_key_turn(c, wrist, 1.5, AYATSURI_Z, -bend / 2.0);
+        ayatsuri_key_turn(c, hand, 1.5, AYATSURI_Z, -bend / 2.0);
+    } else {
+        ayatsuri_key_turn(c, fore, 1.0, AYATSURI_Z, bend);
+        ayatsuri_key_turn(c, fore, 2.0, AYATSURI_Z, bend);
+        ayatsuri_key_turn(c, hand, 0.5, AYATSURI_Z, 0.0);
+        ayatsuri_key_turn(c, hand, 1.5, AYATSURI_Z, -bend);
+    }
+    ayatsuri_skin(s, r, m);
+    ayatsuri_end(s, hand, TIP, 0.0, 0.0);
+    return ayatsuri_bind_warm(s, arm);
+}
+
+var r = ayatsuri_main("arm", &declare, &build);
+sys_exit_group(r);

@@ -149,6 +149,7 @@ samples() {
     # shellcheck disable=SC2086 # nothing, or a command
     (cd "$dir" && $how "../$(basename "$dir").warmth.exe") > "$dir.said" 2>&1 || { cat "$dir.said"; return 1; }
     commands "$dir" "$how" "$@" || return 1
+    arm "$dir" "$how" "$@" || return 1
     (cd "$dir" && find . -type f -exec sha256sum -- {} + | sort -k 2) > "$dir.sums"
 }
 # The commands of a model, by way of the cart with its rider: into the folder "$dir/cart".
@@ -174,6 +175,18 @@ commands() { # commands <dir> <how to run> [flags...]
         $how "$dir.broken.exe" check --json --set mistake=$one
     done 2> /dev/null | tr -d '\r' > "$dir/broken.out"
 }
+# The arm with elbow and wrist: what its check says with and without the bones that help, and its files, into "$dir/arm".
+arm() { # arm <dir> <how to run> [flags...]
+    local dir=$1 how=$2 one
+    shift 2
+    mkdir -p "$dir/arm"
+    cyrius build --features rig "$@" docs/examples/models/arm.cyr "$dir.arm.exe" > "$dir.log" 2>&1 || { tail -5 "$dir.log"; return 1; }
+    ! grep 'warning:' "$dir.log" || return 1
+    for one in "check" "check --set help=0" "build arm.glb" "build straight.glb --sampled 60" "pose bend 1.5 bent.glb" "pose bend 1.5 without.glb --set help=0"; do
+        # shellcheck disable=SC2086 # the options are words
+        (cd "$dir/arm" && $how "../../$(basename "$dir").arm.exe" $one)
+    done 2>&1 | grep -v '^[0-9a-f:]*fixme' | tr -d '\r' > "$dir/arm.out"
+}
 # What these files have to be, and what the commands refuse.
 commands_right() { # commands_right <dir>, on this machine
     local dir=$1 i one exe
@@ -181,6 +194,7 @@ commands_right() { # commands_right <dir>, on this machine
     [ "$(find "$dir/cart/film" -name '*.glb' | wc -l)" -eq 6 ] || { echo "not six pictures"; return 1; }
     for i in 001 006; do cmp "$dir/cart/film/$i.glb" "$dir/cart/plain.glb" || { echo "picture $i isn't the model at rest"; return 1; }; done
     for i in 002 003 004 005; do ! cmp -s "$dir/cart/film/$i.glb" "$dir/cart/plain.glb" || { echo "picture $i is at rest"; return 1; }; done
+    diff docs/examples/models/arm.out "$dir/arm.out" || { echo "what the arm says"; return 1; }
     diff tests/broken.out "$dir/broken.out" || { echo "what check says about a broken rig"; return 1; }
     # katachi's own cart, as it is in its release, has the rider twice: the two ends of the movement have to be those.
     grep -v '^include "src/lib.cyr"' "${CYRIUS_HOME:-$HOME/.cyrius}/deps/katachi/$(sed -n '/^\[deps.katachi\]/,/^$/s/^tag = "\(.*\)"/\1/p' cyrius.cyml)/examples/cart.cyr" \
@@ -223,7 +237,7 @@ part_files() {
     ! grep 'warning:' "$OUT/files/read.log" || bad "warnings in the reader with soorat"
     (cd "$OUT/files/elf" && for t in *.txt; do echo "${t%.txt}"; done | xargs ../../../../tests/soorat/build/read) || bad "what soorat reads"
     if [ -z "$validator" ]; then skip gltf_validator; return; fi
-    for t in "$OUT"/files/elf/*.glb "$OUT"/files/elf/cart/*.glb "$OUT"/files/elf/cart/film/*.glb; do
+    for t in "$OUT"/files/elf/*.glb "$OUT"/files/elf/cart/*.glb "$OUT"/files/elf/cart/film/*.glb "$OUT"/files/elf/arm/*.glb; do
         "$validator" -o "$t" > "$t.json" 2> /dev/null || bad "Khronos's validator on $t"
         grep -q '"numErrors": 0' "$t.json" && grep -q '"numWarnings": 0' "$t.json" || bad "Khronos's validator on $t"
     done

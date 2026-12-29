@@ -30,7 +30,8 @@ Errors needn't be looked at: the commands say what went wrong first, and where.
 | `build OUT.glb --plain` | the model alone, as katachi writes it |
 | `pose MOVEMENT SECONDS OUT.glb` | one moment of a movement, as a plain model |
 | `film MOVEMENT PICTURES FOLDER` | several, evenly from its beginning to its end: `001.glb`, `002.glb` and on |
-| `table OUT.cyr`, `check`, `params` | katachi's own, for the model at rest |
+| `check` | what is wrong with the model, as katachi's own check says, and then with its bones, weights and movements ([what it looks for](soft-skin.md#is-it-right)) |
+| `table OUT.cyr`, `params` | katachi's own, for the model at rest |
 
 All take `--set NAME=VALUE` for a parameter, and all but `params` take `--images FOLDER`, as in katachi. The exit code is 0, 1 when the model or a file failed, and 2 when the command line is wrong.
 
@@ -41,4 +42,6 @@ build/cart film duck 6 film
 for i in film/*.glb; do katachi-view "$i" "${i%.glb}.png" --view corner; done
 ```
 
-[cart.cyr](../examples/models/cart.cyr) is a whole model: the mine cart of cyrius-mine-cart, whose rider ducks. With `--set pictures=5` its table has five riders, from standing to ducked, for a game without bones.
+`check` and `params` take `--json`. What `check --json` writes has two lines, each an object: katachi's, with `count` and `problems`, and the rig's, with `rig_count` and `rig_problems`. The exit code is 1 when there is a problem in either.
+
+[arm.cyr](../examples/models/arm.cyr) is an arm in one skin that bends at elbow and wrist. [cart.cyr](../examples/models/cart.cyr) is a whole model: the mine cart of cyrius-mine-cart, whose rider ducks. With `--set pictures=5` its table has five riders, from standing to ducked, for a game without bones.

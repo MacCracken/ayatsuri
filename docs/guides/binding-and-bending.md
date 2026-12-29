@@ -1,6 +1,6 @@
 # Binding and bending
 
-A surface follows the bones of its [rig](bones-and-a-pose.md) once it is bound to them. This is work for making a model, so it is in the second bundle, `dist/ayatsuri-rig.cyr`, which has all of the first in it as well. A program lists
+A surface follows the bones of its [rig](bones-and-a-pose.md) once it is bound to them. Here a part is bound to one bone, or along a line from one to the next. A figure in one closed skin can find its weights [by itself](soft-skin.md). This is work for making a model, so it is in the second bundle, `dist/ayatsuri-rig.cyr`, which has all of the first in it as well. A program lists
 hisab 3.6.0, katachi 0.1.2 and soorat 2.1.0 beside it, and doesn't take `dist/ayatsuri.cyr`.
 
 ## Which bones it follows
@@ -57,7 +57,7 @@ In a pose at rest the mesh is what it was, to the last bit ([ADR 0014](../adr/00
 
 Two things to know:
 
-- **A bend costs volume.** Where the surface goes from one bone to the next it gets thinner. A tube that bends by 90° over 30 cm of its metre loses 5.3 % of its volume.
+- **A bend costs volume.** Where the surface goes from one bone to the next it gets thinner. A tube that bends by 90° over 30 cm of its metre loses 5.3 % of its volume. What helps an elbow is in [a soft skin](soft-skin.md#an-elbow-that-bends-far).
 - **Not every pose can be written.** When a pose folds a face with many corners over itself, such as the lid of a cylinder, katachi refuses it, and the mesh keeps that error ([note 008](../architecture/008-a-folded-face-cant-be-written.md)). Bind a
   lid to one bone, and it can't happen.
 
