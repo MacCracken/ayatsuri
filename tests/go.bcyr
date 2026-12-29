@@ -1,0 +1,137 @@
+# go.bcyr — what a figure of 64 bones costs in a tick, beside what soorat takes for its part: one movement, a fade into
+# another, two in step, an arm over it, and a hundred figures that all fade. `cyrius bench tests` runs it.
+
+include "src/lib.cyr"
+
+const FIGURES = 100;
+
+# A movement in which all 64 bones turn, evenly from key to key, eight keys in a cycle.
+fn busy(r: *AyatsuriRig, name: cstring, seconds: f64, far: f64): *AyatsuriClip {
+    var c: *AyatsuriClip = ayatsuri_clip(r, name, seconds);
+    for (var id = 1; id <= 64; id = id + 1) {
+        for (var i = 0; i < 9; i = i + 1) {
+            var by: f64 = far * f64_from((i % 2) * (1 + id % 3));
+            ayatsuri_key_turn_about(c, id, seconds * f64_from(i) / 8.0, 1.0, f64_from(id % 5), 0.5, by);
+        }
+    }
+    ayatsuri_mark(c, "left", 0.0);
+    ayatsuri_mark(c, "right", seconds / 2.0);
+    ayatsuri_lead(c, 0.0, 0.0, seconds, 0.0);
+    return c;
+}
+
+# Figure `i` of those at `plays`, from 0.
+fn figure(plays, i): *AyatsuriPlay { return plays + i * sizeof(AyatsuriPlay); }
+
+# One tick of a figure, as a game has it: time, the pose, where it is, its marks, and soorat's joints.
+fn turn(f: *AyatsuriPlay, p: *AyatsuriPose, joints) {
+    var place: f64[4];
+    ayatsuri_ticks(f, 1, 60);
+    ayatsuri_show(f, p);
+    ayatsuri_led(f, &place);
+    while (ayatsuri_passed(f) != 0) { }
+    return ayatsuri_joints(p, joints);
+}
+
+# Runs it.
+fn main() {
+    alloc_init();
+    var r: AyatsuriRig;
+    ayatsuri_init(&r);
+    for (var i = 0; i < 64; i = i + 1) {
+        var text: u8[32];
+        fmt_int_buf(i, &text);
+        ayatsuri_bone(&r, &text, (i + 1) / 2, 0.01 * f64_from(i), 0.02 * f64_from(i), 0.0);
+    }
+    var walk: *AyatsuriClip = busy(&r, "walk", 1.0, 20.0);
+    var run: *AyatsuriClip = busy(&r, "run", 0.7, 35.0);
+    var plays = fl_alloc(FIGURES * sizeof(AyatsuriPlay));
+    for (var i = 0; i < FIGURES; i = i + 1) { ayatsuri_play(plays + i * sizeof(AyatsuriPlay), &r); }
+    var f: *AyatsuriPlay = figure(plays, 0);
+    var hand: *AyatsuriPlay = figure(plays, 1);
+    var p: AyatsuriPose;
+    var q: AyatsuriPose;
+    var joints: u8[14336];
+    ayatsuri_pose(&p, &r);
+    ayatsuri_pose(&q, &r);
+
+    # What soorat takes for its part alone: the values between the keys of one movement, and the matrices for drawing.
+    var clip: *SrAnimationClip = ayatsuri_clip_for_soorat(walk);
+    var s: SrSkeleton;
+    var matrices: u8[8192];
+    ayatsuri_joints(&p, &joints);
+    s.joints = &joints;
+    s.joint_count = 64;
+    var b = bench_new("soorat's part: one movement, and matrices");
+    for (var i = 0; i < 2000; i = i + 1) {
+        bench_start(b);
+        SrAnimationClip_sample(clip, &s, f32_from(f64_from(i) * 0.00049));
+        SrSkeleton_compute_joint_matrices(&s, &matrices);
+        bench_stop(b);
+    }
+    bench_report(b);
+    ayatsuri_go(f, walk, 0.0);
+    b = bench_new("64 bones, one movement");
+    for (var i = 0; i < 2000; i = i + 1) {
+        bench_start(b);
+        turn(f, &p, &joints);
+        bench_stop(b);
+    }
+    bench_report(b);
+    ayatsuri_go(f, run, 1000.0);                     # a fade that doesn't end while it is measured
+    b = bench_new("64 bones, in a fade");
+    for (var i = 0; i < 2000; i = i + 1) {
+        bench_start(b);
+        turn(f, &p, &joints);
+        bench_stop(b);
+    }
+    bench_report(b);
+    b = bench_new("64 bones, a fade begins");
+    for (var i = 0; i < 2000; i = i + 1) {
+        bench_start(b);
+        ayatsuri_go(f, walk, 1000.0);
+        bench_stop(b);
+        ayatsuri_ticks(f, 1, 60);
+    }
+    bench_report(b);
+    var clips: i64[2];
+    var w: f64[2];
+    clips[0] = walk;
+    clips[1] = run;
+    w[0] = 0.4;
+    w[1] = 0.6;
+    ayatsuri_go_together(f, &clips, &w, 2, 0.0);
+    b = bench_new("64 bones, two in step");
+    for (var i = 0; i < 2000; i = i + 1) {
+        bench_start(b);
+        turn(f, &p, &joints);
+        bench_stop(b);
+    }
+    bench_report(b);
+    ayatsuri_go(hand, run, 0.0);
+    ayatsuri_ticks(hand, 1, 7);
+    ayatsuri_show(hand, &q);
+    b = bench_new("16 of them half over it");
+    for (var i = 0; i < 2000; i = i + 1) {
+        bench_start(b);
+        ayatsuri_over(&p, &q, 4, 0.5);
+        bench_stop(b);
+    }
+    bench_report(b);
+    for (var i = 0; i < FIGURES; i = i + 1) {
+        ayatsuri_go(plays + i * sizeof(AyatsuriPlay), walk, 0.0);
+        ayatsuri_tick(plays + i * sizeof(AyatsuriPlay), 0.013 * f64_from(i));
+        ayatsuri_go_in_step(plays + i * sizeof(AyatsuriPlay), run, 1000.0);
+    }
+    b = bench_new("100 figures of 64 bones, in fades");
+    for (var i = 0; i < 100; i = i + 1) {
+        bench_start(b);
+        for (var k = 0; k < FIGURES; k = k + 1) { turn(plays + k * sizeof(AyatsuriPlay), &p, &joints); }
+        bench_stop(b);
+    }
+    bench_report(b);
+    return 0;
+}
+
+var r = main();
+sys_exit_group(r);

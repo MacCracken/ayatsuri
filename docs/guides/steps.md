@@ -52,7 +52,7 @@ ayatsuri_key_move(c, pelvis, g.seconds, 0.0, -low, 0.0);
 ayatsuri_steps(c, &g, &legs, 4);
 ```
 
-`ayatsuri_body` makes the skeleton of a mammal on two or four legs, for a mass in kilograms. The last number is how high its hips are; with 0 they are where sharira has them, and that is high: 2.3 m for this horse. Any other rig will do as well, with a limb for each leg.
+`ayatsuri_body` makes the skeleton of a mammal on two or four legs, for a mass in kilograms. The last number is how high its hips are; with 0 they are where sharira has them, and that is high: 2.3 m for this horse. Any other rig will do as well, with a limb for each leg. How high its hips are, `ayatsuri_limb_high(leg)` says.
 
 | Kind | Feet, in this order | At its own size: seconds, stride, speed | A foot is down for |
 |---|---|---|---|

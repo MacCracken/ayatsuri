@@ -1,6 +1,6 @@
 # Getting started with ayatsuri
 
-How to use the library is in [bones and a pose](bones-and-a-pose.md), [movements](movements.md), [binding and bending](binding-and-bending.md), [a soft skin](soft-skin.md), [reaching and steps](steps.md), [files](files.md) and [a model with commands](a-model-with-commands.md). This is for work on ayatsuri itself.
+How to use the library is in [bones and a pose](bones-and-a-pose.md), [movements](movements.md), [binding and bending](binding-and-bending.md), [a soft skin](soft-skin.md), [reaching and steps](steps.md), [several movements in a game](mixing.md), [files](files.md) and [a model with commands](a-model-with-commands.md). This is for work on ayatsuri itself.
 
 ```sh
 cyrius deps --features rig                             # resolve the dependencies, with katachi and sharira for the second bundle
@@ -29,7 +29,7 @@ modules = ["dist/soorat.cyr"]
 
 [deps.ayatsuri]
 git = "https://github.com/MacCracken/ayatsuri.git"
-tag = "0.3.0"
+tag = "0.4.0"
 modules = ["dist/ayatsuri.cyr"]
 ```
 
@@ -62,7 +62,7 @@ modules = ["dist/sharira-f64.cyr"]
 
 [deps.ayatsuri]
 git = "https://github.com/MacCracken/ayatsuri.git"
-tag = "0.3.0"
+tag = "0.4.0"
 modules = ["dist/ayatsuri-rig.cyr"]
 ```
 

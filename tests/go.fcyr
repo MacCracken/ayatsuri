@@ -1,0 +1,204 @@
+# go.fcyr — random figures that do whatever comes to a game's mind: any movement, in any way, at any moment, with ticks
+# of any length and numbers that sometimes are none. No call stops, what is refused changes nothing, every pose is one,
+# marks come once a cycle, and a fade goes from what was shown to what is to come.
+
+include "src/lib.cyr"
+include "tests/tell.cyr"
+
+const CLIPS = 8;
+
+# Says what went wrong: 1.
+fn broken(what: cstring): i64 {
+    print("fuzz: ", 6);
+    println(what);
+    return 1;
+}
+
+# A rig of three to six bones with eight random movements, most of which have marks and lead somewhere.
+fn figure_of(r: *AyatsuriRig, clips: *i64) {
+    ayatsuri_drop(r);
+    var n = 3 + below(4);
+    var text: u8[32];
+    for (var i = 0; i < n; i = i + 1) {
+        fmt_int_buf(i, &text);
+        ayatsuri_bone(r, &text, below(i + 1), within(1.0), within(1.0), within(1.0));
+    }
+    for (var i = 0; i < CLIPS; i = i + 1) {
+        fmt_int_buf(i, &text);
+        var c: *AyatsuriClip = ayatsuri_clip(r, &text, 0.05 + f64_abs(within(2.0)));
+        clips[i] = c;
+        for (var k = below(12); k > 0; k = k - 1) {
+            var id = 1 + below(n);
+            var at: f64 = c.length * f64_from(below(9)) / 8.0;
+            ayatsuri_ease(c, below(5));
+            ayatsuri_key_turn_about(c, id, at, within(1.0), within(1.0), 0.3, within(170.0));
+            if (below(3) == 0) { ayatsuri_key_move(c, id, at, within(0.3), 0.0, within(0.3)); }
+            if (below(6) == 0) { ayatsuri_key_size(c, id, at, 1.0 + within(0.5), 1.0, 1.0); }
+        }
+        if (below(4) != 0) {
+            ayatsuri_mark(c, "left", c.length * f64_from(below(5)) / 4.0);
+            ayatsuri_mark(c, "right", c.length * f64_from(below(5)) / 4.0);
+        }
+        if (below(3) == 0) { ayatsuri_mark(c, "bell", c.length * f64_abs(within(0.999))); }
+        if (below(3) == 0) { ayatsuri_mark(c, "right", 0.0); }
+        if (below(2) == 0) { ayatsuri_lead(c, within(2.0), within(0.1), within(2.0), 0.0); }
+        if (below(5) == 0) { ayatsuri_lead(c, within(2.0), 0.0, within(2.0), within(90.0)); }
+    }
+    return n;
+}
+
+# 1 when every number of the pose is one, and every turn is a turn.
+fn sound(p: *AyatsuriPose): i64 {
+    for (var id = 1; id <= ayatsuri_bones(p.rig); id = id + 1) {
+        var x: *f64 = _ayatsuri_f64s(_ayatsuri_change_at(p, id));
+        for (var k = 0; k < 10; k = k + 1) { if (!(f64_abs(x[k]) < 1000.0)) { return 0; } }
+        if (x[3] * x[3] + x[4] * x[4] + x[5] * x[5] + x[6] * x[6] < 0.5) { return 0; }
+        if (!(x[7] > 0.0 && x[8] > 0.0 && x[9] > 0.0)) { return 0; }
+    }
+    return 1;
+}
+
+# A number of seconds: mostly a tick of a game, sometimes nothing, a lot, or none.
+fn some_time(): f64 {
+    var k = below(30);
+    var zero: f64 = 0.0;
+    if (k == 0) { return odd(); }
+    if (k == 1) { return zero; }
+    if (k == 2) { return f64_abs(within(50.0)); }
+    return f64_abs(within(0.05));
+}
+
+# How many times each mark of what plays comes by in this tick, by counting whole cycles, against what is told. The
+# count may be one more or less at both ends, where a microsecond decides.
+fn told_right(f: *AyatsuriPlay, before, cycles): i64 {
+    var many = 0;
+    if (cycles - before > 1000) { return 1; }        # they would all be told, but that takes its time
+    while (ayatsuri_passed(f) != 0) {
+        many = many + 1;
+        if (many > 10000000) { return 0; }
+    }
+    var c: *AyatsuriClip = ayatsuri_playing(f);
+    if (c == 0) { return many == 0; }
+    var marks = ayatsuri_marks(c);
+    return many >= (cycles - before - 1) * marks && many <= (cycles - before + 1) * marks + marks;
+}
+
+# One figure in a game of 200 ticks: 0 when all is well.
+fn game(r: *AyatsuriRig, clips: *i64, done: *i64): i64 {
+    var f: AyatsuriPlay;
+    var p: AyatsuriPose;
+    var q: AyatsuriPose;
+    if (ayatsuri_play(&f, r) + ayatsuri_pose(&p, r) + ayatsuri_pose(&q, r) != 0) { return broken("no play"); }
+    var wrong = 0;
+    for (var i = 0; i < 200 && wrong == 0; i = i + 1) {
+        if (below(6) == 0) {
+            var was: *AyatsuriClip = ayatsuri_playing(&f);
+            var k = below(9);
+            var c = clips[below(CLIPS)];
+            var fade: f64 = some_time();
+            var ok = 0;
+            var place: f64[4];
+            var there: f64[4];
+            var some: i64[4];
+            var w: f64[4];
+            for (var j = 0; j < 4; j = j + 1) {
+                some[j] = clips[below(CLIPS)];
+                w[j] = f64_abs(within(1.0));
+                if (below(30) == 0) { w[j] = odd(); }
+            }
+            ayatsuri_show(&f, &p);
+            ayatsuri_led(&f, &place);
+            if (k < 3) { ok = ayatsuri_go(&f, c, fade); }
+            if (k == 3) { ok = ayatsuri_go_once(&f, c, fade); }
+            if (k == 4) { ok = ayatsuri_go_in_step(&f, c, fade); }
+            if (k == 5 || k == 6) { ok = ayatsuri_go_together(&f, &some, &w, 1 + below(4), fade); }
+            if (k == 7) {
+                var times: f64 = f64_abs(within(3.0));
+                if (below(10) == 0) { times = odd(); }
+                ok = ayatsuri_speed(&f, times);
+            }
+            if (k == 8) { ok = ayatsuri_go(&f, 0, fade); }
+            ayatsuri_show(&f, &q);
+            ayatsuri_led(&f, &there);
+            var bones = ayatsuri_bones(r) * sizeof(AyatsuriChange);
+            var a: *AyatsuriBuf = _ayatsuri_changes(&p);
+            var b: *AyatsuriBuf = _ayatsuri_changes(&q);
+            # What is refused changes nothing, and neither does a fade that has just begun.
+            if (ok != 0 || (k != 7 && fade > 0.000001)) {
+                if (memeq(a.ptr, b.ptr, bones) == 0) { wrong = broken("a pose that jumps"); }
+            }
+            if (ok != 0 && ayatsuri_playing(&f) != was) { wrong = broken("a refused movement that plays"); }
+            var far: f64 = 1.0 + f64_abs(place[0]) + f64_abs(place[2]);
+            if (!(f64_abs(place[0] - there[0]) + f64_abs(place[2] - there[2]) <= 0.000001 * far)) {
+                wrong = broken("a figure that jumps");
+            }
+            if (ok == 0) { done[0] = done[0] + 1; }
+        }
+        if (below(20) == 0) {
+            var w: f64[4];
+            for (var j = 0; j < 4; j = j + 1) { w[j] = f64_abs(within(1.0)); }
+            ayatsuri_weigh(&f, &w);
+        }
+        var before = ayatsuri_cycles(&f);
+        var by: f64 = some_time();
+        var bad = ayatsuri_tick(&f, by);
+        if (bad != 0 && by >= 0.0 && by < 1000.0) { wrong = broken("a tick that is refused"); }
+        if (bad == 0 && told_right(&f, before, ayatsuri_cycles(&f)) == 0) {
+            wrong = broken("marks that come too often");
+        }
+        if (ayatsuri_show(&f, &p) != 0 || sound(&p) == 0) { wrong = broken("a pose that is none"); }
+        var c: *AyatsuriClip = ayatsuri_playing(&f);
+        if (c != 0) {
+            var now: f64 = ayatsuri_seconds(&f);
+            if (!(now >= -0.000000000001 && now <= c.length)) { wrong = broken("a time outside of its movement"); }
+        }
+        var at: f64[4];
+        ayatsuri_led(&f, &at);
+        if (!(f64_abs(at[0]) + f64_abs(at[1]) + f64_abs(at[2]) < 100000000.0 && at[3] >= 0.0 && at[3] <= 360.0)) {
+            wrong = broken("a place that is none");
+        }
+        # And what can be done with poses.
+        if (below(4) == 0) {
+            var from: i64[2];
+            var w: f64[2];
+            from[0] = &p;
+            from[1] = &q;
+            w[0] = f64_abs(within(1.0));
+            w[1] = f64_abs(within(1.0));
+            if (below(20) == 0) { w[1] = odd(); }
+            ayatsuri_mix(&q, &from, &w, 2);
+            ayatsuri_over(&q, &p, below(ayatsuri_bones(r) + 2), f64_abs(within(1.1)));
+            ayatsuri_add(&q, &p, below(ayatsuri_bones(r) + 2), within(2.0));
+            q.error = AYATSURI_ERR_NONE;
+            if (sound(&q) == 0) { wrong = broken("a mix that is none"); }
+            ayatsuri_rest(&q);
+        }
+    }
+    ayatsuri_play_drop(&f);
+    ayatsuri_pose_drop(&p);
+    ayatsuri_pose_drop(&q);
+    return wrong;
+}
+
+# Runs it: 1 when something went wrong.
+fn main() {
+    alloc_init();
+    var r: AyatsuriRig;
+    var clips: i64[CLIPS];
+    var done: i64[1];
+    done[0] = 0;
+    ayatsuri_init(&r);
+    for (var i = 0; i < 150; i = i + 1) {
+        figure_of(&r, &clips);
+        if (ayatsuri_error(&r) != AYATSURI_ERR_NONE) { return broken(ayatsuri_error_text(ayatsuri_error(&r))); }
+        if (game(&r, &clips, &done) == 1) { return 1; }
+    }
+    ayatsuri_drop(&r);
+    print("fuzz: 150 figures did ", 22);
+    fmt_int(done[0]);
+    println(" things in 30,000 ticks, and none of them jumped, stopped or fell apart");
+    return 0;
+}
+
+var r = main();
+sys_exit_group(r);

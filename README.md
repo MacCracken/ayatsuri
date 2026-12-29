@@ -2,7 +2,7 @@
 
 **ayatsuri** (操り, Japanese: working a puppet by its strings) is a [Cyrius](https://github.com/MacCracken/cyrius) library that gives a model bones, bends its surface with them, and makes, mixes and exports its movements.
 
-> **Status: 0.3.0.** A rig with movements, bound to a [katachi](https://github.com/MacCracken/katachi) model part by part or [by its shape](docs/guides/soft-skin.md), as pictures, as a glTF file with bones, and for playing in a game. Hands [reach and feet step](docs/guides/steps.md). Mixing is to come ([roadmap](docs/development/roadmap.md)).
+> **Status: 0.4.0.** A rig with movements, bound to a [katachi](https://github.com/MacCracken/katachi) model part by part or [by its shape](docs/guides/soft-skin.md), as pictures, as a glTF file with bones, and for playing in a game. Hands [reach and feet step](docs/guides/steps.md), and movements [fade, go in step and lie over each other](docs/guides/mixing.md). What comes next is in the [roadmap](docs/development/roadmap.md).
 > Until 1.0.0 names may change.
 
 ![Five blocky figures in a row, standing on the right and ducked on the left](docs/images/riders.png)
@@ -21,7 +21,7 @@ modules = ["dist/soorat.cyr"]
 
 [deps.ayatsuri]
 git = "https://github.com/MacCracken/ayatsuri.git"
-tag = "0.3.0"
+tag = "0.4.0"
 modules = ["dist/ayatsuri.cyr"]
 ```
 
@@ -96,15 +96,30 @@ In six gaits a foot that is down is never farther than 0.6 mm from where it was 
 
 This half is for making, and has a [bundle of its own](docs/adr/0004-two-bundles.md), `dist/ayatsuri-rig.cyr`.
 
-## What it is to be
+## In a game
 
-In a game the other half runs: which movements play, how much of each,
-and the matrices to draw with. It has a bundle of its own, without a modeler in it.
+The other half runs there. It has a bundle of its own, `dist/ayatsuri.cyr`, without a modeler in it: which movement plays, how it goes over into the next, and where that takes the figure.
+
+```cyrius
+ayatsuri_play(&f, &r);                                                # once for every figure
+ayatsuri_go(&f, walk, 0.0);                                           # it walks from now on
+...
+ayatsuri_ticks(&f, 1, 60);                                            # in every tick: a sixtieth of a second passes,
+ayatsuri_show(&f, &p);                                                # this is the pose,
+ayatsuri_led(&f, &place);                                             # and here the figure is
+...
+ayatsuri_go_in_step(&f, run, 0.4);                                    # it breaks into a run, with the foot that is next
+ayatsuri_over(&p, &wave, arm, 1.0);                                   # and its arm waves meanwhile
+```
+
+![A person in twelve moments: walking, running, waving while running, and standing](docs/images/person.png)
+
+A fade plays only the new movement, and goes on at first as the figure was moving. Marks tell when a foot comes down. After a million ticks the time is exact, and a million strides are a million strides. See [several movements in a game](docs/guides/mixing.md) and [stroll.cyr](docs/examples/stroll.cyr).
 
 ## What it promises
 
 - **The same bytes** for a file on x86_64, aarch64 and Windows, and the same bits for a pose in a game.
-- **Right within 1 ulp** of each formula's exact value, for the numbers it gets ([note](docs/architecture/007-what-f32-joints-cost.md)). Time will be counted and never summed up, so nothing drifts after an hour.
+- **Right within 1 ulp** of each formula's exact value, for the numbers it gets ([note](docs/architecture/007-what-f32-joints-cost.md)). Time is a sum in 32 digits, so nothing drifts after an hour.
 - **At rest nothing moves**: a rig in its rest pose gives the model back, bit for bit.
 - **Files that others read**: glTF 2.0, tried with more than one reader.
 

@@ -23,7 +23,7 @@ while (name != 0) {                                              # and these mar
 ayatsuri_go_in_step(&f, run, 0.4);
 ```
 
-[stroll.cyr](../examples/stroll.cyr) is a whole program, and [person.cyr](../examples/models/person.cyr) the one that made the pictures. From tick to tick nothing is allocated.
+[stroll.cyr](../examples/stroll.cyr) is a whole program, and [person.cyr](../examples/models/person.cyr) the one that made the pictures. From tick to tick nothing is allocated, and `ayatsuri_play_drop(&f)` gives back what a play holds.
 
 ## From one movement to the next
 
@@ -45,7 +45,7 @@ In a fade from a walk into standing the feet slide. Keep it short. For a slow ch
 
 - **Give the ticks as they come.** `ayatsuri_ticks(f, n, rate)` is for a clock that counts, and `ayatsuri_tick(f, seconds)` for one that measures. Both add up without drifting: after a million ticks the time is the nearest number to the exact sum ([ADR 0025](../adr/0025-time-is-a-long-sum-and-steps-lie-between-marks.md)).
 - **What happens at a time happens in the tick that gets there.** A fade of 0.1 s is over in the sixth tick of a sixtieth.
-- `ayatsuri_playing(f)`, `ayatsuri_seconds(f)` and `ayatsuri_cycles(f)` say what plays, at which second it is, and how many times it was through.
+- `ayatsuri_playing(f)`, `ayatsuri_seconds(f)` and `ayatsuri_cycles(f)` say what plays, at which second it is, and how many times it was through, and `ayatsuri_fading(f)` whether it is still going over.
 
 ## Marks
 
@@ -53,7 +53,7 @@ In a fade from a walk into standing the feet slide. Keep it short. For a slow ch
 ayatsuri_mark(blow, "hits", 0.18);                               # when the movement is made
 ```
 
-`ayatsuri_passed` gives the names of the marks that came by in the last tick, one after the other, and 0 when there are no more: the sound of a step, the moment in which a blow hits. Each comes by once in every cycle, however long the ticks are. Ask before you go over to another movement.
+`ayatsuri_passed` gives the names of the marks that came by in the last tick, one after the other, and 0 when there are no more: the sound of a step, the moment in which a blow hits. Each comes by once in every cycle, however long the ticks are. Ask before you go over to another movement. Which marks a movement has, `ayatsuri_marks(c)`, `ayatsuri_mark_name(c, i)` and `ayatsuri_mark_time(c, i)` say.
 
 `ayatsuri_steps` gives every foot a mark with its name where it is put down. Movements that share marks can go in step, when these come in the same order. Those of a walk, a trot and a canter do. A gallop's feet come in another order, and `AYATSURI_ERR_STEP` says so. Then it is `ayatsuri_go`.
 

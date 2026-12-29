@@ -12,7 +12,7 @@ this, and nothing here blocks it.
 | **0.1.0** | A rig, and movements in a file | M1 and M2 | released 2026-12-29 |
 | **0.2.0** | Soft skin | M3 | released 2026-12-29 |
 | **0.3.0** | Movement by rules | M4 | released 2026-12-29 |
-| **0.4.0** | Mixing | M5 | |
+| **0.4.0** | Mixing | M5 | ready 2026-12-29 |
 | **0.5.0** | Ready for the frontend | M6, ayatsuri's half | |
 | **0.6.0** | In the engine | M7 | after kiran's port |
 | **0.9.0** | Hardening | | |
@@ -34,7 +34,7 @@ What a phase waits for that isn't in our hands. None of it is worked on from her
 | **W8** Draw a bent model (R4) | soorat | 7.2 | not planned there |
 | **W9** ✅ A writer that carries numbers for each vertex (R3) | katachi 0.1.1 | — | open since 2026-12-29: katachi 0.1.2 has it, too |
 
-**What needs what here.** 0.4.0, mixing, needs only the phases 1.1 and 2.1, which are done. 0.5.0 needs nothing of it, but waits for a decision (W5).
+**What needs what here.** 0.5.0 waits for a decision (W5), and 0.6.0 for kiran's port (W7). It needs 0.4.0 and not 0.5.0.
 
 ## 0.1.0 — A rig, and movements in a file
 
@@ -112,10 +112,9 @@ For games, so all of it is in the first bundle, which has no katachi in it.
 - [x] **5.5 Parts of the body, and movements on top** (2026-12-29). `ayatsuri_over` and `ayatsuri_add`. Bones outside of the part keep their bits, nothing of it changes nothing, and what is put on top and taken away again leaves the same joints.
 - [x] **5.6 Where a movement leads** (2026-12-29, ADR 0025). A million strides of 1.4 m are 1,400,000 m, to the last bit, and a million around a curve are within 1e-14 m of their circle. A fade between walk and run covers half of the one way and half of the other. A foot that is down stays within 0.56 mm of its place in the world.
 - [x] **A person who walks, runs and waves** (2026-12-29), the goal of this release. A second player in Python reads the three movements from the finished file and plays them by these rules in 45 digits: 72 poses agree within 1.3e-7, and all 13 feet come down in the same ticks.
-- [ ] **5.7 What it costs.** One character with 64 bones that fades between two movements, and a hundred.
-  - *Done when* the times are recorded beside those of soorat's own part (0.15 ms for one, by its record of 2.0.1), and nothing is allocated from tick to tick.
-  - *Waits for* 5.5.
-- [ ] **Release 0.4.0**
+- [x] **5.7 What it costs** (2026-12-29, `tests/go.bcyr`). A figure of 64 bones takes 54 µs in a tick with one movement, soorat's joints included, and 72 µs in a fade. soorat's part alone, one movement and the matrices for drawing, takes 72 µs beside it. A hundred figures that all fade take 7.2 ms, and with matrices about 10, of a frame's 16.7. Nothing is
+      allocated from tick to tick, nor when a fade begins.
+- [ ] **Release 0.4.0**: everything is ready, tried through a tag in a clone. It waits for the maintainer to push and tag it
 
 ## 0.5.0 — Ready for the frontend
 

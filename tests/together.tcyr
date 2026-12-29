@@ -334,6 +334,33 @@ fn main() {
     assert_eq(ayatsuri_go_in_step(&f, walk, 0.0), 0, "from rest");
     assert(ayatsuri_seconds(&f) == 0.0, "it begins at its beginning");
 
+    test_group("without asking for memory");
+    # Every kind of change and a hundred ticks after each, while any request for memory would be refused.
+    clips[0] = walk;
+    clips[1] = run;
+    w[0] = 0.5;
+    w[1] = 0.5;
+    fl_fail_after(0);
+    var refused = 0;
+    for (var i = 0; i < 60; i = i + 1) {
+        var ok = 0;
+        if (i % 6 == 0) { ok = ayatsuri_go(&f, walk, 0.3); }
+        if (i % 6 == 1) { ok = ayatsuri_go_in_step(&f, run, 0.3); }
+        if (i % 6 == 2) { ok = ayatsuri_go_together(&f, &clips, &w, 2, 0.3); }
+        if (i % 6 == 3) { ok = ayatsuri_weigh(&f, &w); }
+        if (i % 6 == 4) { ok = ayatsuri_go_once(&f, limp, 0.3); }
+        if (i % 6 == 5) { ok = ayatsuri_go(&f, 0, 0.3); }
+        for (var k = 0; k < 100; k = k + 1) {
+            var place: f64[4];
+            ok = ok + ayatsuri_ticks(&f, 1, 60) + ayatsuri_show(&f, &p);
+            ayatsuri_led(&f, &place);
+            while (ayatsuri_passed(&f) != 0) { }
+        }
+        if (ok != 0) { refused = refused + 1; }
+    }
+    fl_fail_after(-1);
+    assert_eq(refused, 0, "nothing in a tick asks for any, nor does a fade");
+
     ayatsuri_play_drop(&f);
     ayatsuri_pose_drop(&p);
     ayatsuri_drop(&r);
