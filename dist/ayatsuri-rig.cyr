@@ -7,6 +7,7 @@
 # Requires (compile-verified; the leaves of dist/ayatsuri-rig.deps):
 include "lib/float_text.cyr"
 include "lib/io.cyr"
+include "lib/args.cyr"
 
 # --- error.cyr ---
 
@@ -2508,4 +2509,348 @@ fn ayatsuri_save_sampled(s: *AyatsuriSkin, path: cstring, rate): i64 {
     memset(&out, 0, sizeof(AyatsuriBuf));
     ayatsuri_glb_sampled(s, &out, rate);
     return _ayatsuri_keep(s, &out, path);
+}
+
+# --- run.cyr ---
+
+# run.cyr — the commands of a model with bones and movements. Its program ends with
+#
+#     var r = ayatsuri_main("rider", &declare, &build);
+#     sys_exit_group(r);
+#
+# where `declare(p)` declares its parameters, as for katachi, and `build(m, r, s, p)` makes its parts in the mesh m, its
+# bones and movements in the rig r, and binds them with the skin s:
+#
+#     rider build OUT.glb [--sampled N]                the model with its bones and movements (ayatsuri_save), or with
+#                                                      N straight keys a second, for Blender (ayatsuri_save_sampled)
+#     rider build OUT.glb --plain                      the model alone, as katachi writes it
+#     rider pose MOVEMENT SECONDS OUT.glb              one moment of a movement, as a plain model
+#     rider film MOVEMENT PICTURES FOLDER              several of them, from its beginning to its end: 001.glb and on
+#     rider params, rider check, rider table OUT.cyr   katachi's own commands, for the model at rest
+#
+# All of them take --set NAME=VALUE for a parameter, and those that make the model --images FOLDER, as in katachi.
+#
+# The exit code is 0, 1 when the model or a file failed, and 2 when the command line is wrong.
+
+# Room for a KatachiMesh or a KatachiParams, whose size this bundle can't know: tests/run.tcyr compares.
+const _AYATSURI_ROOM = 4096;
+
+# What the command line says. command: its first word. movement, time, path: the words after it. pictures: how many.
+struct AyatsuriOrder {
+    title: cstring; command: cstring; movement; time: f64; path; pictures; plain; rate; folder;
+}
+
+fn _ayatsuri_warn(s: cstring): i64 { return eprint(s, strlen(s)); }
+fn _ayatsuri_tell(s: cstring): i64 { return print(s, strlen(s)); }
+
+# Says on the error output what is wrong, with `about` behind it unless that is 0: 1.
+fn _ayatsuri_complain(o: *AyatsuriOrder, what: cstring, about: cstring): i64 {
+    _ayatsuri_warn(o.title);
+    _ayatsuri_warn(": ");
+    _ayatsuri_warn(what);
+    if (about != 0) {
+        _ayatsuri_warn(": ");
+        _ayatsuri_warn(about);
+    }
+    _ayatsuri_warn("\n");
+    return 1;
+}
+
+# One line of the help: how a command is written, behind `first`.
+fn _ayatsuri_line(first: cstring, title: cstring, words: cstring): i64 {
+    _ayatsuri_warn(first);
+    _ayatsuri_warn(title);
+    _ayatsuri_warn(words);
+    return _ayatsuri_warn("\n");
+}
+
+# Says how the commands are written: 2.
+fn _ayatsuri_usage(title: cstring): i64 {
+    _ayatsuri_line("usage: ", title, " build OUT.glb [--plain | --sampled KEYS_A_SECOND]");
+    _ayatsuri_line("       ", title, " pose MOVEMENT SECONDS OUT.glb");
+    _ayatsuri_line("       ", title, " film MOVEMENT PICTURES FOLDER");
+    _ayatsuri_line("       ", title, " table OUT.cyr");
+    _ayatsuri_line("       ", title, " check [--json]");
+    _ayatsuri_line("       ", title, " params [--json]");
+    _ayatsuri_warn("all take --set NAME=VALUE, and all but params --images FOLDER: from where the model's");
+    _ayatsuri_warn(" pictures are looked for\n");
+    return 2;
+}
+
+# ── what is wrong ───────────────────────────────────────────────────────────────────────────────────────────────────
+
+# Says the first thing that went wrong while the model was made, and where: 1, or 0 when nothing did.
+fn _ayatsuri_failed(o: *AyatsuriOrder, m, r: *AyatsuriRig, s: *AyatsuriSkin, p): i64 {
+    if (katachi_params_error(p) != 0) {
+        return _ayatsuri_complain(o, katachi_error_text(katachi_params_error(p)), 0);
+    }
+    if (katachi_error(m) != 0) {
+        var about = katachi_part_name(m, katachi_error_part(m));
+        if (katachi_error_image(m) != 0) { about = katachi_error_image(m); }
+        return _ayatsuri_complain(o, katachi_error_text(katachi_error(m)), about);
+    }
+    if (r.error != AYATSURI_ERR_NONE) {
+        var about = r.lost;
+        if (about == 0) { about = r.within; }
+        return _ayatsuri_complain(o, ayatsuri_error_text(r.error), about);
+    }
+    if (s.error != AYATSURI_ERR_NONE) {
+        return _ayatsuri_complain(o, ayatsuri_error_text(s.error), katachi_part_name(m, s.error_part));
+    }
+    return 0;
+}
+
+# ── the commands ────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# Says what a count is of: "2 bones".
+fn _ayatsuri_tell_count(n, one: cstring, more: cstring): i64 {
+    var t: u8[32];
+    fmt_int_buf(n, &t);
+    _ayatsuri_tell(&t);
+    _ayatsuri_tell(" ");
+    if (n == 1) { return _ayatsuri_tell(one); }
+    return _ayatsuri_tell(more);
+}
+
+# Writes the model: with its bones and movements when it has a skin, else as katachi does. The exit code.
+fn _ayatsuri_do_build(o: *AyatsuriOrder, m, r: *AyatsuriRig, s: *AyatsuriSkin, p): i64 {
+    var bare = o.plain == 1 || s.mesh == 0;
+    if (bare == 1) { katachi_save(m, o.path, 0); }
+    elif (o.rate > 0) { ayatsuri_save_sampled(s, o.path, o.rate); }
+    else { ayatsuri_save(s, o.path); }
+    if (_ayatsuri_failed(o, m, r, s, p) == 1) { return 1; }
+    _ayatsuri_tell(o.path);
+    _ayatsuri_tell(": ");
+    _ayatsuri_tell_count(katachi_parts(m), "part", "parts");
+    if (bare == 0) {
+        _ayatsuri_tell(", ");
+        _ayatsuri_tell_count(ayatsuri_bones(r), "bone", "bones");
+        _ayatsuri_tell(", ");
+        _ayatsuri_tell_count(ayatsuri_clips(r), "movement", "movements");
+    }
+    println("");
+    return 0;
+}
+
+# The movement that the command line names, or 0 when there is none: then it says which ones there are.
+fn _ayatsuri_which(o: *AyatsuriOrder, r: *AyatsuriRig): *AyatsuriClip {
+    var c: *AyatsuriClip = ayatsuri_clip_find(r, o.movement);
+    if (c != 0) { return c; }
+    _ayatsuri_complain(o, "there is no such movement", o.movement);
+    if (ayatsuri_clips(r) > 0) { _ayatsuri_warn("there are:\n"); }
+    for (var i = 1; i <= ayatsuri_clips(r); i = i + 1) {
+        _ayatsuri_warn("    ");
+        _ayatsuri_warn(ayatsuri_clip_name(ayatsuri_clip_at(r, i)));
+        _ayatsuri_warn("\n");
+    }
+    return 0;
+}
+
+# Writes the model as it is after `time` seconds of the movement to `path`: 1, or 0 when something went wrong, which it
+# has said then.
+fn _ayatsuri_moment(o: *AyatsuriOrder, m, s: *AyatsuriSkin, c: *AyatsuriClip, time: f64, path: cstring): i64 {
+    var pose: AyatsuriPose;
+    ayatsuri_pose(&pose, c.rig);
+    ayatsuri_at(c, time, &pose);
+    var bad = ayatsuri_pose_error(&pose);
+    if (bad == AYATSURI_ERR_NONE) { bad = ayatsuri_bend(s, AYATSURI_ALL, &pose); }
+    ayatsuri_pose_drop(&pose);
+    if (bad != AYATSURI_ERR_NONE) {
+        _ayatsuri_complain(o, ayatsuri_error_text(bad), o.movement);
+        return 0;
+    }
+    if (katachi_save(m, path, 0) == 0) { return 1; }
+    _ayatsuri_complain(o, katachi_error_text(katachi_error(m)), path);
+    return 0;
+}
+
+# One moment of a movement: the exit code.
+fn _ayatsuri_do_pose(o: *AyatsuriOrder, m, r: *AyatsuriRig, s: *AyatsuriSkin): i64 {
+    var c: *AyatsuriClip = _ayatsuri_which(o, r);
+    if (c == 0) { return 1; }
+    if (!(o.time <= c.length)) {
+        _ayatsuri_complain(o, "the movement is over by then", o.movement);
+        return 1;
+    }
+    if (_ayatsuri_moment(o, m, s, c, o.time, o.path) == 0) { return 1; }
+    println(o.path);
+    return 0;
+}
+
+# Several, from the beginning to the end: the exit code.
+fn _ayatsuri_do_film(o: *AyatsuriOrder, m, r: *AyatsuriRig, s: *AyatsuriSkin): i64 {
+    var c: *AyatsuriClip = _ayatsuri_which(o, r);
+    if (c == 0) { return 1; }
+    var n = strlen(o.path);
+    var path = fl_alloc(n + 16);
+    if (path == 0) { return _ayatsuri_complain(o, ayatsuri_error_text(AYATSURI_ERR_MEMORY), 0); }
+    if (xmkdir_p(o.path, 493) < 0) {                 # rwxr-xr-x
+        fl_free(path);
+        return _ayatsuri_complain(o, "there can't be such a folder", o.path);
+    }
+    memcpy(path, o.path, n);
+    memcpy(path + n, "/000.glb", 9);
+    var ok = 1;
+    for (var i = 0; i < o.pictures && ok == 1; i = i + 1) {
+        var number = i + 1;
+        store8(path + n + 1, 48 + number / 100);
+        store8(path + n + 2, 48 + number / 10 % 10);
+        store8(path + n + 3, 48 + number % 10);
+        ok = _ayatsuri_moment(o, m, s, c, c.length * f64_from(i) / f64_from(o.pictures - 1), path);
+    }
+    fl_free(path);
+    if (ok == 0) { return 1; }
+    _ayatsuri_tell(o.path);
+    _ayatsuri_tell(": ");
+    _ayatsuri_tell_count(o.pictures, "picture", "pictures");
+    _ayatsuri_tell(" of ");
+    println(o.movement);
+    return 0;
+}
+
+# ── the command line ────────────────────────────────────────────────────────────────────────────────────────────────
+
+# The model's own function, for _ayatsuri_bare.
+var _ayatsuri_model = 0;
+
+# The model as katachi's commands want it: without its rig, which is made and dropped.
+fn _ayatsuri_bare(m, p): i64 {
+    var r: AyatsuriRig;
+    var s: AyatsuriSkin;
+    ayatsuri_init(&r);
+    memset(&s, 0, sizeof(AyatsuriSkin));
+    fncall4(_ayatsuri_model, m, &r, &s, p);
+    ayatsuri_skin_drop(&s);
+    return ayatsuri_drop(&r);
+}
+
+# Puts the number that the text says to `out`: digits, and a point with more digits. 1, or 0 when it says anything else.
+fn _ayatsuri_number(s, out: *f64): i64 {
+    var points = 0;
+    var digits = 0;
+    for (var i = 0; load8(s + i) != 0; i = i + 1) {
+        var c = load8(s + i);
+        if (c == 46) { points = points + 1; } elif (c >= 48 && c <= 57) { digits = digits + 1; } else { return 0; }
+    }
+    if (digits == 0 || points > 1) { return 0; }
+    out[0] = f64_parse(s);
+    return 1;
+}
+
+# The whole number that the text says, or -1 when it says none up to 1000.
+fn _ayatsuri_whole(s): i64 {
+    var x: f64[1];
+    if (_ayatsuri_number(s, &x) == 0) { return -1; }
+    if (!(x[0] >= 0.0 && x[0] <= 1000.0)) { return -1; }
+    if (f64_from(f64_to(x[0])) != x[0]) { return -1; }
+    return f64_to(x[0]);
+}
+
+# Reads the words from the third on into `o`, and the parameters into `p`: 0, or 2 when they are wrong, which it has
+# said then.
+fn _ayatsuri_words(o: *AyatsuriOrder, p): i64 {
+    var place = 0;                                   # how many words have found theirs
+    var build = streq(o.command, "build");
+    var pose = streq(o.command, "pose");
+    var x: f64[1];
+    var i = 2;
+    while (i < argc()) {
+        var word = argv(i);
+        var more = i + 1 < argc();
+        if (streq(word, "--set") == 1 && more == 1) {
+            i = i + 1;
+            var bad = katachi_set(p, argv(i));
+            if (bad != 0) {
+                _ayatsuri_complain(o, katachi_error_text(bad), argv(i));
+                return 2;
+            }
+        } elif (streq(word, "--images") == 1 && more == 1) {
+            i = i + 1;
+            o.folder = argv(i);
+        } elif (build == 1 && streq(word, "--plain") == 1 && o.rate == 0) { o.plain = 1; }
+        elif (build == 1 && streq(word, "--sampled") == 1 && more == 1 && o.plain == 0) {
+            i = i + 1;
+            o.rate = _ayatsuri_whole(argv(i));
+            if (o.rate < 1) { return _ayatsuri_usage(o.title); }
+        } elif (load8(word) == 45) { return _ayatsuri_usage(o.title); }          # an option that isn't one
+        elif (build == 1 && place == 0) {
+            o.path = word;
+            place = 3;
+        } elif (build == 0 && place == 0) {
+            o.movement = word;
+            place = 1;
+        } elif (place == 1) {
+            if (pose == 1) {
+                if (_ayatsuri_number(word, &x) == 0) { return _ayatsuri_usage(o.title); }
+                o.time = x[0];
+            } else {
+                o.pictures = _ayatsuri_whole(word);
+                if (o.pictures < 2 || o.pictures > 999) { return _ayatsuri_usage(o.title); }
+            }
+            place = 2;
+        } elif (place == 2) {
+            o.path = word;
+            place = 3;
+        } else { return _ayatsuri_usage(o.title); }
+        i = i + 1;
+    }
+    if (place != 3) { return _ayatsuri_usage(o.title); }
+    return 0;
+}
+
+# Makes the model and does what the command says: the exit code.
+fn _ayatsuri_make(o: *AyatsuriOrder, m, p): i64 {
+    var r: AyatsuriRig;
+    var s: AyatsuriSkin;
+    ayatsuri_init(&r);
+    memset(&s, 0, sizeof(AyatsuriSkin));
+    katachi_init(m);
+    katachi_images_in(m, o.folder);
+    fncall4(_ayatsuri_model, m, &r, &s, p);
+    var code = _ayatsuri_failed(o, m, &r, &s, p);
+    if (code == 0) {
+        if (streq(o.command, "build") == 1) { code = _ayatsuri_do_build(o, m, &r, &s, p); }
+        elif (streq(o.command, "pose") == 1) { code = _ayatsuri_do_pose(o, m, &r, &s); }
+        else { code = _ayatsuri_do_film(o, m, &r, &s); }
+    }
+    ayatsuri_skin_drop(&s);
+    ayatsuri_drop(&r);
+    katachi_drop(m);
+    return code;
+}
+
+# Runs the model called `title`: the exit code. `declare` and `build` are the addresses of its two functions; the first
+# may be 0.
+fn ayatsuri_main(title: cstring, declare, build): i64 {
+    alloc_init();
+    args_init();
+    _ayatsuri_model = build;
+    var o: AyatsuriOrder;
+    memset(&o, 0, sizeof(AyatsuriOrder));
+    o.title = title;
+    if (argc() < 2) { return _ayatsuri_usage(title); }
+    o.command = argv(1);
+    if (streq(o.command, "params") == 1 || streq(o.command, "check") == 1 || streq(o.command, "table") == 1) {
+        return katachi_main(title, declare, &_ayatsuri_bare);
+    }
+    if (streq(o.command, "build") == 0 && streq(o.command, "pose") == 0 && streq(o.command, "film") == 0) {
+        return _ayatsuri_usage(title);
+    }
+    var m = fl_alloc(_AYATSURI_ROOM);
+    var p = fl_alloc(_AYATSURI_ROOM);
+    if (m == 0 || p == 0) { return _ayatsuri_complain(&o, ayatsuri_error_text(AYATSURI_ERR_MEMORY), 0); }
+    memset(m, 0, _AYATSURI_ROOM);
+    memset(p, 0, _AYATSURI_ROOM);
+    katachi_params_init(p);
+    if (declare != 0) { fncall1(declare, p); }
+    var code = 0;
+    if (katachi_params_error(p) != 0) {
+        code = _ayatsuri_complain(&o, katachi_error_text(katachi_params_error(p)), 0);
+    }
+    if (code == 0) { code = _ayatsuri_words(&o, p); }
+    if (code == 0) { code = _ayatsuri_make(&o, m, p); }
+    katachi_params_drop(p);
+    fl_free(m);
+    fl_free(p);
+    return code;
 }

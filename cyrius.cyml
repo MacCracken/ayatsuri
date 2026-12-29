@@ -39,6 +39,7 @@ modules = [
     "src/bind.cyr",
     "src/bend.cyr",
     "src/glb.cyr",
+    "src/run.cyr",
 ]
 
 [deps]

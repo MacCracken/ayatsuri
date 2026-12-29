@@ -1,0 +1,30 @@
+# run.tcyr — what the commands of a model rest on. The commands themselves are tried by the gate, with the cart in
+# docs/examples/models.
+
+include "tests/model.cyr"
+
+# The number that a word on the command line says, or -1 when it is none.
+fn said(word: cstring): f64 {
+    var x: f64[1];
+    x[0] = 7.0;
+    if (_ayatsuri_number(word, &x) == 0) { return -1.0; }
+    return x[0];
+}
+
+# Runs the suite.
+fn main() {
+    begin();
+    test_group("room for katachi's records");
+    assert(sizeof(KatachiMesh) <= _AYATSURI_ROOM && sizeof(KatachiParams) <= _AYATSURI_ROOM, "they fit");
+
+    test_group("numbers on the command line");
+    assert(said("0.45") == 0.45 && said("12") == 12.0 && said(".5") == 0.5 && said("3.") == 3.0, "as they are written");
+    assert(said("") == -1.0 && said(".") == -1.0 && said("1.2.3") == -1.0, "a point is no number");
+    assert(said("-1") == -1.0 && said("1e3") == -1.0 && said("6x") == -1.0 && said("nan") == -1.0, "nor is a word");
+    assert_eq(_ayatsuri_whole("60"), 60, "a whole one");
+    assert_eq(_ayatsuri_whole("60.5") + _ayatsuri_whole("1001") + _ayatsuri_whole("x"), -3, "up to 1000");
+    return verdict();
+}
+
+var r = main();
+sys_exit_group(r);

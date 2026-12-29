@@ -17,6 +17,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **A model in a pose** (`ayatsuri_bend`, `ayatsuri_unbend`): the mesh itself is bent, and at rest it is katachi's, bit for bit ([ADR 0014](docs/adr/0014-a-skin-bends-its-own-mesh.md)).
 - **Files** (`ayatsuri_glb`, `ayatsuri_save`): the model with its bones and all movements as glTF 2.0, the same bytes on every target ([ADR 0015](docs/adr/0015-bones-are-added-to-a-finished-file.md)). A vertex that follows no bone is refused and named.
 - **Files for Blender** (`ayatsuri_glb_sampled`, `ayatsuri_save_sampled`): the same with straight keys only, for programs that leave out how a soft key is reached and left ([ADR 0016](docs/adr/0016-straight-keys-for-those-who-need-them.md), [note 009](docs/architecture/009-what-blender-leaves-out.md)).
+- **Commands for a model** (`ayatsuri_main`): `build`, `pose` for one moment of a movement and `film` for several, beside katachi's `check`, `table` and `params` ([guide](docs/guides/a-model-with-commands.md)).
+- A [model of cyrius-mine-cart's cart](docs/examples/models/cart.cyr) whose rider ducks. The two ends of the movement are the two riders that the game has, to the last row.
 - Guides on [bones and poses](docs/guides/bones-and-a-pose.md), on [movements](docs/guides/movements.md), on [binding and bending](docs/guides/binding-and-bending.md) and on [files](docs/guides/files.md), and three examples: an [arm](docs/examples/arm.cyr), a rider who [ducks](docs/examples/duck.cyr), and
   a [sleeve](docs/examples/sleeve.cyr) whose elbow bends, and that waves in a file.
 - The repository, from `cyrius init`, on cyrius 6.7.24.

@@ -24,7 +24,7 @@ skip() { [ -z "${CI:-}" ] || bad "$* is needed here"; echo "SKIPPED: no $*"; }
 part_hygiene() {
     local f
     cyrius deps --verify > "$OUT/deps.log" 2>&1 || { tail -5 "$OUT/deps.log"; bad "cyrius.lock"; }
-    for f in src/*.cyr programs/*.cyr tests/*.*cyr tests/soorat/src/*.cyr; do
+    for f in src/*.cyr programs/*.cyr tests/*.*cyr tests/soorat/src/*.cyr docs/examples/models/*.cyr; do
         cyrius fmt --check "$f" > /dev/null 2>&1 || bad "format of $f"
         # The same as `cyrius audit` asks for: no line is too long, and every function has a comment. The probes are
         # looked at by scripts/probes/run.sh, as they only compile from their own folder.
@@ -131,7 +131,49 @@ samples() {
     ! grep 'warning:' "$dir.log" || return 1
     # shellcheck disable=SC2086 # nothing, or a command
     (cd "$dir" && $how "../$(basename "$dir").exe") > "$dir.said" 2>&1 || { cat "$dir.said"; return 1; }
-    (cd "$dir" && sha256sum -- * | sort -k 2) > "$dir.sums"
+    commands "$dir" "$how" "$@" || return 1
+    (cd "$dir" && find . -type f -exec sha256sum -- {} + | sort -k 2) > "$dir.sums"
+}
+# The commands of a model, by way of the cart with its rider: into the folder "$dir/cart".
+commands() { # commands <dir> <how to run> [flags...]
+    local dir=$1 how=$2 one
+    shift 2
+    mkdir -p "$dir/cart"
+    cyrius build --features rig "$@" docs/examples/models/cart.cyr "$dir.cart.exe" > "$dir.log" 2>&1 || { tail -5 "$dir.log"; return 1; }
+    ! grep 'warning:' "$dir.log" || return 1
+    for one in "build cart.glb" "build sampled.glb --sampled 60" "build plain.glb --plain" "pose duck 0.05 pose.glb" "film duck 6 film" \
+        "table two.cyr --set pictures=2" "table five.cyr --set pictures=5" "check --set pictures=5"; do
+        # shellcheck disable=SC2086 # the options are words
+        (cd "$dir/cart" && $how "../../$(basename "$dir").cart.exe" $one) > "$dir.said" 2>&1 || { echo "cart $one"; cat "$dir.said"; return 1; }
+    done
+}
+# What these files have to be, and what the commands refuse.
+commands_right() { # commands_right <dir>, on this machine
+    local dir=$1 i one exe
+    exe="$PWD/$dir.cart.exe"
+    [ "$(find "$dir/cart/film" -name '*.glb' | wc -l)" -eq 6 ] || { echo "not six pictures"; return 1; }
+    for i in 001 006; do cmp "$dir/cart/film/$i.glb" "$dir/cart/plain.glb" || { echo "picture $i isn't the model at rest"; return 1; }; done
+    for i in 002 003 004 005; do ! cmp -s "$dir/cart/film/$i.glb" "$dir/cart/plain.glb" || { echo "picture $i is at rest"; return 1; }; done
+    # katachi's own cart, as it is in its release, has the rider twice: the two ends of the movement have to be those.
+    grep -v '^include "src/lib.cyr"' "${CYRIUS_HOME:-$HOME/.cyrius}/deps/katachi/$(sed -n '/^\[deps.katachi\]/,/^$/s/^tag = "\(.*\)"/\1/p' cyrius.cyml)/examples/cart.cyr" \
+        > "$OUT/files/katachi-cart.cyr" && cyrius build --features rig "$OUT/files/katachi-cart.cyr" "$OUT/files/katachi-cart" > "$dir.log" 2>&1 \
+        && "$OUT/files/katachi-cart" table "$OUT/files/katachi.cyr" > /dev/null || { tail -3 "$dir.log"; echo "katachi's cart"; return 1; }
+    cmp "$OUT/files/katachi.cyr" "$dir/cart/two.cyr" || { echo "two riders from one rig aren't those of katachi's example"; return 1; }
+    grep -q '^const CART_TRIANGLES = 128;' "$dir/cart/five.cyr" && grep -q '^const CART_MOST = 38;' "$dir/cart/five.cyr" || { echo "five riders"; return 1; }
+    python3 scripts/probes/judge.py "$dir/cart/five.cyr" 2> /dev/null | tee "$dir.said" | grep -q ', 0 pixels wrong$' || { cat "$dir.said"; echo "the order of the rows"; return 1; }
+    for one in "pose nod 0.1 none.glb" "pose duck 0.5 none.glb" "film nod 6 none" "build no/such/folder/none.glb"; do
+        # shellcheck disable=SC2086 # the options are words
+        (cd "$dir/cart" && "$exe" $one) > /dev/null 2>&1
+        [ $? -eq 1 ] || { echo "cart $one"; return 1; }
+    done
+    for one in "" "nod" "build" "build a.glb b.glb" "build a.glb --sampled" "build a.glb --sampled 0" "build a.glb --plain --sampled 9" "pose duck" \
+        "pose duck now none.glb" "pose duck -1 none.glb" "film duck 1 none" "film duck 6" "film duck 1000 none" "pose duck 0 none.glb --set nod=1" "build a.glb --fast"; do
+        # shellcheck disable=SC2086 # the options are words
+        (cd "$dir/cart" && "$exe" $one) > /dev/null 2>&1
+        [ $? -eq 2 ] || { echo "a wrong command line: $one"; return 1; }
+    done
+    [ -z "$(find "$dir/cart" -name 'none*' -o -name 'a.glb')" ] || { echo "a file that shouldn't be there"; return 1; }
+    echo "the commands of a model: six pictures of a movement, katachi's two riders from one rig, five in the right order, and 19 wrong lines refused"
 }
 part_files() {
     local validator=${GLTF_VALIDATOR:-$(command -v gltf_validator || true)} jobs=() names=(elf) t n
@@ -143,6 +185,7 @@ part_files() {
     n=$(find "$OUT/files/elf" -name '*.txt' | wc -l)
     for t in "${names[@]}"; do diff "$OUT/files/elf.sums" "$OUT/files/$t.sums" || bad "the bytes of the sample models on $t"; done
     echo "$n models with bones, the same bytes on: ${names[*]}"
+    commands_right "$OUT/files/elf" || bad "the commands of a model"
     python3 tests/reference/judge.py "$OUT/files/elf" 2> "$OUT/files/judge.log" || bad "what the files say"
     # soorat's loader is in a bundle that has its core in it as well, so its reader is a program with a manifest of its own.
     (cd tests/soorat && { cyrius deps --verify || cyrius deps; } && cyrius build src/read.cyr build/read) > "$OUT/files/read.log" 2>&1 \
@@ -150,7 +193,7 @@ part_files() {
     ! grep 'warning:' "$OUT/files/read.log" || bad "warnings in the reader with soorat"
     (cd "$OUT/files/elf" && for t in *.txt; do echo "${t%.txt}"; done | xargs ../../../../tests/soorat/build/read) || bad "what soorat reads"
     if [ -z "$validator" ]; then skip gltf_validator; return; fi
-    for t in "$OUT"/files/elf/*.glb; do
+    for t in "$OUT"/files/elf/*.glb "$OUT"/files/elf/cart/*.glb "$OUT"/files/elf/cart/film/*.glb; do
         "$validator" -o "$t" > "$t.json" 2> /dev/null || bad "Khronos's validator on $t"
         grep -q '"numErrors": 0' "$t.json" && grep -q '"numWarnings": 0' "$t.json" || bad "Khronos's validator on $t"
     done

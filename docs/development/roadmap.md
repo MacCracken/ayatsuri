@@ -55,8 +55,8 @@ the maintainer's choice.
   - *Waits for* work in katachi's example and in cyrius-mine-cart: its check of heights holds five riders (R9), and recorded rides need a new revision. Both are the maintainer's repositories to open.
 - [x] **2.1 Keys and easing** (2026-12-29, ahead of 1.2). Movements of keys, with five easings that glTF can hold ([guide](../guides/movements.md), [ADR 0012](../adr/0012-a-movement-is-what-gltf-can-hold.md)). At a key a movement gives the key, bit for bit.
       Between them even and held tracks give the nearest f32 of the specification's formulas, and soft ones are within 1 ulp of the largest key, by a second calculation in 60 digits. soorat's own player gives the same joints, bit for bit.
-- [ ] **2.1b Pictures of a movement.** `pose` and `film` as commands of a model.
-  - *Done when* six pictures of a movement, as plain models, have the same bytes on three targets, and the first and the last of a movement that begins and ends at rest are the model itself.
+- [x] **2.1b Pictures of a movement** (2026-12-29). `pose` and `film` as commands of a model, and `build` with its bones ([guide](../guides/a-model-with-commands.md)). Six pictures of the rider's duck, as plain models, have the same bytes on three targets, and the first and
+      the last are the model itself.
 - [x] **2.2 Bones and movements in glTF** (2026-12-29). katachi's writer carries each vertex's bones and weights into the file ([ADR 0010](../adr/0010-katachi-carries-the-numbers.md)); bones, a skin and movements are added to the file that it has
       finished ([guide](../guides/files.md), [ADR 0015](../adr/0015-bones-are-added-to-a-finished-file.md)). For 15 models with 3,637 vertices Khronos's validator finds no error and no warning, and every vertex has the bones and weights of its vertex in the mesh, found a
       second time by its face. Two lips that touch in one part open by the chord of their angle. Weights that don't sum to 1, bones that don't exist and vertices without a bone are refused, and no file is written. What katachi wrote is in the file unchanged; a model

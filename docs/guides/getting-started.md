@@ -1,6 +1,6 @@
 # Getting started with ayatsuri
 
-How to use the library is in [bones and a pose](bones-and-a-pose.md), [movements](movements.md), [binding and bending](binding-and-bending.md), and [files](files.md). This is for work on ayatsuri itself.
+How to use the library is in [bones and a pose](bones-and-a-pose.md), [movements](movements.md), [binding and bending](binding-and-bending.md), [files](files.md) and [a model with commands](a-model-with-commands.md). This is for work on ayatsuri itself.
 
 ```sh
 cyrius deps --features rig                             # resolve the dependencies, with katachi for the second bundle
