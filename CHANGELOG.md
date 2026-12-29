@@ -15,10 +15,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **Binding** (`ayatsuri_skin`, `ayatsuri_bind`, `ayatsuri_bind_run`, `ayatsuri_bind_vertex`): which bones each vertex of a katachi mesh follows, four at most, whose weights sum to 1 ([ADR 0013](docs/adr/0013-a-run-hands-on-what-a-bone-has.md)). What a vertex
   follows (`ayatsuri_follows`), and which ones nobody bound (`ayatsuri_loose`, `ayatsuri_loose_next`).
 - **A model in a pose** (`ayatsuri_bend`, `ayatsuri_unbend`): the mesh itself is bent, and at rest it is katachi's, bit for bit ([ADR 0014](docs/adr/0014-a-skin-bends-its-own-mesh.md)).
-- Guides on [bones and poses](docs/guides/bones-and-a-pose.md), on [movements](docs/guides/movements.md) and on [binding and bending](docs/guides/binding-and-bending.md), and three examples: an [arm](docs/examples/arm.cyr), a rider who [ducks](docs/examples/duck.cyr), and
-  a [sleeve](docs/examples/sleeve.cyr) whose elbow bends.
+- **Files** (`ayatsuri_glb`, `ayatsuri_save`): the model with its bones and all movements as glTF 2.0, the same bytes on every target ([ADR 0015](docs/adr/0015-bones-are-added-to-a-finished-file.md)). A vertex that follows no bone is refused and named.
+- Guides on [bones and poses](docs/guides/bones-and-a-pose.md), on [movements](docs/guides/movements.md), on [binding and bending](docs/guides/binding-and-bending.md) and on [files](docs/guides/files.md), and three examples: an [arm](docs/examples/arm.cyr), a rider who [ducks](docs/examples/duck.cyr), and
+  a [sleeve](docs/examples/sleeve.cyr) whose elbow bends, and that waves in a file.
 - The repository, from `cyrius init`, on cyrius 6.7.24.
 - The [plan](docs/development/plan.md), moved here from kiran and corrected in five places by what the probes found, and the [roadmap](docs/development/roadmap.md) to 1.0.0, with what each phase waits for in other projects.
-- Fourteen [decisions](docs/adr/README.md) and eight [notes](docs/architecture/README.md) on what the code has to respect.
+- Fifteen [decisions](docs/adr/README.md) and eight [notes](docs/architecture/README.md) on what the code has to respect.
 - `scripts/probes`: the programs that answered the four questions of M0, with three second calculations. They are no part of the library.
 - `scripts/gates.sh`: every check, on three targets. CI runs it.

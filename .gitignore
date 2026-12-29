@@ -13,3 +13,5 @@
 *.key
 /scripts/probes/build/
 /scripts/probes/lib/
+/tests/soorat/build/
+/tests/soorat/lib/

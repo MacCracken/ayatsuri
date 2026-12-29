@@ -1,0 +1,587 @@
+# glb.cyr — the model with its bones and movements as a glTF 2.0 binary file (Khronos Group, "glTF 2.0 Specification").
+#
+#     var out: KatachiBuf;
+#     katachi_buf_init(&out);
+#     ayatsuri_glb(&s, &out);                          # the mesh of the skin, its rig, and all movements of the rig
+#
+# katachi writes the mesh, and carries the bones and weights of every vertex into it without knowing what they are (ADR
+# 0010). To its finished file are added: a node for each bone, one skin with all of them, which every part gets, and the
+# movements. What katachi wrote stays as it is, so the places where something is added are looked for as JSON has them
+# (RFC 8259), and not by how katachi happens to write today.
+#
+# The file has the model at rest, also while it is bent. Numbers are rounded once, to f32, and those of a movement are
+# the very ones that a preview plays (ADR 0012). The same model gives the same bytes on every target.
+
+# The layout of katachi's KatachiExtra, whose name this bundle can't use (see AYATSURI_ALL); tests/glb.tcyr compares
+# the two, and KatachiBuf with AyatsuriBuf.
+struct AyatsuriCarried { name; component; many; data; }
+
+# One change to katachi's text: at `at`, `gone` bytes go, and the `many` bytes at `from` come.
+struct AyatsuriEdit { at; gone; from; many; }
+
+# What is added. views, accessors, nodes, more: text. data: the numbers, which come after the `begin` bytes of
+# katachi's. view, accessor: the number of the next one. inputs: a word for each channel of a movement, the accessor of
+# its times. failed is 1 once memory was refused.
+struct AyatsuriGlb {
+    views: AyatsuriBuf; accessors: AyatsuriBuf; nodes: AyatsuriBuf; more: AyatsuriBuf; data: AyatsuriBuf;
+    inputs: AyatsuriBuf; edits: AyatsuriBuf;
+    begin; view; accessor; failed;
+}
+
+fn _ayatsuri_glb_buf(g: *AyatsuriGlb, offset): *AyatsuriBuf { var p = g; return p + offset; }
+
+# Change number `i`, which is there.
+fn _ayatsuri_edit_at(b: *AyatsuriBuf, i): *AyatsuriEdit { return b.ptr + i * sizeof(AyatsuriEdit); }
+
+# A KatachiBuf as a buffer of ours, and the address of one of ours as something that katachi takes.
+fn _ayatsuri_as_buf(p): *AyatsuriBuf { return p; }
+fn _ayatsuri_address(p): i64 { return p; }
+
+# ── text ────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# Adds the `n` bytes at p to b.
+fn _ayatsuri_put_bytes(g: *AyatsuriGlb, b: *AyatsuriBuf, p, n): i64 {
+    var to = _ayatsuri_buf_add(b, n, 1);
+    if (to == 0) { g.failed = 1; } else { memcpy(to, p, n); }
+    return 0;
+}
+
+# Adds the text s.
+fn _ayatsuri_say(g: *AyatsuriGlb, b: *AyatsuriBuf, s: cstring): i64 {
+    return _ayatsuri_put_bytes(g, b, s, strlen(s));
+}
+
+# Adds the text s and the whole number n behind it.
+fn _ayatsuri_say_int(g: *AyatsuriGlb, b: *AyatsuriBuf, s: cstring, n): i64 {
+    var t: u8[32];
+    fmt_int_buf(n, &t);
+    _ayatsuri_say(g, b, s);
+    return _ayatsuri_say(g, b, &t);
+}
+
+# Adds the `n` f32 at p as a JSON array, each as the shortest decimal that reads back the same.
+fn _ayatsuri_say_f32s(g: *AyatsuriGlb, b: *AyatsuriBuf, p, n): i64 {
+    var t: u8[64];
+    for (var i = 0; i < n; i = i + 1) {
+        if (i == 0) { _ayatsuri_say(g, b, "["); } else { _ayatsuri_say(g, b, ","); }
+        _ayatsuri_put_bytes(g, b, &t, fmt_f32_serde_buf(load32(p + 4 * i), &t));
+    }
+    return _ayatsuri_say(g, b, "]");
+}
+
+# Adds the text s in quotes, as JSON has it (RFC 8259, §7).
+fn _ayatsuri_say_name(g: *AyatsuriGlb, b: *AyatsuriBuf, s: cstring): i64 {
+    var hex = "0123456789abcdef";
+    var t: u8[8];
+    _ayatsuri_say(g, b, "\"");
+    for (var i = 0; load8(s + i) != 0; i = i + 1) {
+        var c = load8(s + i);
+        if (c < 32) {
+            store8(&t, load8(hex + (c >> 4)));
+            store8(&t + 1, load8(hex + (c & 15)));
+            _ayatsuri_say(g, b, "\\u00");
+            _ayatsuri_put_bytes(g, b, &t, 2);
+            continue;
+        }
+        if (c == 34 || c == 92) { _ayatsuri_say(g, b, "\\"); }
+        _ayatsuri_put_bytes(g, b, s + i, 1);
+    }
+    return _ayatsuri_say(g, b, "\"");
+}
+
+# ── finding a place in JSON ─────────────────────────────────────────────────────────────────────────────────────────
+
+# The first byte from `at` on that is no blank, `end` when there is none.
+fn _ayatsuri_gap(t, at, end): i64 {
+    while (at < end) {
+        var c = load8(t + at);
+        if (c != 32 && c != 9 && c != 10 && c != 13) { return at; }
+        at = at + 1;
+    }
+    return end;
+}
+
+# Where the text in quotes ends that begins at `at`: behind its last quote, or `end`.
+fn _ayatsuri_quoted(t, at, end): i64 {
+    var i = at + 1;
+    while (i < end && load8(t + i) != 34) {
+        if (load8(t + i) == 92) { i = i + 1; }
+        i = i + 1;
+    }
+    if (i >= end) { return end; }
+    return i + 1;
+}
+
+# Where the value ends that begins at `at`: behind its last byte.
+fn _ayatsuri_value_end(t, at, end): i64 {
+    var level = 0;
+    while (at < end) {
+        var c = load8(t + at);
+        if (c == 34) {
+            at = _ayatsuri_quoted(t, at, end);
+            if (level == 0) { return at; }
+            continue;
+        }
+        if (c == 91 || c == 123) { level = level + 1; }
+        if (c == 93 || c == 125) {
+            if (level == 0) { return at; }           # a number ends before the bracket of what it is in
+            level = level - 1;
+            if (level == 0) { return at + 1; }
+        }
+        if (level == 0 && (c == 44 || c == 32 || c == 9 || c == 10 || c == 13)) { return at; }
+        at = at + 1;
+    }
+    return end;
+}
+
+# Where the first thing in the list or object begins that begins at `at`, or -1 when it is empty.
+fn _ayatsuri_first(t, at, end): i64 {
+    var i = _ayatsuri_gap(t, at + 1, end);
+    if (i >= end || load8(t + i) == 93 || load8(t + i) == 125) { return -1; }
+    return i;
+}
+
+# Where the next thing begins after the value at `at`, or -1 when it is the last one.
+fn _ayatsuri_after(t, at, end): i64 {
+    var i = _ayatsuri_gap(t, _ayatsuri_value_end(t, at, end), end);
+    if (i >= end || load8(t + i) != 44) { return -1; }
+    return _ayatsuri_gap(t, i + 1, end);
+}
+
+# Where the value of `key` begins in the object that begins at `at`, or -1. The key has no signs that JSON escapes.
+fn _ayatsuri_member(t, at, end, key: cstring): i64 {
+    if (at < 0 || at >= end || load8(t + at) != 123) { return -1; }
+    var n = strlen(key);
+    var i = _ayatsuri_first(t, at, end);
+    while (i >= 0) {
+        var behind = _ayatsuri_quoted(t, i, end);
+        var value = _ayatsuri_gap(t, behind, end);
+        if (load8(t + i) != 34 || value >= end || load8(t + value) != 58) { return -1; }
+        value = _ayatsuri_gap(t, value + 1, end);
+        if (value >= end) { return -1; }
+        if (behind - i == n + 2) { if (memeq(t + i + 1, key, n) == 1) { return value; } }
+        i = _ayatsuri_after(t, value, end);
+    }
+    return -1;
+}
+
+# How many things are in the list that begins at `at`; -1 when there is no list.
+fn _ayatsuri_count(t, at, end): i64 {
+    if (at < 0 || at >= end || load8(t + at) != 91) { return -1; }
+    var n = 0;
+    var i = _ayatsuri_first(t, at, end);
+    while (i >= 0) {
+        n = n + 1;
+        i = _ayatsuri_after(t, i, end);
+    }
+    return n;
+}
+
+# ── what is added ───────────────────────────────────────────────────────────────────────────────────────────────────
+
+# Adds `count` elements of `wide` f32 at p to the data, with a view and an accessor of their own, and with the smallest
+# and the largest when `bounds` is 1: its number.
+fn _ayatsuri_accessor(g: *AyatsuriGlb, p, count, wide, bounds): i64 {
+    var views: *AyatsuriBuf = _ayatsuri_glb_buf(g, offsetof(AyatsuriGlb, views));
+    var list: *AyatsuriBuf = _ayatsuri_glb_buf(g, offsetof(AyatsuriGlb, accessors));
+    var data: *AyatsuriBuf = _ayatsuri_glb_buf(g, offsetof(AyatsuriGlb, data));
+    _ayatsuri_say_int(g, views, ",{\"buffer\":0,\"byteOffset\":", g.begin + data.len);
+    _ayatsuri_say_int(g, views, ",\"byteLength\":", 4 * wide * count);
+    _ayatsuri_say(g, views, "}");
+    _ayatsuri_say_int(g, list, ",{\"bufferView\":", g.view);
+    _ayatsuri_say_int(g, list, ",\"componentType\":5126,\"count\":", count);
+    var type = "SCALAR";
+    if (wide == 3) { type = "VEC3"; }
+    if (wide == 4) { type = "VEC4"; }
+    if (wide == 16) { type = "MAT4"; }
+    _ayatsuri_say(g, list, ",\"type\":\"");
+    _ayatsuri_say(g, list, type);
+    _ayatsuri_say(g, list, "\"");
+    if (bounds == 1) {                               # of times, which only grow
+        _ayatsuri_say(g, list, ",\"min\":");
+        _ayatsuri_say_f32s(g, list, p, 1);
+        _ayatsuri_say(g, list, ",\"max\":");
+        _ayatsuri_say_f32s(g, list, p + 4 * (count - 1), 1);
+    }
+    _ayatsuri_say(g, list, "}");
+    _ayatsuri_put_bytes(g, data, p, 4 * wide * count);
+    g.view = g.view + 1;
+    g.accessor = g.accessor + 1;
+    return g.accessor - 1;
+}
+
+# Adds a node for each bone, the first one with the number `first`, and one above them when more than one bone hangs on
+# none, as the bones of a skin need a common root: the number of the root.
+fn _ayatsuri_put_bones(g: *AyatsuriGlb, r: *AyatsuriRig, first): i64 {
+    var b: *AyatsuriBuf = _ayatsuri_glb_buf(g, offsetof(AyatsuriGlb, nodes));
+    var n = ayatsuri_bones(r);
+    var roots = 0;
+    var root = first + n;
+    for (var id = 1; id <= n; id = id + 1) {
+        if (ayatsuri_bone_parent(r, id) == 0) {
+            roots = roots + 1;
+            if (roots == 1) { root = first + id - 1; }
+        }
+    }
+    if (roots > 1) { root = first + n; }
+    for (var id = 1; id <= n + (roots > 1); id = id + 1) {
+        var way: f64[3];
+        var place: u8[12];
+        var above = id;                              # whose children these are: none's for the last one
+        _ayatsuri_say(g, b, ",{\"name\":");
+        if (id > n) {
+            above = 0;
+            _ayatsuri_say(g, b, "\"rig\"");
+        } else {
+            _ayatsuri_say_name(g, b, ayatsuri_bone_name(r, id));
+            _ayatsuri_way(r, id, &way);
+            _ayatsuri_put(&place, way[0], way[1], way[2]);
+            _ayatsuri_say(g, b, ",\"translation\":");
+            _ayatsuri_say_f32s(g, b, &place, 3);
+        }
+        var children = 0;
+        for (var k = 1; k <= n; k = k + 1) {
+            if (ayatsuri_bone_parent(r, k) != above) { continue; }
+            if (children == 0) { _ayatsuri_say(g, b, ",\"children\":["); } else { _ayatsuri_say(g, b, ","); }
+            _ayatsuri_say_int(g, b, "", first + k - 1);
+            children = children + 1;
+        }
+        if (children > 0) { _ayatsuri_say(g, b, "]"); }
+        _ayatsuri_say(g, b, "}");
+    }
+    return root;
+}
+
+# Adds the skin: all bones, and for each the matrix that takes its place at rest off.
+fn _ayatsuri_put_skin(g: *AyatsuriGlb, r: *AyatsuriRig, first): i64 {
+    var b: *AyatsuriBuf = _ayatsuri_glb_buf(g, offsetof(AyatsuriGlb, more));
+    var n = ayatsuri_bones(r);
+    var binds: f32[2048];
+    memset(&binds, 0, 64 * n);
+    for (var id = 1; id <= n; id = id + 1) {
+        var place: f64[3];
+        var m = &binds + 64 * (id - 1);
+        _ayatsuri_rest(r, id, &place);
+        for (var k = 0; k < 16; k = k + 5) { store32(m + 4 * k, 0x3F800000); }           # 1.0
+        _ayatsuri_put(m + 48, -place[0], -place[1], -place[2]);
+    }
+    _ayatsuri_say_int(g, b, ",\"skins\":[{\"inverseBindMatrices\":", _ayatsuri_accessor(g, &binds, n, 16, 0));
+    for (var id = 1; id <= n; id = id + 1) {
+        if (id == 1) { _ayatsuri_say(g, b, ",\"joints\":["); } else { _ayatsuri_say(g, b, ","); }
+        _ayatsuri_say_int(g, b, "", first + id - 1);
+    }
+    return _ayatsuri_say(g, b, "]}]");
+}
+
+# Adds number `i` of the samplers of a movement: `count` times at `times`, and what a bone has at them.
+fn _ayatsuri_put_sampler(g: *AyatsuriGlb, i, times, count, values, wide, mode): i64 {
+    var b: *AyatsuriBuf = _ayatsuri_glb_buf(g, offsetof(AyatsuriGlb, more));
+    var inputs: *AyatsuriBuf = _ayatsuri_glb_buf(g, offsetof(AyatsuriGlb, inputs));
+    var data: *AyatsuriBuf = _ayatsuri_glb_buf(g, offsetof(AyatsuriGlb, data));
+    var input = -1;                                  # tracks with the same times share them
+    for (var k = 0; k < inputs.len && input < 0; k = k + 1) {
+        var earlier = inputs.ptr + 24 * k;
+        if (load64(earlier + 8) != count) { continue; }
+        if (memeq(data.ptr + load64(earlier + 16), times, 4 * count) == 1) { input = load64(earlier); }
+    }
+    if (input < 0) {
+        var at = data.len;
+        input = _ayatsuri_accessor(g, times, count, 1, 1);
+        var made = _ayatsuri_buf_add(inputs, 1, 24);
+        if (made == 0) {
+            g.failed = 1;
+            return 0;
+        }
+        store64(made, input);
+        store64(made + 8, count);
+        store64(made + 16, at);
+    }
+    var each = 1;
+    var how = "LINEAR";
+    if (mode == SR_INTERPOLATION_STEP) { how = "STEP"; }
+    if (mode == SR_INTERPOLATION_CUBICSPLINE) {
+        how = "CUBICSPLINE";
+        each = 3;
+    }
+    if (i > 0) { _ayatsuri_say(g, b, ","); }
+    _ayatsuri_say_int(g, b, "{\"input\":", input);
+    _ayatsuri_say_int(g, b, ",\"output\":", _ayatsuri_accessor(g, values, each * count, wide, 0));
+    _ayatsuri_say(g, b, ",\"interpolation\":\"");
+    _ayatsuri_say(g, b, how);
+    return _ayatsuri_say(g, b, "\"}");
+}
+
+# Adds number `i` of the channels of a movement: sampler i moves the node `node`.
+fn _ayatsuri_put_channel(g: *AyatsuriGlb, i, node, part): i64 {
+    var b: *AyatsuriBuf = _ayatsuri_glb_buf(g, offsetof(AyatsuriGlb, more));
+    var path = "translation";
+    if (part == AYATSURI_TURN) { path = "rotation"; }
+    if (part == AYATSURI_SIZE) { path = "scale"; }
+    if (i > 0) { _ayatsuri_say(g, b, ","); }
+    _ayatsuri_say_int(g, b, "{\"sampler\":", i);
+    _ayatsuri_say_int(g, b, ",\"target\":{\"node\":", node);
+    _ayatsuri_say(g, b, ",\"path\":\"");
+    _ayatsuri_say(g, b, path);
+    return _ayatsuri_say(g, b, "\"}}");
+}
+
+# Adds the movement c. glTF knows none in which nothing moves, so of such a one the first bone is said to stay where it
+# is: its name and its length are not lost.
+fn _ayatsuri_put_clip(g: *AyatsuriGlb, c: *AyatsuriClip, first): i64 {
+    var b: *AyatsuriBuf = _ayatsuri_glb_buf(g, offsetof(AyatsuriGlb, more));
+    var inputs: *AyatsuriBuf = _ayatsuri_glb_buf(g, offsetof(AyatsuriGlb, inputs));
+    var tracks: *AyatsuriBuf = _ayatsuri_tracks(c);
+    inputs.len = 0;
+    _ayatsuri_say(g, b, "{\"name\":");
+    _ayatsuri_say_name(g, b, c.name);
+    _ayatsuri_say(g, b, ",\"samplers\":[");
+    var n = 0;
+    for (var i = 0; i < tracks.len && g.failed == 0; i = i + 1) {
+        var t: *AyatsuriTrack = _ayatsuri_track_at(c, i);
+        if (t.count == 0) { continue; }
+        _ayatsuri_put_sampler(g, n, t.times, t.count, t.values, 3 + (t.part == AYATSURI_TURN), t.mode);
+        n = n + 1;
+    }
+    if (n == 0) {
+        var way: f64[3];
+        var still: f32[8];
+        store32(&still, 0);
+        store32(&still + 4, f32_from(c.length));
+        _ayatsuri_way(c.rig, 1, &way);
+        _ayatsuri_put(&still + 8, way[0], way[1], way[2]);
+        _ayatsuri_put(&still + 20, way[0], way[1], way[2]);
+        _ayatsuri_put_sampler(g, 0, &still, 2, &still + 8, 3, SR_INTERPOLATION_LINEAR);
+    }
+    _ayatsuri_say(g, b, "],\"channels\":[");
+    if (n == 0) { _ayatsuri_put_channel(g, 0, first, AYATSURI_MOVE); }
+    n = 0;
+    for (var i = 0; i < tracks.len; i = i + 1) {
+        var t: *AyatsuriTrack = _ayatsuri_track_at(c, i);
+        if (t.count == 0) { continue; }
+        _ayatsuri_put_channel(g, n, first + t.bone - 1, t.part);
+        n = n + 1;
+    }
+    return _ayatsuri_say(g, b, "]}");
+}
+
+# ── one file from both ──────────────────────────────────────────────────────────────────────────────────────────────
+
+# Notes a change to katachi's text, which stays in the order of the places. The bytes at `from` must stay where they
+# are.
+fn _ayatsuri_edit(g: *AyatsuriGlb, at, gone, from, many): i64 {
+    var b: *AyatsuriBuf = _ayatsuri_glb_buf(g, offsetof(AyatsuriGlb, edits));
+    if (_ayatsuri_buf_add(b, 1, sizeof(AyatsuriEdit)) == 0) {
+        g.failed = 1;
+        return 0;
+    }
+    var i = b.len - 1;
+    while (i > 0) {
+        var before: *AyatsuriEdit = _ayatsuri_edit_at(b, i - 1);
+        if (before.at <= at) { break; }
+        memcpy(_ayatsuri_edit_at(b, i), before, sizeof(AyatsuriEdit));
+        i = i - 1;
+    }
+    var e: *AyatsuriEdit = _ayatsuri_edit_at(b, i);
+    e.at = at;
+    e.gone = gone;
+    e.from = from;
+    e.many = many;
+    return 0;
+}
+
+# The same at the end of the list that begins at `list`, with the text in b.
+fn _ayatsuri_append(g: *AyatsuriGlb, t, list, end, b: *AyatsuriBuf): i64 {
+    return _ayatsuri_edit(g, _ayatsuri_value_end(t, list, end) - 1, 0, b.ptr, b.len);
+}
+
+# Adds bones, skin and movements to katachi's file `from` and puts the whole into the empty `to`. An error code.
+fn _ayatsuri_join_files(g: *AyatsuriGlb, r: *AyatsuriRig, from: *AyatsuriBuf, to: *AyatsuriBuf): i64 {
+    var t = from.ptr + 20;
+    var end = load32(from.ptr + 12);
+    var old = t + end + 8;                           # katachi's data
+    g.begin = load32(t + end);
+    var whole = _ayatsuri_gap(t, 0, end);
+    var views = _ayatsuri_member(t, whole, end, "bufferViews");
+    var list = _ayatsuri_member(t, whole, end, "accessors");
+    var nodes = _ayatsuri_member(t, whole, end, "nodes");
+    var scenes = _ayatsuri_member(t, whole, end, "scenes");
+    var buffers = _ayatsuri_member(t, whole, end, "buffers");
+    g.view = _ayatsuri_count(t, views, end);
+    g.accessor = _ayatsuri_count(t, list, end);
+    var first = _ayatsuri_count(t, nodes, end);
+    if (g.view < 1 || g.accessor < 1 || first < 1) { return AYATSURI_ERR_FILE; }
+    if (_ayatsuri_count(t, scenes, end) != 1 || _ayatsuri_count(t, buffers, end) != 1) { return AYATSURI_ERR_FILE; }
+    var scene = _ayatsuri_member(t, _ayatsuri_first(t, scenes, end), end, "nodes");
+    var length = _ayatsuri_member(t, _ayatsuri_first(t, buffers, end), end, "byteLength");
+    if (_ayatsuri_count(t, scene, end) < 1 || length < 0) { return AYATSURI_ERR_FILE; }
+
+    var root = _ayatsuri_put_bones(g, r, first);
+    _ayatsuri_put_skin(g, r, first);
+    var more: *AyatsuriBuf = _ayatsuri_glb_buf(g, offsetof(AyatsuriGlb, more));
+    for (var i = 1; i <= ayatsuri_clips(r); i = i + 1) {
+        if (i == 1) { _ayatsuri_say(g, more, ",\"animations\":["); } else { _ayatsuri_say(g, more, ","); }
+        _ayatsuri_put_clip(g, ayatsuri_clip_at(r, i), first);
+    }
+    if (ayatsuri_clips(r) > 0) { _ayatsuri_say(g, more, "]"); }
+    if (g.failed == 1) { return AYATSURI_ERR_MEMORY; }
+
+    var data: *AyatsuriBuf = _ayatsuri_glb_buf(g, offsetof(AyatsuriGlb, data));
+    var skin = "\"skin\":0,";
+    var one: u8[32];
+    var two: u8[32];
+    store8(&one, 44);
+    fmt_int_buf(root, &one + 1);
+    fmt_int_buf(g.begin + data.len, &two);
+    var node = _ayatsuri_first(t, nodes, end);
+    while (node >= 0) {                              # those of katachi's nodes that show a mesh
+        if (_ayatsuri_member(t, node, end, "mesh") >= 0) { _ayatsuri_edit(g, node + 1, 0, skin, strlen(skin)); }
+        node = _ayatsuri_after(t, node, end);
+    }
+    _ayatsuri_append(g, t, nodes, end, _ayatsuri_glb_buf(g, offsetof(AyatsuriGlb, nodes)));
+    _ayatsuri_append(g, t, list, end, _ayatsuri_glb_buf(g, offsetof(AyatsuriGlb, accessors)));
+    _ayatsuri_append(g, t, views, end, _ayatsuri_glb_buf(g, offsetof(AyatsuriGlb, views)));
+    _ayatsuri_append(g, t, whole, end, more);
+    _ayatsuri_edit(g, _ayatsuri_value_end(t, scene, end) - 1, 0, &one, strlen(&one));
+    _ayatsuri_edit(g, length, _ayatsuri_value_end(t, length, end) - length, &two, strlen(&two));
+
+    var edits: *AyatsuriBuf = _ayatsuri_glb_buf(g, offsetof(AyatsuriGlb, edits));
+    var at = 0;
+    if (_ayatsuri_buf_add(to, 20, 1) == 0) { g.failed = 1; }
+    for (var i = 0; i < edits.len && g.failed == 0; i = i + 1) {
+        var e: *AyatsuriEdit = _ayatsuri_edit_at(edits, i);
+        _ayatsuri_put_bytes(g, to, t + at, e.at - at);
+        _ayatsuri_put_bytes(g, to, e.from, e.many);
+        at = e.at + e.gone;
+    }
+    _ayatsuri_put_bytes(g, to, t + at, _ayatsuri_value_end(t, whole, end) - at);
+    while (to.len % 4 != 0 && g.failed == 0) { _ayatsuri_say(g, to, " "); }
+    if (g.failed == 1) { return AYATSURI_ERR_MEMORY; }
+    var text = to.len - 20;
+    var bytes = g.begin + data.len;
+    if (to.len + 8 + bytes > 0xFFFFFFFF) { return AYATSURI_ERR_LARGE; }
+    var p = _ayatsuri_buf_add(to, 8 + bytes, 1);
+    if (p == 0) { return AYATSURI_ERR_MEMORY; }
+    store32(p, bytes);
+    store32(p + 4, 0x004E4942);                      # "BIN\0"
+    memcpy(p + 8, old, g.begin);
+    memcpy(p + 8 + g.begin, data.ptr, data.len);
+    store32(to.ptr, 0x46546C67);                     # "glTF"
+    store32(to.ptr + 4, 2);
+    store32(to.ptr + 8, to.len);
+    store32(to.ptr + 12, text);
+    store32(to.ptr + 16, 0x4E4F534A);                # "JSON"
+    return AYATSURI_ERR_NONE;
+}
+
+# ── the model ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# Writes the bones of every vertex as 4 bytes at `bones` and their weights as 4 f32 at `weights`. An error code: for the
+# first vertex that follows none, or that breaks what src/bind.cyr says of it.
+fn _ayatsuri_carry(s: *AyatsuriSkin, bones, weights): i64 {
+    for (var p = 1; p <= katachi_parts(s.mesh); p = p + 1) {
+        for (var v = 0; v < katachi_part_vertices(s.mesh, p); v = v + 1) {
+            var at = katachi_vertex_number(s.mesh, p, v);
+            var h: *AyatsuriHold = _ayatsuri_hold_at(s, at);
+            if (h.many == 0) { return _ayatsuri_slip(s, AYATSURI_ERR_LOOSE, p, v); }
+            var sum: f64 = 0.0;
+            for (var i = 0; i < h.many; i = i + 1) {
+                var weight: f64 = h.weight[i];
+                if (h.bone[i] < 1 || h.bone[i] > ayatsuri_bones(s.rig)) {
+                    return _ayatsuri_slip(s, AYATSURI_ERR_BONE, p, v);
+                }
+                if (!(weight > 0.0 && weight <= 1.0)) { return _ayatsuri_slip(s, AYATSURI_ERR_WEIGHT, p, v); }
+                sum = sum + weight;
+                var short = f32_from(weight) & 0xFFFFFFFF;
+                if (short == 0) { continue; }        # too small for an f32: then the bone isn't named either
+                store8(bones + 4 * at + i, h.bone[i] - 1);
+                store32(weights + 16 * at + 4 * i, short);
+            }
+            if (!(f64_abs(sum - 1.0) < 0.000000001)) { return _ayatsuri_slip(s, AYATSURI_ERR_WEIGHT, p, v); }
+        }
+    }
+    return AYATSURI_ERR_NONE;
+}
+
+# Where all vertices of the mesh are now, 3 f64 each at `places`; or with `back` 1 puts them there.
+fn _ayatsuri_places(s: *AyatsuriSkin, places, back): i64 {
+    for (var p = 1; p <= katachi_parts(s.mesh); p = p + 1) {
+        for (var v = 0; v < katachi_part_vertices(s.mesh, p); v = v + 1) {
+            var x: *f64 = _ayatsuri_f64s(places + 24 * katachi_vertex_number(s.mesh, p, v));
+            if (back == 1) { katachi_vertex_to(s.mesh, p, v, x[0], x[1], x[2]); }
+            else { katachi_vertex_place(s.mesh, p, v, x); }
+        }
+    }
+    return 0;
+}
+
+# Writes the mesh of the skin with its bones and all movements of its rig as a glTF binary file into `out`, a KatachiBuf
+# that the caller has initialized and will drop. Every vertex has to follow a bone: what never moves gets one that
+# stays. An error code; on an error `out` is empty. After AYATSURI_ERR_MESH the mesh has an error of its own, from
+# katachi.
+fn ayatsuri_glb(s: *AyatsuriSkin, out): i64 {
+    var to: *AyatsuriBuf = _ayatsuri_as_buf(out);
+    to.len = 0;
+    if (_ayatsuri_bindable(s) == 0) { return s.error; }
+    var r: *AyatsuriRig = s.rig;
+    if (r.error != AYATSURI_ERR_NONE) { return _ayatsuri_slip(s, AYATSURI_ERR_RIG, 0, -1); }
+    for (var i = 1; i <= ayatsuri_clips(r); i = i + 1) {
+        var bad = _ayatsuri_ready(ayatsuri_clip_at(r, i));
+        if (bad != AYATSURI_ERR_NONE) { return _ayatsuri_slip(s, bad, 0, -1); }
+    }
+    var n = katachi_vertices(s.mesh);
+    var bones = fl_alloc(4 * n);
+    var weights = fl_alloc(16 * n);
+    var places = fl_alloc(24 * n);
+    var g: AyatsuriGlb;
+    var from: AyatsuriBuf;
+    memset(&g, 0, sizeof(AyatsuriGlb));
+    memset(&from, 0, sizeof(AyatsuriBuf));
+    if (bones == 0 || weights == 0 || places == 0) { _ayatsuri_slip(s, AYATSURI_ERR_MEMORY, 0, -1); }
+    else {
+        memset(bones, 0, 4 * n);
+        memset(weights, 0, 16 * n);
+        _ayatsuri_carry(s, bones, weights);
+    }
+    if (s.error == AYATSURI_ERR_NONE) {
+        var x: AyatsuriCarried[2];
+        var one: *AyatsuriCarried = &x;
+        var two: *AyatsuriCarried = &x + sizeof(AyatsuriCarried);
+        one.name = "JOINTS_0";
+        one.component = 5121;                        # bytes: a rig has 128 bones at most
+        one.many = 4;
+        one.data = bones;
+        two.name = "WEIGHTS_0";
+        two.component = 5126;
+        two.many = 4;
+        two.data = weights;
+        _ayatsuri_places(s, places, 0);
+        ayatsuri_unbend(s, AYATSURI_ALL);
+        var bad = katachi_glb_with(s.mesh, _ayatsuri_address(&from), 0, _ayatsuri_address(&x), 2);
+        _ayatsuri_places(s, places, 1);
+        if (bad != 0) { _ayatsuri_slip(s, AYATSURI_ERR_MESH, 0, -1); }
+        else {
+            bad = _ayatsuri_join_files(&g, r, &from, to);
+            if (bad != AYATSURI_ERR_NONE) { _ayatsuri_slip(s, bad, 0, -1); }
+        }
+    }
+    if (bones != 0) { fl_free(bones); }
+    if (weights != 0) { fl_free(weights); }
+    if (places != 0) { fl_free(places); }
+    for (var at = 0; at < offsetof(AyatsuriGlb, begin); at = at + sizeof(AyatsuriBuf)) {
+        _ayatsuri_buf_drop(_ayatsuri_glb_buf(&g, at));
+    }
+    _ayatsuri_buf_drop(&from);
+    if (s.error != AYATSURI_ERR_NONE) { to.len = 0; }
+    return s.error;
+}
+
+# The same into the file `path`, which is replaced whole or not at all. An error code.
+fn ayatsuri_save(s: *AyatsuriSkin, path: cstring): i64 {
+    var out: AyatsuriBuf;
+    memset(&out, 0, sizeof(AyatsuriBuf));
+    if (ayatsuri_glb(s, &out) == AYATSURI_ERR_NONE) {
+        if (file_write_atomic(path, out.ptr, out.len) != 0) { _ayatsuri_slip(s, AYATSURI_ERR_WRITE, 0, -1); }
+    }
+    _ayatsuri_buf_drop(&out);
+    return s.error;
+}

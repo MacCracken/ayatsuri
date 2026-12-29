@@ -1,10 +1,13 @@
-# bind.bcyr — how long it takes to bind a surface of 10,000 vertices, and to bend it: `cyrius bench tests`.
+# bind.bcyr — how long it takes to bind a surface of 10,000 vertices, to bend it, and to write it.
+# `cyrius bench tests` runs it.
 
 include "tests/model.cyr"
 
 # Times it: 0 the whole part to a bone, 1 a run over all of it, 2 a run in which nobody follows the bone, 3 a bend after
-# a run.
+# a run, 4 and 5 the file with bones and the same by katachi alone.
 fn measure(name: cstring, what, s: *AyatsuriSkin, p: *AyatsuriPose, from: *f64, to: *f64) {
+    var out: KatachiBuf;
+    katachi_buf_init(&out);
     var b = bench_new(name);
     for (var i = 0; i < 20; i = i + 1) {
         ayatsuri_bind(s, 1, 1);
@@ -14,9 +17,12 @@ fn measure(name: cstring, what, s: *AyatsuriSkin, p: *AyatsuriPose, from: *f64, 
         if (what == 1) { ayatsuri_bind_run(s, 1, 1, 2, from, to); }
         if (what == 2) { ayatsuri_bind_run(s, 1, 2, 3, from, to); }
         if (what == 3) { ayatsuri_bend(s, 1, p); }
+        if (what == 4) { ayatsuri_glb(s, &out); }
+        if (what == 5) { katachi_glb(s.mesh, &out, 0); }
         bench_stop(b);
     }
     bench_report(b);
+    katachi_buf_drop(&out);
     return 0;
 }
 
@@ -45,6 +51,9 @@ fn main() {
     measure("bind_10k_run", 1, &s, &p, &from, &to);
     measure("bind_10k_run_of_nobody", 2, &s, &p, &from, &to);
     measure("bend_10k", 3, &s, &p, &from, &to);
+    ayatsuri_unbend(&s, 1);                          # a straight tube costs katachi more than a bent one
+    measure("glb_10k_with_bones", 4, &s, &p, &from, &to);
+    measure("glb_10k_by_katachi", 5, &s, &p, &from, &to);
     return 0;
 }
 

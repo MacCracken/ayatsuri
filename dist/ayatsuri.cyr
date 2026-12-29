@@ -34,6 +34,10 @@ enum AyatsuriErrorCode {
     AYATSURI_ERR_WEIGHT = 17;        # a weight below 0 or not finite, a bone twice, or nothing above 0
     AYATSURI_ERR_FOUR = 18;          # a vertex would follow more than four bones
     AYATSURI_ERR_LINE = 19;          # a line that is shorter than a micrometre
+    AYATSURI_ERR_LOOSE = 20;         # a vertex that follows no bone, for a file
+    AYATSURI_ERR_LARGE = 21;         # more than a glTF binary file can hold
+    AYATSURI_ERR_FILE = 22;          # katachi's file has no place for bones: it is written in a way not known here
+    AYATSURI_ERR_WRITE = 23;         # the file can't be written to the disk
 }
 
 # The text for a code, in lower case and without a full stop.
@@ -61,6 +65,10 @@ fn ayatsuri_error_text(code): cstring {
     if (code == AYATSURI_ERR_WEIGHT) { return "a weight is below 0 or not finite, a bone comes twice, or all are 0"; }
     if (code == AYATSURI_ERR_FOUR) { return "a vertex would follow more than four bones"; }
     if (code == AYATSURI_ERR_LINE) { return "a line is shorter than a micrometre"; }
+    if (code == AYATSURI_ERR_LOOSE) { return "a vertex follows no bone"; }
+    if (code == AYATSURI_ERR_LARGE) { return "the model is more than a glTF binary file can hold"; }
+    if (code == AYATSURI_ERR_FILE) { return "katachi's file has no place for bones"; }
+    if (code == AYATSURI_ERR_WRITE) { return "the file can't be written"; }
     return "unknown error";
 }
 

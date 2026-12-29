@@ -1,0 +1,198 @@
+# glb.tcyr — a model with bones and movements as a file: what is refused, what stays as it was, and that the places in
+# katachi's text are found however JSON is written. What the files say is judged by tests/reference/judge.py and by
+# Khronos's validator, on the models of tests/files.cyr.
+
+include "tests/model.cyr"
+
+# Where the value of `key` begins in the text `t`, an object from its first byte on, as the bytes from there; or "none".
+fn found(t: cstring, key: cstring): cstring {
+    var at = _ayatsuri_member(t, 0, strlen(t), key);
+    if (at < 0) { return "none"; }
+    return t + at;
+}
+
+# How many things are in the list of that name.
+fn many(t: cstring, key: cstring): i64 {
+    return _ayatsuri_count(t, _ayatsuri_member(t, 0, strlen(t), key), strlen(t));
+}
+
+# A new model: the rider, bound to three bones, with a movement; ready to be written.
+fn figure(s: *AyatsuriSkin, r: *AyatsuriRig, m: *KatachiMesh) {
+    var from: f64[3];
+    var to: f64[3];
+    ayatsuri_skin_drop(s);
+    katachi_drop(m);
+    chain(r, 3);
+    var man = rider(m);
+    var c: *AyatsuriClip = ayatsuri_clip(r, "nod", 1.0);
+    ayatsuri_key_turn(c, 3, 0.5, AYATSURI_X, 30.0);
+    ayatsuri_key_move(c, 2, 0.5, 0.0, -0.1, 0.0);
+    ayatsuri_skin(s, r, m);
+    ayatsuri_bind(s, man, 1);
+    put(&from, 0.0, 1.0, 0.0);
+    put(&to, 0.0, 2.0, 0.0);
+    ayatsuri_bind_run(s, man, 1, 2, &from, &to);
+    return 0;
+}
+
+# 1 when the two files have the same bytes.
+fn same(a: *KatachiBuf, b: *KatachiBuf): i64 { return a.len == b.len && a.len > 0 && memeq(a.ptr, b.ptr, a.len); }
+
+# A number that tells the bytes of a file from others (FNV-1a, 64 bits, cut to 52), to compare the targets by.
+fn print_of(b: *KatachiBuf): f64 {
+    var h = 0xCBF29CE484222325;
+    for (var i = 0; i < b.len; i = i + 1) { h = (h ^ load8(b.ptr + i)) * 0x100000001B3; }
+    return f64_from((h >> 12) & 0xFFFFFFFFFFFFF);
+}
+
+# Runs the suite.
+fn main() {
+    begin();
+    var r: AyatsuriRig;
+    var p: AyatsuriPose;
+    var m: KatachiMesh;
+    var s: AyatsuriSkin;
+    var out: KatachiBuf;
+    var again: KatachiBuf;
+    var x: f64[3];
+    var y: f64[3];
+    ayatsuri_init(&r);
+    katachi_init(&m);
+    memset(&s, 0, sizeof(AyatsuriSkin));
+    katachi_buf_init(&out);
+    katachi_buf_init(&again);
+
+    test_group("two records are katachi's, by their layout");
+    assert(sizeof(AyatsuriCarried) == sizeof(KatachiExtra)
+      && offsetof(AyatsuriCarried, name) == offsetof(KatachiExtra, name)
+      && offsetof(AyatsuriCarried, component) == offsetof(KatachiExtra, component)
+      && offsetof(AyatsuriCarried, many) == offsetof(KatachiExtra, many)
+      && offsetof(AyatsuriCarried, data) == offsetof(KatachiExtra, data), "what the vertices carry");
+    assert(sizeof(AyatsuriBuf) == sizeof(KatachiBuf) && offsetof(AyatsuriBuf, ptr) == offsetof(KatachiBuf, ptr)
+      && offsetof(AyatsuriBuf, len) == offsetof(KatachiBuf, len)
+      && offsetof(AyatsuriBuf, cap) == offsetof(KatachiBuf, cap), "a buffer");
+
+    test_group("places in JSON");
+    var t = "{ \"a\" : [ 1 , {\"nodes\":[7]}, \"x]\\\"}\" ] ,\n\t\"nodes\":[10,20 , 30], \"e\":{},"
+        + " \"f\":[ ],\"n\":-1.5e3}";
+    assert_eq(many(t, "a"), 3, "a list with an object and a text in it, and blanks");
+    assert_eq(many(t, "nodes"), 3, "a key counts only where it is one of this object's own");
+    assert_eq(many(t, "e") * 10 + many(t, "f"), -10, "an object is no list, and an empty list has nothing");
+    assert_eq(many(t, "x]"), -1, "a text is no key");
+    assert_eq(streq(found(t, "n"), "-1.5e3}"), 1, "the last one");
+    assert_eq(streq(found("[1]", "a"), "none"), 1, "a list has no keys");
+    assert_eq(streq(found("{}", "a"), "none"), 1, "nor has an empty object");
+    var ran = 0;
+    for (var end = 0; end <= strlen(t); end = end + 1) {         # cut off anywhere it ends there, and not behind
+        var at = _ayatsuri_value_end(t, 0, end);
+        if (at > end) { ran = ran + 1; }
+        at = _ayatsuri_member(t, 0, end, "n");
+        if (at >= end) { ran = ran + 1; }
+    }
+    assert_eq(ran, 0, "a text that is cut off is never read beyond its end");
+
+    test_group("the same model, the same file");
+    figure(&s, &r, &m);
+    assert_eq(ayatsuri_glb(&s, &out), AYATSURI_ERR_NONE, "a figure with bones and a movement");
+    assert_eq(load32(out.ptr + 8), out.len, "its length is in its head");
+    told("the file of a figure", print_of(&out));
+    ayatsuri_glb(&s, &again);
+    assert_eq(same(&out, &again), 1, "written twice");
+    ayatsuri_pose(&p, &r);
+    ayatsuri_turn(&p, 2, AYATSURI_X, 40.0);
+    ayatsuri_bend(&s, AYATSURI_ALL, &p);
+    katachi_vertex_place(&m, 1, 12, &x);
+    assert_eq(ayatsuri_glb(&s, &again), AYATSURI_ERR_NONE, "written while it is bent");
+    assert_eq(same(&out, &again), 1, "...it has the model at rest all the same");
+    katachi_vertex_place(&m, 1, 12, &y);
+    assert_eq(memeq(&x, &y, 24), 1, "...and the mesh stays bent");
+    ayatsuri_unbend(&s, AYATSURI_ALL);
+    ayatsuri_pose_drop(&p);
+
+    test_group("what a file can't say is refused, and none is written");
+    figure(&s, &r, &m);
+    katachi_box(&m, "crate", 1.0, 1.0, 1.0);
+    ayatsuri_skin_drop(&s);
+    ayatsuri_skin(&s, &r, &m);
+    ayatsuri_bind(&s, 1, 1);
+    out.len = 7;
+    assert_eq(ayatsuri_glb(&s, &out), AYATSURI_ERR_LOOSE, "a crate that nobody bound");
+    assert_eq(ayatsuri_skin_error_part(&s) * 10 + ayatsuri_skin_error_vertex(&s), 20, "...by its first vertex");
+    assert_eq(out.len, 0, "...and what was in the buffer is gone");
+    assert_eq(ayatsuri_glb(&s, &out), AYATSURI_ERR_LOOSE, "the error stays");
+    # No call can give a vertex such weights; a mistake in this library could.
+    var h: *AyatsuriHold = 0;
+    figure(&s, &r, &m);
+    h = _ayatsuri_hold_at(&s, 5);
+    h.weight[0] = 0.5;
+    assert_eq(ayatsuri_glb(&s, &out) * 100 + out.len, 100 * AYATSURI_ERR_WEIGHT, "weights that sum to a half");
+    assert_eq(ayatsuri_skin_error_vertex(&s), 5, "...with the vertex");
+    figure(&s, &r, &m);
+    h = _ayatsuri_hold_at(&s, 5);
+    h.weight[0] = -1.0;
+    assert_eq(ayatsuri_glb(&s, &out) * 100 + out.len, 100 * AYATSURI_ERR_WEIGHT, "one below 0");
+    figure(&s, &r, &m);
+    h = _ayatsuri_hold_at(&s, 6);
+    h.bone[0] = 4;
+    assert_eq(ayatsuri_glb(&s, &out) * 100 + out.len, 100 * AYATSURI_ERR_BONE, "a bone that the rig doesn't have");
+    figure(&s, &r, &m);
+    ayatsuri_bone(&r, "0", 0, 0.0, 0.0, 0.0);
+    assert_eq(ayatsuri_glb(&s, &out) * 100 + out.len, 100 * AYATSURI_ERR_RIG, "a rig with an error");
+    figure(&s, &r, &m);
+    katachi_part(&m, "empty");
+    assert_eq(ayatsuri_glb(&s, &out) * 100 + out.len, 100 * AYATSURI_ERR_MESH, "a mesh that katachi can't write");
+    assert(katachi_error(&m) != 0, "...which says why itself");
+    figure(&s, &r, &m);
+    assert_eq(ayatsuri_save(&s, "no/such/folder/figure.glb"), AYATSURI_ERR_WRITE, "a folder that isn't there");
+
+    test_group("a file that isn't as katachi writes it");
+    figure(&s, &r, &m);
+    var g: AyatsuriGlb;
+    var from: AyatsuriBuf;
+    memset(&g, 0, sizeof(AyatsuriGlb));
+    memset(&from, 0, sizeof(AyatsuriBuf));
+    var strange = _ayatsuri_buf_add(&from, 40, 1);
+    store32(strange + 12, 12);
+    memcpy(strange + 20, "{\"nodes\":[]}", 12);
+    out.len = 0;
+    var code = _ayatsuri_join_files(&g, &r, &from, _ayatsuri_as_buf(&out));
+    assert_eq(code, AYATSURI_ERR_FILE, "it has no place for bones");
+    _ayatsuri_buf_drop(&from);
+
+    test_group("memory refused at every step");
+    figure(&s, &r, &m);
+    ayatsuri_glb(&s, &again);
+    var steps = 0;
+    var clean = 1;
+    while (steps < 2000) {
+        figure(&s, &r, &m);
+        katachi_buf_drop(&out);
+        var held = fl_live_count();
+        fl_fail_after(steps);
+        code = ayatsuri_glb(&s, &out);
+        fl_fail_after(-1);
+        if (code == AYATSURI_ERR_NONE) { break; }
+        if (code != AYATSURI_ERR_MEMORY && code != AYATSURI_ERR_MESH) { clean = 0; }
+        if (code == AYATSURI_ERR_MESH && katachi_error(&m) != KATACHI_ERR_MEMORY) { clean = 0; }
+        if (out.len != 0) { clean = 0; }
+        katachi_buf_drop(&out);
+        # What soorat plays of the movement may have been made by then, and stays with the rig.
+        ayatsuri_drop(&r);
+        ayatsuri_skin_drop(&s);
+        katachi_drop(&m);
+        if (fl_live_count() > held) { clean = 0; }
+        steps = steps + 1;
+    }
+    assert(steps > 40 && steps < 2000, "refused at some steps, and then it went through");
+    assert_eq(clean, 1, "each time with the error, an empty buffer, and nothing left behind");
+    assert_eq(same(&out, &again), 1, "and the file is the same in the end");
+    katachi_buf_drop(&out);
+    katachi_buf_drop(&again);
+    ayatsuri_skin_drop(&s);
+    katachi_drop(&m);
+    ayatsuri_drop(&r);
+    return verdict();
+}
+
+var r = main();
+sys_exit_group(r);

@@ -1,0 +1,354 @@
+# read.cyr — soorat reads the files of tests/files.cyr: does it get the bones, the weights and the keys that they were
+# made from, to the last bit?
+#
+#     read <name>...                                   # in the folder with <name>.glb and <name>.txt
+#
+# The text says what the model has; its form is at the head of tests/files.cyr. Nothing of ayatsuri is in this program.
+# Bones and keys come from soorat's loader, sr_load_gltf_animations. Whose vertex is whose is found by the faces of the
+# meshes that sr_load_gltf_meshes gives. soorat doesn't hand out weights yet, so those are taken from what its loader
+# has read and checked.
+
+# ── the text ────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+var text = 0;
+var at = 0;                                          # where the next word begins
+
+# Goes to the next word: its first letter, or 0 at the end.
+fn letter(): i64 {
+    while (load8(text + at) == 32 || load8(text + at) == 10) { at = at + 1; }
+    return load8(text + at);
+}
+
+# 1 when the next word is `what`, which is then behind us.
+fn takes(what: cstring): i64 {
+    letter();
+    var n = strlen(what);
+    if (memeq(text + at, what, n) == 0 || load8(text + at + n) > 32) { return 0; }
+    at = at + n;
+    return 1;
+}
+
+# The next word as a whole number.
+fn number(): i64 {
+    var minus = letter() == 45;
+    var n = 0;
+    at = at + minus;
+    while (load8(text + at) >= 48) {
+        n = n * 10 + load8(text + at) - 48;
+        at = at + 1;
+    }
+    if (minus == 1) { return 0 - n; }
+    return n;
+}
+
+# 1 when a number follows on this line.
+fn more(): i64 {
+    while (load8(text + at) == 32) { at = at + 1; }
+    return load8(text + at) > 32;
+}
+
+# The next word, bits of an f64, as an f64.
+fn real(): f64 {
+    var bits = number();
+    var x: f64 = load64(&bits);
+    return x;
+}
+
+# The same as the bits of the nearest f32.
+fn short(): i64 { return f32_from(real() + 0.0) & 0xFFFFFFFF; }
+
+# The value of a hexadecimal digit.
+fn digit(c): i64 {
+    if (c >= 97) { return c - 87; }
+    return c - 48;
+}
+
+# 1 when the next word is the `n` bytes at p, two digits each.
+fn is_name(p, n): i64 {
+    letter();
+    var i = 0;
+    var same = 1;
+    while (load8(text + at) > 32) {
+        var c = 16 * digit(load8(text + at)) + digit(load8(text + at + 1));
+        if (i >= n) { same = 0; } elif (load8(p + i) != c) { same = 0; }
+        i = i + 1;
+        at = at + 2;
+    }
+    return same && i == n;
+}
+
+# ── what is compared ────────────────────────────────────────────────────────────────────────────────────────────────
+
+var vertices = 0;
+var bones = 0;
+var keys = 0;
+
+# Says what is different in which file: 1.
+fn differs(name: cstring, what: cstring): i64 {
+    print(name, strlen(name));
+    print(": ", 2);
+    println(what);
+    return 1;
+}
+
+# The parts of the mesh as the text has them. part: four words each, its first vertex, how many, its first face, how
+# many. place: three f32 a vertex. hold: 20 bytes a vertex, its bones and weights as the file should have them. face:
+# three words each, the material, its first corner, how many. corner: a word each, a vertex of the part.
+var part = 0;
+var place = 0;
+var hold = 0;
+var face = 0;
+var corner = 0;
+
+# Reads the parts: how many there are.
+fn parts_read(size): i64 {
+    part = alloc(8 * size + 64);
+    place = alloc(8 * size + 64);
+    hold = alloc(16 * size + 64);
+    face = alloc(8 * size + 64);
+    corner = alloc(8 * size + 64);
+    var n = 0;
+    var v = 0;
+    var f = 0;
+    var c = 0;
+    while (takes("part") == 1) {
+        var mine = part + 32 * n;
+        store64(mine, v);
+        store64(mine + 8, number());
+        store64(mine + 16, f);
+        store64(mine + 24, number());
+        n = n + 1;
+        while (takes("v") == 1) {
+            for (var k = 0; k < 3; k = k + 1) { store32(place + 12 * v + 4 * k, short()); }
+            memset(hold + 20 * v, 0, 20);
+            for (var i = 0; more() == 1; i = i + 1) {
+                var bone = number() - 1;
+                var weight = short();
+                if (weight == 0) { continue; }
+                store8(hold + 20 * v + i, bone);
+                store32(hold + 20 * v + 4 + 4 * i, weight);
+            }
+            v = v + 1;
+        }
+        while (takes("f") == 1) {
+            store64(face + 24 * f, number());
+            store64(face + 24 * f + 8, c);
+            while (more() == 1) {
+                store64(corner + 8 * c, number());
+                c = c + 1;
+            }
+            store64(face + 24 * f + 16, c - load64(face + 24 * f + 8));
+            f = f + 1;
+        }
+    }
+    return n;
+}
+
+# Compares the primitive `md` of a part, its faces with one material, with bones at `joints` and weights at `weights`:
+# how many vertices are wrong or can't be told.
+fn primitive(mine, material, md, joints, weights): i64 {
+    var points = load64(md);
+    var indices = load64(md + 16);
+    var bad = 0;
+    var i = 0;
+    for (var f = load64(mine + 16); f < load64(mine + 16) + load64(mine + 24); f = f + 1) {
+        if (load64(face + 24 * f) != material) { continue; }
+        var n = load64(face + 24 * f + 16);
+        for (var k = 0; k < 3 * (n - 2); k = k + 1) {
+            var point = load32(indices + 4 * i) & 0xFFFFFFFF;
+            var who = -1;
+            var many = 0;
+            for (var c = 0; c < n; c = c + 1) {
+                var v = load64(mine) + load64(corner + 8 * (load64(face + 24 * f + 8) + c));
+                if (memeq(place + 12 * v, points + 48 * point, 12) == 1) {
+                    who = v;
+                    many = many + 1;
+                }
+            }
+            i = i + 1;
+            if (many != 1) { bad = bad + 1; continue; }
+            if (memeq(hold + 20 * who, joints + 4 * point, 4) == 0) { bad = bad + 1; }
+            if (memeq(hold + 20 * who + 4, weights + 16 * point, 16) == 0) { bad = bad + 1; }
+        }
+    }
+    if (i != load64(md + 24)) { bad = bad + 1; }
+    vertices = vertices + load64(md + 8);
+    return bad;
+}
+
+# The meshes of the file: 1 when something differs.
+fn meshes(name: cstring, bytes, len, n, a): i64 {
+    var got: u8[64];
+    if (sr_load_gltf_meshes(bytes, len, a, &got) != 0) { return differs(name, sr_gltf_last_error()); }
+    if (_sr_gl_load(bytes, len) == 0) { return differs(name, "it can't be read twice"); }
+    if (_sr_gl_n(SR_GL_C_MESHES) != n) { return differs(name, "not as many parts"); }
+    var md = load64(&got);
+    for (var p = 0; p < n; p = p + 1) {
+        var mine = part + 32 * p;
+        var list = _sr_jg(_sr_gl_item(SR_GL_C_MESHES, p), "primitives");
+        var made = 0;
+        for (var f = load64(mine + 16); f < load64(mine + 16) + load64(mine + 24); f = f + 1) {
+            var material = load64(face + 24 * f);
+            var seen = 0;                            # a primitive for each material, as the faces first name them
+            for (var k = load64(mine + 16); k < f; k = k + 1) { if (load64(face + 24 * k) == material) { seen = 1; } }
+            if (seen == 1) { continue; }
+            var have = _sr_jg(_sr_jat(list, made), "attributes");
+            if (_sr_gl_read(_sr_jint(_sr_jg(have, "JOINTS_0")), 4) == 0) { return differs(name, "no bones"); }
+            var joints = _sr_gl_rd;
+            if (_sr_gl_rn != load64(md + 8)) { return differs(name, "not as many bones as vertices"); }
+            if (_sr_gl_read(_sr_jint(_sr_jg(have, "WEIGHTS_0")), 16) == 0) { return differs(name, "no weights"); }
+            var weights = _sr_gl_rd;
+            if (_sr_gl_rn != load64(md + 8)) { return differs(name, "not as many weights as vertices"); }
+            if (primitive(mine, material, md, joints, weights) != 0) { return differs(name, "bones and weights"); }
+            md = md + sizeof(SrMeshData);
+            made = made + 1;
+        }
+        if (made != _sr_jlen(list)) { return differs(name, "not as many primitives"); }
+    }
+    return 0;
+}
+
+# The bones, soorat's joints at `joints`: 1 when something differs.
+fn skeleton(name: cstring, joints, n): i64 {
+    var places = alloc(24 * n + 8);
+    var i = 0;
+    while (takes("bone") == 1) {
+        if (i >= n) { return differs(name, "not as many bones"); }
+        var j = joints + i * sizeof(SrJoint);
+        var parent = number() - 1;
+        if (load64(j) != parent) { return differs(name, "the parent of a bone"); }
+        var want: u8[112];
+        memset(&want, 0, 112);
+        for (var k = 0; k < 16; k = k + 5) { store32(&want + offsetof(SrJoint, inverse_bind) + 4 * k, 0x3F800000); }
+        for (var k = 0; k < 3; k = k + 1) {
+            var x: f64 = real();
+            var from: f64 = 0.0;
+            store64(places + 24 * i + 8 * k, x);
+            if (parent >= 0) { from = load64(places + 24 * parent + 8 * k); }
+            store32(&want + offsetof(SrJoint, inverse_bind) + 48 + 4 * k, f32_from(0.0 - x));
+            store32(&want + offsetof(SrJoint, translation) + 4 * k, f32_from(x - from + 0.0));
+            store32(&want + offsetof(SrJoint, scale) + 4 * k, 0x3F800000);
+        }
+        store32(&want + offsetof(SrJoint, rotation) + 12, 0x3F800000);
+        if (memeq(j + 8, &want + 8, 104) == 0) { return differs(name, "the place of a bone"); }
+        while (load8(text + at) != 10) { at = at + 1; }          # soorat keeps no names of bones
+        i = i + 1;
+    }
+    bones = bones + i;
+    if (i != n) { return differs(name, "not as many bones"); }
+    return 0;
+}
+
+# 1 when the n f32 at p are the next numbers of the text.
+fn same_numbers(p, n): i64 {
+    var same = 1;
+    for (var i = 0; i < n; i = i + 1) { if ((load32(p + 4 * i) & 0xFFFFFFFF) != number()) { same = 0; } }
+    return same;
+}
+
+# Channel `i` of a movement.
+fn channel_at(c: *SrAnimationClip, i): *SrAnimationChannel { return c.channels + i * sizeof(SrAnimationChannel); }
+
+# Key `i` of a channel.
+fn key_at(h: *SrAnimationChannel, i): *SrKeyframe { return h.keyframes + i * sizeof(SrKeyframe); }
+
+# A movement, soorat's clip at `c`: 1 when something differs.
+fn movement(name: cstring, c: *SrAnimationClip): i64 {
+    var long = short();
+    if ((c.duration & 0xFFFFFFFF) != long) { return differs(name, "the length of a movement"); }
+    if (is_name(c.name, c.name_len) == 0) { return differs(name, "the name of a movement"); }
+    var n = 0;
+    while (takes("channel") == 1) {
+        if (n >= c.channel_count) { return differs(name, "not as many channels"); }
+        var h: *SrAnimationChannel = channel_at(c, n);
+        if (h.joint_index != number() || h.property != number() || h.interpolation != number()) {
+            return differs(name, "what a channel moves, or how");
+        }
+        if (h.keyframe_count != number()) { return differs(name, "not as many keys"); }
+        for (var i = 0; i < h.keyframe_count; i = i + 1) {
+            var k: *SrKeyframe = key_at(h, i);
+            if (takes("k") == 0 || (k.time & 0xFFFFFFFF) != number()) { return differs(name, "the time of a key"); }
+            var wide = number();
+            if (k.len != wide || same_numbers(k.value, wide) == 0) { return differs(name, "the value of a key"); }
+            if ((k.in_tangent != 0) != number()) { return differs(name, "a key with slopes"); }
+            if (k.in_tangent != 0) {
+                if (same_numbers(k.in_tangent, wide) + same_numbers(k.out_tangent, wide) != 2) {
+                    return differs(name, "the slopes of a key");
+                }
+            }
+            keys = keys + 1;
+        }
+        n = n + 1;
+    }
+    if (n == 0) {                                    # nothing moves: the file says so of the first bone
+        var h: *SrAnimationChannel = channel_at(c, 0);
+        var still = c.channel_count == 1 && h.keyframe_count == 2;
+        if (still == 1) {
+            var one: *SrKeyframe = key_at(h, 0);
+            var two: *SrKeyframe = key_at(h, 1);
+            still = h.joint_index == 0 && h.property == SR_ANIMATION_PROPERTY_TRANSLATION && one.time == 0
+            && (two.time & 0xFFFFFFFF) == long && memeq(one.value, two.value, 12) == 1;
+        }
+        if (still == 0) { return differs(name, "a movement in which nothing moves"); }
+    } elif (n != c.channel_count) { return differs(name, "not as many channels"); }
+    while (takes("at") == 1) {                       # where the mesh is then is not asked here
+        number();
+        while (takes("p") == 1) { for (var k = 0; k < 3; k = k + 1) { number(); } }
+    }
+    return 0;
+}
+
+var movements = 0;
+
+# One file: 1 when something differs.
+fn look(name: cstring): i64 {
+    var path: u8[256];
+    var n = strlen(name);
+    if (n > 200) { return differs(name, "a long name"); }
+    memcpy(&path, name, n);
+    memcpy(&path + n, ".glb", 5);
+    var len = 0;
+    var size = 0;
+    var bytes = file_read_whole(&path, &len);
+    memcpy(&path + n, ".txt", 5);
+    text = file_read_whole(&path, &size);
+    at = 0;
+    if (bytes == 0 || text == 0) { return differs(name, "it isn't there"); }
+    var a = arena_allocator_growable(1 << 20);
+    if (meshes(name, bytes, len, parts_read(size), a) != 0) { return 1; }
+    var got: u8[32];
+    if (sr_load_gltf_animations(bytes, len, a, &got) != 0) { return differs(name, sr_gltf_last_error()); }
+    if (load64(&got + 8) != 1) { return differs(name, "not one skeleton"); }
+    if (skeleton(name, load64(load64(&got)), load64(load64(&got) + 8)) != 0) { return 1; }
+    var i = 0;
+    while (takes("clip") == 1) {
+        if (i >= load64(&got + 24)) { return differs(name, "not as many movements"); }
+        if (movement(name, load64(&got + 16) + i * sizeof(SrAnimationClip)) != 0) { return 1; }
+        i = i + 1;
+    }
+    movements = movements + i;
+    if (i != load64(&got + 24) || letter() != 0) { return differs(name, "not as many movements"); }
+    return 0;
+}
+
+# Looks at all files that are named: 1 when one of them differs.
+fn main() {
+    alloc_init();
+    args_init();
+    for (var i = 1; i < argc(); i = i + 1) { if (look(argv(i)) != 0) { return 1; } }
+    print("soorat reads ", 13);
+    fmt_int(argc() - 1);
+    print(" files to the last bit: ", 24);
+    fmt_int(vertices);
+    print(" vertices with their bones and weights, ", 40);
+    fmt_int(bones);
+    print(" bones, ", 8);
+    fmt_int(movements);
+    print(" movements with ", 16);
+    fmt_int(keys);
+    println(" keys");
+    return argc() < 2;
+}
+
+var r = main();
+sys_exit_group(r);

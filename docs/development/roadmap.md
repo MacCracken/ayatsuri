@@ -57,13 +57,15 @@ the maintainer's choice.
       Between them even and held tracks give the nearest f32 of the specification's formulas, and soft ones are within 1 ulp of the largest key, by a second calculation in 60 digits. soorat's own player gives the same joints, bit for bit.
 - [ ] **2.1b Pictures of a movement.** `pose` and `film` as commands of a model.
   - *Done when* six pictures of a movement, as plain models, have the same bytes on three targets, and the first and the last of a movement that begins and ends at rest are the model itself.
-- [ ] **2.2 Bones and movements in glTF.** katachi's writer carries each vertex's bones and weights into the file ([ADR 0010](../adr/0010-katachi-carries-the-numbers.md)); bones, skins and movements are added to the file that it has
-  finished.
-  - *Done when* Khronos's validator finds no error and no warning; every vertex of the sample files has the bones and weights of its vertex in the mesh, found a second time by its face; two lips that touch in one part come apart as they should; weights that
-    don't sum to 1 and bones that don't exist are refused, and no file is written; and a model without a rig has the bytes that katachi gives it.
+- [x] **2.2 Bones and movements in glTF** (2026-12-29). katachi's writer carries each vertex's bones and weights into the file ([ADR 0010](../adr/0010-katachi-carries-the-numbers.md)); bones, a skin and movements are added to the file that it has
+      finished ([guide](../guides/files.md), [ADR 0015](../adr/0015-bones-are-added-to-a-finished-file.md)). For 15 models with 3,637 vertices Khronos's validator finds no error and no warning, and every vertex has the bones and weights of its vertex in the mesh, found a
+      second time by its face. Two lips that touch in one part open by the chord of their angle. Weights that don't sum to 1, bones that don't exist and vertices without a bone are refused, and no file is written. What katachi wrote is in the file unchanged; a model
+      without a rig is written by katachi alone.
 - [ ] **2.3 Read back by others.**
   - *Done when* soorat reads the same bones, weights' owners and keys, to the last bit; a reader written from the specification alone bends the file's mesh to where 1.3 puts it, within 1e-7 m at ten times; and the maintainer has once seen Blender play it.
-  - *Waits for* 2.2, and for somebody with Blender: it isn't on the machine this was written on.
+  - *So far*, from 2.2: such a reader (`tests/reference/judge.py`) puts every vertex within 3.9e-7 m at ten times, in random models of up to 4 m with bones that also grow; the tube of a metre is within 3.1e-8 m. Whether 1e-7 m is meant for every size, or for a
+    figure's, is to be settled here: f32 joints cost that much ([note 007](../architecture/007-what-f32-joints-cost.md)).
+  - *Waits for* somebody with Blender: it isn't on the machine this was written on.
 - [ ] **Release 0.1.0**
 
 ## 0.2.0 — Soft skin

@@ -35,3 +35,4 @@ Decisions about ayatsuri — what we chose, the context, and the consequences we
 | [0012](0012-a-movement-is-what-gltf-can-hold.md) | A movement is what glTF can hold | D7 |
 | [0013](0013-a-run-hands-on-what-a-bone-has.md) | A run hands on what a bone has | D6 |
 | [0014](0014-a-skin-bends-its-own-mesh.md) | A skin bends its own mesh, and always from rest | — |
+| [0015](0015-bones-are-added-to-a-finished-file.md) | Bones are added to katachi's finished file | R3 |

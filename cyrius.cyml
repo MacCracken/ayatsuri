@@ -38,11 +38,12 @@ modules = [
     "src/play.cyr",
     "src/bind.cyr",
     "src/bend.cyr",
+    "src/glb.cyr",
 ]
 
 [deps]
 stdlib = ["string", "fmt", "alloc", "io", "vec", "str", "syscalls", "math", "ganita", "freelist", "sakshi", "fnptr",
-    "result", "tagged"]
+    "result", "tagged", "float_text"]
 
 # soorat 2.1.0, its core: the joints, the keys between two of which it works out the values, and the matrices for
 # drawing (ADR 0006). A game that takes dist/ayatsuri.cyr lists it as well.
@@ -65,4 +66,4 @@ default = []
 rig = ["katachi"]
 
 [test]
-stdlib = ["assert", "bench", "float_text"]
+stdlib = ["assert", "bench"]

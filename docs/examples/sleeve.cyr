@@ -1,5 +1,5 @@
-# sleeve.cyr — the surface of an arm gets its bones, and the elbow bends: which ring of a sleeve follows the upper arm
-# and which the forearm, and where the wrist goes.
+# sleeve.cyr — the surface of an arm gets its bones, the elbow bends, and all of it becomes a file: which ring of a
+# sleeve follows the upper arm and which the forearm, where the wrist goes, and an arm that waves in any glTF viewer.
 #
 #     cyrius build --features rig docs/examples/sleeve.cyr build/sleeve && build/sleeve
 
@@ -82,6 +82,23 @@ fn main() {
     println(" m");
     katachi_report_drop(&report);
     ayatsuri_pose_drop(&p);
+
+    # The arm waves, and goes into a file with its bones. ayatsuri_save(&s, "sleeve.glb") writes the same to the disk.
+    var wave: *AyatsuriClip = ayatsuri_clip(&r, "wave", 1.0);
+    ayatsuri_ease(wave, AYATSURI_SOFT);
+    ayatsuri_key_turn(wave, fore, 0.25, AYATSURI_Z, 100.0);
+    ayatsuri_key_turn(wave, fore, 0.5, AYATSURI_Z, 60.0);
+    ayatsuri_key_turn(wave, fore, 0.75, AYATSURI_Z, 100.0);
+    var out: KatachiBuf;
+    katachi_buf_init(&out);
+    if (ayatsuri_glb(&s, &out) != AYATSURI_ERR_NONE) {
+        println(ayatsuri_error_text(ayatsuri_skin_error(&s)));
+        return 1;
+    }
+    print("a file of ", 10);
+    fmt_int(out.len);
+    println(" bytes, at rest, with 2 bones and a movement");
+    katachi_buf_drop(&out);
     ayatsuri_skin_drop(&s);
     ayatsuri_drop(&r);
     katachi_path_drop(&o);

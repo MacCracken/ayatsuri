@@ -1,0 +1,22 @@
+[package]
+name = "ayatsuri-reads-back"
+version = "0.0.0"
+description = "Reads ayatsuri's files with soorat and compares them with what they were made from"
+license = "GPL-3.0-only"
+language = "cyrius"
+cyrius = "6.7.24"
+
+[build]
+entry = "src/read.cyr"
+output = "build/read"
+
+[deps]
+stdlib = ["string", "fmt", "alloc", "io", "vec", "str", "syscalls", "math", "ganita", "freelist", "sakshi", "fnptr",
+    "result", "tagged", "bayan", "args"]
+
+# soorat 2.1.0, as the library has it, but with its loader of glTF files. That bundle has the core in it as well, so it
+# doesn't fit into one program with ayatsuri, and this folder has a manifest of its own.
+[deps.soorat]
+git = "https://github.com/MacCracken/soorat.git"
+tag = "2.1.0"
+modules = ["dist/soorat-gltf.cyr"]

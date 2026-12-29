@@ -117,6 +117,50 @@ fn bends(s: *AyatsuriSkin, r: *AyatsuriRig, m: *KatachiMesh, n): i64 {
 }
 var bent = 0;
 var far_off = 0;
+var files = 0;
+
+# Gives the rig a few movements and writes the model to a file: 1, or 0 when that is refused without a loose vertex, or
+# done with one, or the file isn't put together right.
+fn written(s: *AyatsuriSkin, r: *AyatsuriRig, m: *KatachiMesh, n): i64 {
+    for (var i = below(3); i > 0; i = i - 1) {
+        var name: u8[4];
+        store8(&name, 96 + i);
+        store8(&name + 1, 0);
+        var c: *AyatsuriClip = ayatsuri_clip(r, &name, 0.1 + f64_abs(within(3.0)));
+        for (var k = below(6); k > 0; k = k - 1) {
+            ayatsuri_ease(c, below(5));
+            var time: f64 = ayatsuri_clip_length(c) * f64_abs(within(1.0));
+            ayatsuri_key_turn_about(c, 1 + below(n), time, within(1.0), 1.0, 0.0, within(300.0));
+        }
+    }
+    var out: KatachiBuf;
+    katachi_buf_init(&out);
+    var code = ayatsuri_glb(s, &out);
+    var ok = 1;
+    if (ayatsuri_loose(s, AYATSURI_ALL) > 0) {
+        ok = code == AYATSURI_ERR_LOOSE && out.len == 0;
+        forgive(s);
+    } else {
+        ok = code == AYATSURI_ERR_NONE;
+        if (ok == 1) {
+            files = files + 1;
+            var t = out.ptr + 20;
+            var end = load32(out.ptr + 12);
+            var bin = load32(t + end);
+            ok = load32(out.ptr + 8) == out.len && 28 + end + bin == out.len && end % 4 == 0 && bin % 4 == 0;
+            ok = ok && end - _ayatsuri_value_end(t, 0, end) < 4;
+            ok = ok && _ayatsuri_count(t, _ayatsuri_member(t, 0, end, "bufferViews"), end)
+            == _ayatsuri_count(t, _ayatsuri_member(t, 0, end, "accessors"), end);
+            var nodes = _ayatsuri_count(t, _ayatsuri_member(t, 0, end, "nodes"), end);
+            ok = ok && nodes >= katachi_parts(m) + n && nodes <= katachi_parts(m) + n + 1;
+            if (ayatsuri_clips(r) > 0) {
+                ok = ok && _ayatsuri_count(t, _ayatsuri_member(t, 0, end, "animations"), end) == ayatsuri_clips(r);
+            }
+        }
+    }
+    katachi_buf_drop(&out);
+    return ok;
+}
 
 # Runs the rounds: 0, or 1 at the first broken promise.
 fn main(): i64 {
@@ -164,6 +208,7 @@ fn main(): i64 {
         }
         if (left != ayatsuri_loose(&s, AYATSURI_ALL)) { return broken("loose vertices, counted in two ways"); }
         if (bends(&s, &r, &m, n) == 0) { return broken("a bend that isn't right"); }
+        if (written(&s, &r, &m, n) == 0) { return broken("a file that isn't right"); }
         vertices = vertices + katachi_vertices(&m);
         fl_free(was);
         ayatsuri_skin_drop(&s);
@@ -181,7 +226,9 @@ fn main(): i64 {
     fmt_int(bent);
     print(" bends, ", 8);
     fmt_int(far_off);
-    println(" out of the world");
+    print(" out of the world, ", 19);
+    fmt_int(files);
+    println(" files");
     return 0;
 }
 
