@@ -90,7 +90,7 @@ suites() { # suites <name> [flags...]: every suite at the same time, each with a
     done
     for i in "${!jobs[@]}"; do
         wait "${jobs[$i]}" || { grep -E 'FAIL|error' "$dir/${names[$i]}.log" | head -10; bad "${names[$i]} on $name"; }
-        grep -q 'passed, 0 failed (' "$dir/${names[$i]}.log" || bad "${names[$i]} didn't run on $name"
+        grep -q 'passed, 0 failed (' "$dir/${names[$i]}.log" || { tail -5 "$dir/${names[$i]}.log"; bad "${names[$i]} didn't run on $name"; }
         ! grep 'warning:' "$dir/${names[$i]}.log" || bad "warnings in ${names[$i]} on $name"
         { echo "${names[$i]}"; tr -d '\r' < "$dir/${names[$i]}.log" | grep -E '^    .*: '; } >> "$OUT/$name.told"
     done
@@ -100,13 +100,20 @@ part_elf() { suites elf; }
 part_bounds() { suites bounds --bounds; }
 part_aarch64() { if have qemu-aarch64; then suites aarch64 --aarch64; else skip qemu-aarch64; fi; }
 
-# A Wine for one part, made once, with a server that stays until the part ends (katachi's gate says why).
+# A Wine for one part, made once, with a server that stays until the part ends. When it leaves between two programs, the
+# next one can meet it on its way out, and then says nothing at all. Ubuntu has the server outside of the PATH: until
+# 2026-12-29 this found none there, and went well only as long as few programs were started at once.
 wine_ready() { # wine_ready <part>
-    export WINEPREFIX="$PWD/$OUT/wine-$1"
-    [ -f "$WINEPREFIX/system.reg" ] || { mkdir -p "$WINEPREFIX" && wineboot -i > /dev/null 2>&1; }
-    wineserver -w
-    wineserver -p
-    trap 'wineserver -k' EXIT
+    local at
+    for at in "$(command -v wineserver)" /usr/lib/wine/wineserver64 /usr/lib/wine/wineserver; do
+        [ ! -x "$at" ] || break
+    done
+    [ -x "$at" ] || bad "there is a wine, but no wineserver"
+    export WINESERVER="$at" WINEPREFIX="$PWD/$OUT/wine-$1"
+    [ -f "$WINEPREFIX/system.reg" ] || { mkdir -p "$WINEPREFIX" && wine wineboot -i > /dev/null 2>&1; }
+    "$WINESERVER" -w
+    "$WINESERVER" -p
+    trap '"$WINESERVER" -k' EXIT
 }
 part_pe() { if have wine; then wine_ready pe; suites pe --win; else skip wine; fi; }
 part_fuzz() {
