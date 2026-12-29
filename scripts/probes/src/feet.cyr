@@ -1,0 +1,517 @@
+# feet.cyr — P4: does the foot of a two-bone leg stay where it is put down, on sharira's trot?
+#
+# A hip moves along +Z at the speed of the gait. sharira says where each foot is (shar_gait_foot_placements) and bends a
+# leg of two bones to it (shar_solve_two_bone). Where the leg really ends is worked out here from the two turns, with the
+# textbook's formula for turning by a quaternion, and not by sharira. A foot that doesn't slide stays in one place of the
+# world from the moment it is put down to the moment it is lifted.
+#
+# What the gait's own places do has a formula: in the time that a foot is down, a part `duty` of the cycle, the body goes
+# duty * stride, and the foot goes back by half a stride. So it slides by (duty - 1/2) * stride.
+
+include "src/common.cyr"
+
+const HIP = 1.2;                                     # metres above the ground
+const THIGH = 0.72;
+const SHIN = 0.68;
+
+# The leg in both precisions, and the way its knee points: 1 forwards, -1 backwards.
+struct Leg { bones: SharSkeleton; chain: SharIKChain; pose: SharPose; wide: Shar64Skeleton; wide_chain: Shar64IKChain;
+    wide_pose: Shar64Pose; knee; }
+
+fn _bones(l: *Leg): *SharSkeleton { var p = l; return p + offsetof(Leg, bones); }
+fn _chain(l: *Leg): *SharIKChain { var p = l; return p + offsetof(Leg, chain); }
+fn _pose(l: *Leg): *SharPose { var p = l; return p + offsetof(Leg, pose); }
+fn _wide(l: *Leg): *Shar64Skeleton { var p = l; return p + offsetof(Leg, wide); }
+fn _wide_chain(l: *Leg): *Shar64IKChain { var p = l; return p + offsetof(Leg, wide_chain); }
+fn _wide_pose(l: *Leg): *Shar64Pose { var p = l; return p + offsetof(Leg, wide_pose); }
+
+# Stops the program when a call of sharira failed.
+fn must(tag): i64 {
+    if (tag == Err) {
+        eprint("sharira refused\n", 16);
+        sys_exit_group(1);
+    }
+    return 0;
+}
+
+# Makes a leg that hangs down from its hip. With `limits` 1 its knee has the limits of sharira's human knee.
+fn leg_new(l: *Leg, knee, limits) {
+    memset(l, 0, sizeof(Leg));
+    l.knee = knee;
+    var zero: f32 = f32_from(0.0);
+    var one: f32 = f32_from(1.0);
+    var a: f32 = f32_from(THIGH);
+    var b: f32 = f32_from(SHIN);
+    var bone: SharBone;
+    var at: SharVec3;
+    var ids: i64[2];
+    ids[0] = 0;
+    ids[1] = 1;
+    var t, e = shar_skeleton_new(_bones(l), "leg", 3);
+    must(t);
+    shar_bone_new(&bone, 0, "thigh", 5, a, one, SHAR_BONE_NONE);
+    t, e = shar_skeleton_add_bone(_bones(l), &bone);
+    must(t);
+    shar_bone_new(&bone, 1, "shin", 4, b, one, 0);
+    shar_vec3_new(&at, zero, -a, zero);
+    shar_bone_with_position(&bone, &at);
+    t, e = shar_skeleton_add_bone(_bones(l), &bone);
+    must(t);
+    t, e = shar_pose_rest(_pose(l), 2);
+    must(t);
+    var joints: u8[1024];
+    var n = 0;
+    if (limits == 1) {
+        n = 2;
+        shar_joint_human_knee(&joints, 0, 1);
+        shar_joint_human_knee(&joints + sizeof(SharJoint), 0, 1);
+        var hip: *SharJoint = &joints;
+        shar_joint_limits_free(_shar_joint_limits_at(hip));
+    }
+    t, e = shar_ik_chain_new(_chain(l), &ids, 2, &joints, n);
+    must(t);
+
+    var wide: Shar64Bone;
+    var there: Shar64Vec3;
+    t, e = shar64_skeleton_new(_wide(l), "leg", 3);
+    must(t);
+    shar64_bone_new(&wide, 0, "thigh", 5, THIGH, 1.0, SHAR_BONE_NONE);
+    t, e = shar64_skeleton_add_bone(_wide(l), &wide);
+    must(t);
+    shar64_bone_new(&wide, 1, "shin", 4, SHIN, 1.0, 0);
+    shar64_vec3_new(&there, 0.0, -THIGH, 0.0);
+    shar64_bone_with_position(&wide, &there);
+    t, e = shar64_skeleton_add_bone(_wide(l), &wide);
+    must(t);
+    t, e = shar64_pose_rest(_wide_pose(l), 2);
+    must(t);
+    t, e = shar64_ik_chain_new(_wide_chain(l), &ids, 2, &joints, 0);
+    must(t);
+    return 0;
+}
+
+# Turns v by the quaternion q (x, y, z, w): v + 2w (u x v) + 2 u x (u x v), u being its first three numbers.
+fn turned(q: *f64, v: *f64, out: *f64) {
+    var a: f64[3];
+    var b: f64[3];
+    a[0] = q[1] * v[2] - q[2] * v[1];
+    a[1] = q[2] * v[0] - q[0] * v[2];
+    a[2] = q[0] * v[1] - q[1] * v[0];
+    b[0] = q[1] * a[2] - q[2] * a[1];
+    b[1] = q[2] * a[0] - q[0] * a[2];
+    b[2] = q[0] * a[1] - q[1] * a[0];
+    for (var k = 0; k < 3; k = k + 1) { out[k] = v[k] + 2.0 * (q[3] * a[k] + b[k]); }
+    return 0;
+}
+
+# The product of the quaternions a and b.
+fn joined(a: *f64, b: *f64, out: *f64) {
+    var t: f64[4];
+    t[0] = a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1];
+    t[1] = a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0];
+    t[2] = a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3];
+    t[3] = a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2];
+    memcpy(out, &t, 32);
+    return 0;
+}
+
+# Where the knee and the foot are when the thigh turns by q[0..3] and the shin by q[4..7], for a hip at `hip`: 3 f64 each.
+fn reach(q: *f64, hip: *f64, knee: *f64, foot: *f64) {
+    var down: f64[3];
+    var part: f64[3];
+    var both: f64[4];
+    down[0] = 0.0;
+    down[1] = -THIGH;
+    down[2] = 0.0;
+    turned(q, &down, &part);
+    for (var k = 0; k < 3; k = k + 1) { knee[k] = hip[k] + part[k]; }
+    down[1] = -SHIN;
+    joined(q, q + 4, &both);
+    turned(&both, &down, &part);
+    for (var k = 0; k < 3; k = k + 1) { foot[k] = knee[k] + part[k]; }
+    return 0;
+}
+
+# The two turns of the leg at time t as 8 f64 at q, and at `want` where sharira says the foot is, beside the hip: whether
+# it reached it. The hip stands at x, HIP and 0. In f32.
+fn turns32(l: *Leg, g: *SharGait, limb, t: f64, q: *f64, want: *f64, phase: *i64): i64 {
+    var zero: f32 = f32_from(0.0);
+    var one: f32 = f32_from(1.0);
+    var under: SharVec3;
+    var heading: SharVec3;
+    var places: u8[1024];
+    shar_vec3_new(&under, zero, zero, zero);
+    shar_vec3_new(&heading, zero, zero, one);
+    var when: f32 = f32_from(t);
+    shar_gait_foot_placements(g, when, &under, &heading, &places, 8);
+    var place: *SharFootPlacement = _shar_foot_placement_at(&places, limb);
+    var at: *SharVec3 = _shar_foot_placement_ground_position_at(place);
+    phase[0] = place.phase;
+    want[0] = f32_to(at.x);
+    want[1] = f32_to(at.y);
+    want[2] = f32_to(at.z);
+    var hip: SharVec3;
+    var pole: SharVec3;
+    var still: SharQuat;
+    var x: f32 = at.x;
+    var high: f32 = f32_from(HIP);
+    var ahead: f32 = f32_from(f64_from(10 * l.knee));
+    shar_vec3_new(&hip, x, high, zero);
+    shar_vec3_new(&pole, x, high, ahead);
+    shar_quat_identity(&still);
+    var target: SharIKTarget;
+    shar_ik_target_new(&target, at, 0, &pole);
+    var tag, ok = shar_solve_two_bone(_pose(l), _chain(l), &target, _bones(l), &hip, &still);
+    must(tag);
+    for (var i = 0; i < 2; i = i + 1) {
+        var r: SharQuat;
+        shar_pose_get_joint(&r, _pose(l), i);
+        q[4 * i] = f32_to(r.x);
+        q[4 * i + 1] = f32_to(r.y);
+        q[4 * i + 2] = f32_to(r.z);
+        q[4 * i + 3] = f32_to(r.w);
+    }
+    return ok;
+}
+
+# The same in f64.
+fn turns64(l: *Leg, g: *Shar64Gait, limb, t: f64, q: *f64, want: *f64, phase: *i64): i64 {
+    var under: Shar64Vec3;
+    var heading: Shar64Vec3;
+    var places: u8[1024];
+    shar64_vec3_new(&under, 0.0, 0.0, 0.0);
+    shar64_vec3_new(&heading, 0.0, 0.0, 1.0);
+    shar64_gait_foot_placements(g, t, &under, &heading, &places, 8);
+    var place: *Shar64FootPlacement = _shar64_foot_placement_at(&places, limb);
+    var at: *Shar64Vec3 = _shar64_foot_placement_ground_position_at(place);
+    phase[0] = place.phase;
+    memcpy(want, at, 24);
+    var hip: Shar64Vec3;
+    var pole: Shar64Vec3;
+    var still: Shar64Quat;
+    shar64_vec3_new(&hip, at.x, HIP, 0.0);
+    shar64_vec3_new(&pole, at.x, HIP, f64_from(10 * l.knee));
+    shar64_quat_identity(&still);
+    var target: Shar64IKTarget;
+    shar64_ik_target_new(&target, at, 0, &pole);
+    var tag, ok = shar64_solve_two_bone(_wide_pose(l), _wide_chain(l), &target, _wide(l), &hip, &still);
+    must(tag);
+    for (var i = 0; i < 2; i = i + 1) {
+        var r: Shar64Quat;
+        shar64_pose_get_joint(&r, _wide_pose(l), i);
+        memcpy(q + 4 * i, &r, 32);
+    }
+    return ok;
+}
+
+# How far apart two places are.
+fn apart(a: *f64, b: *f64): f64 {
+    var x: f64 = a[0] - b[0];
+    var y: f64 = a[1] - b[1];
+    var z: f64 = a[2] - b[2];
+    var r: f64 = f64_sqrt(x * x + y * y + z * z);
+    return r;
+}
+
+# ── the gaits by themselves ─────────────────────────────────────────────────────────────────────────────────────────
+
+# Makes gait number k of sharira in both precisions: its name.
+fn gait_new(k, g: *SharGait, wide: *Shar64Gait): cstring {
+    var t = 0;
+    var e = 0;
+    var tw = 0;
+    var ew = 0;
+    var name = "";
+    if (k == 0) { t, e = shar_gait_quadruped_trot(g); tw, ew = shar64_gait_quadruped_trot(wide); name = "trot"; }
+    if (k == 1) { t, e = shar_gait_quadruped_walk(g); tw, ew = shar64_gait_quadruped_walk(wide); name = "walk"; }
+    if (k == 2) { t, e = shar_gait_quadruped_canter(g); tw, ew = shar64_gait_quadruped_canter(wide); name = "canter"; }
+    if (k == 3) { t, e = shar_gait_quadruped_gallop(g); tw, ew = shar64_gait_quadruped_gallop(wide); name = "gallop"; }
+    if (k == 4) { t, e = shar_gait_human_walk(g); tw, ew = shar64_gait_human_walk(wide); name = "human walk"; }
+    if (k == 5) { t, e = shar_gait_human_run(g); tw, ew = shar64_gait_human_run(wide); name = "human run"; }
+    must(t);
+    must(tw);
+    return name;
+}
+
+# How far foot `limb` of the gait moves over the ground while it is down, with 400 looks at one time on the ground.
+fn slide(wide: *Shar64Gait, limb): f64 {
+    var c: *Shar64GaitCycle = shar64_gait_cycle(wide);
+    var o: *Shar64PhaseOffset = shar64_gait_cycle_offset_at(c, limb);
+    var speed: f64 = shar64_gait_speed(wide);
+    var under: Shar64Vec3;
+    var heading: Shar64Vec3;
+    var places: u8[1024];
+    shar64_vec3_new(&heading, 0.0, 0.0, 1.0);
+    var low: f64 = 1000.0;
+    var high: f64 = -1000.0;
+    for (var i = 1; i < 400; i = i + 1) {
+        var t: f64 = (o.offset + c.duty_factor * f64_from(i) / 400.0) * c.cycle_duration_s;
+        shar64_vec3_new(&under, 0.0, 0.0, speed * t);
+        shar64_gait_foot_placements(wide, t, &under, &heading, &places, 8);
+        var at: *Shar64Vec3 = _shar64_foot_placement_ground_position_at(_shar64_foot_placement_at(&places, limb));
+        if (at.z < low) { low = at.z; }
+        if (at.z > high) { high = at.z; }
+    }
+    # 398 of the 400 steps were looked at.
+    return (high - low) * 400.0 / 398.0;
+}
+
+# The table of what each gait's feet do.
+fn gaits() {
+    say("gait         down   stride   slides   formula\n");
+    for (var k = 0; k < 6; k = k + 1) {
+        var g: SharGait;
+        var wide: Shar64Gait;
+        var name = gait_new(k, &g, &wide);
+        var c: *Shar64GaitCycle = shar64_gait_cycle(&wide);
+        var worst: f64 = 0.0;
+        for (var limb = 0; limb < shar64_gait_cycle_offset_count(c); limb = limb + 1) {
+            worst = larger(worst, slide(&wide, limb));
+        }
+        say(name);
+        for (var i = strlen(name); i < 13; i = i + 1) { say(" "); }
+        say_fixed(c.duty_factor, 2);
+        say("   ");
+        say_fixed(c.stride_length_m, 2);
+        say(" m   ");
+        say_fixed(worst, 3);
+        say(" m  ");
+        say_fixed(f64_abs(c.duty_factor - 0.5) * c.stride_length_m, 3);
+        say(" m\n");
+        shar_gait_drop(&g);
+        shar64_gait_drop(&wide);
+    }
+    return 0;
+}
+
+# ── the leg on the trot ─────────────────────────────────────────────────────────────────────────────────────────────
+
+# Of the moments that `drift` looks at: how many there are, in how many a bone was not turned at all, and how far the foot
+# moved in the others.
+var _looks = 0;
+var _stuck = 0;
+var _others: f64 = 0.0;
+
+# The farthest that the foot of the leg gets from where it was put down, over the four limbs and five times on the ground
+# each, from about `start` seconds on. `how`: 0 f32, 1 f32 with the time taken into the first cycle before, 2 f64. The
+# farthest it is from where sharira says goes to `off`, and `flips` counts knees on the wrong side.
+fn drift(l: *Leg, g: *SharGait, wide: *Shar64Gait, start: f64, how, off: *f64, flips: *i64): f64 {
+    var c: *Shar64GaitCycle = shar64_gait_cycle(wide);
+    var speed: f64 = shar64_gait_speed(wide);
+    var worst: f64 = 0.0;
+    off[0] = 0.0;
+    flips[0] = 0;
+    _looks = 0;
+    _stuck = 0;
+    _others = 0.0;
+    for (var limb = 0; limb < 4; limb = limb + 1) {
+        var o: *Shar64PhaseOffset = shar64_gait_cycle_offset_at(c, limb);
+        for (var turn = 0; turn < 5; turn = turn + 1) {
+            var first: f64 = f64_floor(start / c.cycle_duration_s) + f64_from(turn);
+            var put: f64[3];
+            for (var i = 1; i < 200; i = i + 1) {
+                var part: f64 = o.offset + c.duty_factor * f64_from(i) / 200.0;
+                var t: f64 = (first + part) * c.cycle_duration_s;
+                var q: f64[8];
+                var want: f64[3];
+                var hip: f64[3];
+                var knee: f64[3];
+                var foot: f64[3];
+                var phase: i64[1];
+                var ok = 0;
+                if (how == 0) { ok = turns32(l, g, limb, t, &q, &want, &phase); }
+                if (how == 1) { ok = turns32(l, g, limb, part * c.cycle_duration_s, &q, &want, &phase); }
+                if (how == 2) { ok = turns64(l, wide, limb, t, &q, &want, &phase); }
+                if (ok == 0) { return -1.0; }
+                hip[0] = want[0];
+                hip[1] = HIP;
+                hip[2] = 0.0;
+                reach(&q, &hip, &knee, &foot);
+                off[0] = larger(off[0], apart(&foot, &want));
+                # The knee's place beside the line from the hip to the foot, seen from the side.
+                var side: f64 = knee[2] - foot[2] * (HIP - knee[1]) / (HIP - foot[1]);
+                if (side * f64_from(l.knee) <= 0.0) { flips[0] = flips[0] + 1; }
+                foot[2] = foot[2] + speed * (t - first * c.cycle_duration_s);        # in the world
+                if (i == 1) { memcpy(&put, &foot, 24); }
+                worst = larger(worst, apart(&foot, &put));
+                _looks = _looks + 1;
+                if (q[3] == 1.0 || q[7] == 1.0) { _stuck = _stuck + 1; }
+                else { _others = larger(_others, apart(&foot, &put)); }
+            }
+        }
+    }
+    return worst;
+}
+
+# The foot of the leg on the trot, early and late, in both precisions.
+fn trot(g: *SharGait, wide: *Shar64Gait) {
+    var l: Leg;
+    leg_new(&l, -1, 0);
+    var off: f64[1];
+    var flips: i64[1];
+    say("\nthe foot of a leg on the trot, farthest from where it was put down\n");
+    say("after        f32           f32, time in the first cycle   f64\n");
+    for (var k = 0; k < 5; k = k + 1) {
+        var start: f64 = 0.0;
+        if (k == 1) { start = 60.0; }
+        if (k == 2) { start = 600.0; }
+        if (k == 3) { start = 3600.0; }
+        if (k == 4) { start = 36000.0; }
+        say_fixed(start, 0);
+        say(" s        ");
+        for (var how = 0; how < 3; how = how + 1) {
+            var x: f64 = drift(&l, g, wide, start, how, &off, &flips);
+            say_small(x);
+            say(" m     ");
+            if (flips[0] != 0) { say("(the knee turned over) "); }
+        }
+        say("\n");
+    }
+    say("in f64, ");
+    say_int(_stuck);
+    say(" of ");
+    say_int(_looks);
+    say(" times a bone was left as it hangs; at the other times the foot moved ");
+    say_small(_others);
+    say(" m\n");
+    return 0;
+}
+
+# ── what the leg has to allow ───────────────────────────────────────────────────────────────────────────────────────
+
+# How a knee's limits act: the leg with sharira's human knee, once with its knee forwards and once backwards.
+fn knees(g: *SharGait, wide: *Shar64Gait) {
+    say("\nwith the limits of sharira's human knee, the foot misses its place by\n");
+    for (var way = 1; way >= -1; way = way - 2) {
+        var l: Leg;
+        leg_new(&l, way, 1);
+        var off: f64[1];
+        var flips: i64[1];
+        drift(&l, g, wide, 0.0, 0, &off, &flips);
+        if (way == 1) { say("knee forwards   "); } else { say("knee backwards  "); }
+        say_small(off[0]);
+        say(" m\n");
+    }
+    return 0;
+}
+
+# The shortest leg that gets around the whole trot, found by trying, against the formula for a straight leg at the ends
+# of its step: the foot is a quarter of a stride away from under the hip.
+fn shortest(wide: *Shar64Gait) {
+    var c: *Shar64GaitCycle = shar64_gait_cycle(wide);
+    var most: f64 = 0.0;
+    for (var i = 0; i < 800; i = i + 1) {
+        var under: Shar64Vec3;
+        var heading: Shar64Vec3;
+        var places: u8[1024];
+        shar64_vec3_new(&under, 0.0, 0.0, 0.0);
+        shar64_vec3_new(&heading, 0.0, 0.0, 1.0);
+        shar64_gait_foot_placements(wide, f64_from(i) / 800.0 * c.cycle_duration_s, &under, &heading, &places, 8);
+        var at: *Shar64Vec3 = _shar64_foot_placement_ground_position_at(_shar64_foot_placement_at(&places, 0));
+        var far: f64 = f64_sqrt((HIP - at.y) * (HIP - at.y) + at.z * at.z);
+        most = larger(most, far);
+    }
+    var quarter: f64 = c.stride_length_m / 4.0;
+    say("\na leg has to reach ");
+    say_fixed(most, 4);
+    say(" m from a hip at ");
+    say_fixed(HIP, 1);
+    say(" m, by the formula ");
+    say_fixed(f64_sqrt(HIP * HIP + quarter * quarter), 4);
+    say(" m\n");
+    return 0;
+}
+
+# ── keys ────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# The turn between a and b at part s of the way, evenly along the shorter arc (Shoemake, "Animating rotation with
+# quaternion curves", 1985).
+fn between(a: *f64, b: *f64, s: f64, out: *f64) {
+    var dot: f64 = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
+    var way: f64 = 1.0;
+    if (dot < 0.0) {
+        dot = -dot;
+        way = -1.0;
+    }
+    var from: f64 = 1.0 - s;
+    var to: f64 = s;
+    if (dot < 0.999999999) {
+        var angle: f64 = ganita_f64_acos_cr(dot);
+        var whole: f64 = ganita_f64_sin_cr(angle);
+        from = ganita_f64_sin_cr((1.0 - s) * angle) / whole;
+        to = ganita_f64_sin_cr(s * angle) / whole;
+    }
+    for (var k = 0; k < 4; k = k + 1) { out[k] = from * a[k] + way * to * b[k]; }
+    return 0;
+}
+
+# The farthest that the foot gets from where it was put down when only `rate` keys a second are kept, and the turns
+# between them are worked out as a player of glTF does.
+fn keyed(l: *Leg, wide: *Shar64Gait, rate): f64 {
+    var c: *Shar64GaitCycle = shar64_gait_cycle(wide);
+    var speed: f64 = shar64_gait_speed(wide);
+    var step: f64 = 1.0 / f64_from(rate);
+    var worst: f64 = 0.0;
+    var put: f64[3];
+    for (var i = 1; i < 1000; i = i + 1) {
+        var t: f64 = c.duty_factor * c.cycle_duration_s * f64_from(i) / 1000.0;
+        var k: f64 = f64_floor(t / step);
+        var a: f64[8];
+        var b: f64[8];
+        var q: f64[8];
+        var want: f64[3];
+        var hip: f64[3];
+        var knee: f64[3];
+        var foot: f64[3];
+        var phase: i64[1];
+        turns64(l, wide, 0, k * step, &a, &want, &phase);
+        turns64(l, wide, 0, (k + 1.0) * step, &b, &want, &phase);
+        var s: f64 = t / step - k;
+        between(&a, &b, s, &q);
+        between(&a + 32, &b + 32, s, &q + 32);
+        hip[0] = want[0];
+        hip[1] = HIP;
+        hip[2] = speed * t;
+        reach(&q, &hip, &knee, &foot);
+        if (i == 1) { memcpy(&put, &foot, 24); }
+        worst = larger(worst, apart(&foot, &put));
+    }
+    return worst;
+}
+
+# The rates that are tried: a key lies where the foot is lifted, 0.4 s after it was put down, for all but the last two.
+var rates: i64[8] = { 10, 15, 20, 30, 60, 120, 24, 48 };
+
+# The table of rates.
+fn keys(wide: *Shar64Gait) {
+    var l: Leg;
+    leg_new(&l, -1, 0);
+    say("\nwhen the leg is kept as keys, the foot slides by\n");
+    for (var i = 0; i < 8; i = i + 1) {
+        if (i == 6) { say("and when no key lies where the foot is lifted\n"); }
+        say_int(rates[i]);
+        say(" keys a second   ");
+        say_fixed(keyed(&l, wide, rates[i]) * 1000.0, 2);
+        say(" mm\n");
+    }
+    return 0;
+}
+
+# Runs all of it.
+fn main() {
+    alloc_init();
+    var from = clock_now_ns();
+    gaits();
+    var g: SharGait;
+    var wide: Shar64Gait;
+    gait_new(0, &g, &wide);
+    trot(&g, &wide);
+    shortest(&wide);
+    knees(&g, &wide);
+    keys(&wide);
+    say_time("feet: ", from);
+    return 0;
+}
+
+var r = main();
+sys_exit_group(r);

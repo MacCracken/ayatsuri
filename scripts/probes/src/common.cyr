@@ -1,0 +1,72 @@
+# common.cyr — what the probes share: saying a number, and random ones that are the same everywhere.
+#
+# What a probe finds goes to the standard output and is the same on every target. How long it took goes to the error
+# output, so that the gate can compare the one and leave out the other.
+
+# Prints the text s.
+fn say(s: cstring): i64 { return print(s, strlen(s)); }
+
+# Prints the whole number n.
+fn say_int(n): i64 {
+    var t: u8[32];
+    fmt_int_buf(n, &t);
+    return print(&t, strlen(&t));
+}
+
+# Prints x with `digits` digits behind the point.
+fn say_fixed(x: f64, digits): i64 {
+    var t: u8[400];
+    var n = fmt_float_fixed_buf(x, &t, digits);
+    return print(&t, n);
+}
+
+# Prints x as 1.23e-4.
+fn say_small(x: f64): i64 {
+    var t: u8[64];
+    var n = fmt_float_exp_buf(x, &t, 2);
+    return print(&t, n);
+}
+
+# Prints the text s and how many milliseconds have passed since `from`, on the error output.
+fn say_time(s: cstring, from): i64 {
+    var t: u8[64];
+    var ms: f64 = f64_from(clock_now_ns() - from) / 1000000.0;
+    eprint(s, strlen(s));
+    var n = fmt_float_fixed_buf(ms, &t, 1);
+    eprint(&t, n);
+    return eprint(" ms\n", 4);
+}
+
+var _seed = 88172645463325252;
+
+# A random number from 0 up to, but without, 1 (Marsaglia, "Xorshift RNGs", 2003).
+fn chance(): f64 {
+    _seed = _seed ^ (_seed << 13);
+    _seed = _seed ^ (_seed >> 7);
+    _seed = _seed ^ (_seed << 17);
+    var x: f64 = f64_from((_seed >> 11) & 0x1FFFFFFFFFFFFF) / 9007199254740992.0;
+    return x;
+}
+
+# The larger of a and b.
+fn larger(a: f64, b: f64): f64 {
+    if (b > a) { return b; }
+    return a;
+}
+
+# The address p as an array of f64.
+fn f64s(p): *f64 { return p; }
+
+# The address p as an array of words.
+fn i64s(p): *i64 { return p; }
+
+# Room for n words, all 0. The probes give nothing back.
+fn words(n): i64 {
+    var p = fl_alloc(8 * n + 8);
+    if (p == 0) {
+        eprint("no memory\n", 10);
+        sys_exit_group(3);
+    }
+    memset(p, 0, 8 * n + 8);
+    return p;
+}

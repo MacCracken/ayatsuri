@@ -1,0 +1,217 @@
+# poses.cyr — P2: how many pictures of the rider does mine-cart's table hold?
+#
+# The cart, its crate and its rider come from katachi's own example at the pinned version (run.sh puts them into
+# build/cart_parts.cyr). The rider gets three bones here, by hand: hips, chest and head. Every row of points belongs to
+# one of them. Then the rider is posed again and again, and katachi is asked for the table.
+#
+# mine-cart has no depth buffer, so a pose is of use only when its triangles have one order that is right for every place
+# of the viewer. katachi says so or refuses. Whether the order is really right is judged by judge.py, which draws the
+# written tables and shares no code with katachi.
+
+include "src/common.cyr"
+include "build/cart_parts.cyr"
+
+const RIM = 1.76;                                    # as in the example
+const DOWN = 0.52;                                   # how much lower the shoulders are when the rider is ducked
+
+# Puts the rider's points where the bones take them. The chest goes down by `drop` metres and leans forwards by `lean`
+# degrees; the head leans back by `back` of that. The part is a loft of four outlines, so its points come in fours: the
+# waist, the shoulders, the neck and the crown.
+fn pose(m: *KatachiMesh, part, drop: f64, lean: f64, back: f64) {
+    var p: *KatachiPart = _katachi_part_at(m, part);
+    var s: f64[1];
+    var c: f64[1];
+    var hs: f64[1];
+    var hc: f64[1];
+    _katachi_sincos(lean, &s, &c);
+    _katachi_sincos(lean * (1.0 - back), &hs, &hc);
+    var chest: f64 = RIM + 0.4;
+    var neck: f64 = RIM + 0.52;
+    var mid: f64 = 0.56;                             # where the rider stands, along the cart
+    for (var i = 4; i < p.vertices; i = i + 1) {
+        var v: *KatachiVertex = _katachi_vertex_at(m, p.first_vertex + i);
+        var y: f64 = v.y - chest;
+        var z: f64 = v.z - mid;
+        if (i >= 12) {                               # the crown hangs on the head, and that on the chest
+            var hy: f64 = v.y - neck;
+            y = (hc[0] * hy - hs[0] * z) + 0.0;
+            z = hs[0] * hy + hc[0] * z;
+            y = y + c[0] * (neck - chest);
+            z = z + s[0] * (neck - chest);
+        } else {
+            var t: f64 = c[0] * y - s[0] * z;
+            z = s[0] * y + c[0] * z;
+            y = t;
+        }
+        v.y = chest - drop + y;
+        v.z = mid + z;
+    }
+    return 0;
+}
+
+# The parts of the cart without a rider. Its number of parts afterwards is 2.
+fn cart_new(m: *KatachiMesh, p: *KatachiParams) {
+    katachi_init(m);
+    build(m, p);
+    # The example has made the standing and the ducked rider: take both away again.
+    _katachi_unpart(m);
+    _katachi_unpart(m);
+    return 0;
+}
+
+# Adds a standing rider called `name` as the example does, and poses it.
+fn rider_add(m: *KatachiMesh, name: cstring, drop: f64, lean: f64, back: f64): i64 {
+    var part = rider(m, name, RIM - 0.64, RIM + 0.4, RIM + 0.96);
+    katachi_move(m, part, 0.6, 0.0, 0.56);
+    pose(m, part, drop, lean, back);
+    if (part > 3) { katachi_instead(m, part, 3); }
+    return part;
+}
+
+# Writes the bytes of `out` to build/<name>.
+fn keep(out: *KatachiBuf, name: cstring) {
+    var path: u8[128];
+    memcpy(&path, "build/", 6);
+    memcpy(&path + 6, name, strlen(name) + 1);
+    if (file_write_atomic(&path, out.ptr, out.len) != 0) { eprint("can't write a table\n", 20); }
+    return 0;
+}
+
+# ── the check ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# With no pose and with the chest 52 cm lower, the bones have to give the example's two riders to the last byte.
+fn same_as_the_example(p: *KatachiParams) {
+    var a: KatachiMesh;
+    var b: KatachiMesh;
+    var want: KatachiBuf;
+    var got: KatachiBuf;
+    katachi_init(&a);
+    katachi_buf_init(&want);
+    katachi_buf_init(&got);
+    build(&a, p);
+    cart_new(&b, p);
+    rider_add(&b, "rider", 0.0, 0.0, 0.0);
+    rider_add(&b, "ducked", DOWN, 0.0, 0.0);
+    var bad = katachi_table(&a, "cart", &want, 0) + katachi_table(&b, "cart", &got, 0);
+    say("the example's two riders from one rig: ");
+    if (bad == 0 && want.len == got.len) {
+        if (memeq(want.ptr, got.ptr, got.len) == 1) {
+            say("the same table, ");
+            say_int(got.len);
+            say(" bytes\n");
+            keep(&got, "poses-example.table");
+            katachi_drop(&a);
+            katachi_drop(&b);
+            return 1;
+        }
+    }
+    say("another table\n");
+    return 0;
+}
+
+# ── one pose at a time ──────────────────────────────────────────────────────────────────────────────────────────────
+
+# For every depth and lean: the most triangles that face the viewer, or why there is no table.
+fn grid(p: *KatachiParams, back: f64) {
+    say("\none rider in the cart, by how much the chest is down (cm) and leans (degrees); the head leans back by ");
+    say_fixed(back, 1);
+    say(" of it.\nThe number is how many triangles face the viewer at once, at most; - has no order\n        ");
+    for (var a = 0; a <= 60; a = a + 10) {
+        if (a < 10) { say(" "); }
+        say_int(a);
+        say("  ");
+    }
+    say("\n");
+    var none = 0;
+    for (var d = 0; d <= 8; d = d + 1) {
+        var drop: f64 = DOWN * f64_from(d) / 8.0;
+        say_fixed(drop * 100.0, 1);
+        if (d < 2) { say(" "); }
+        say("    ");
+        for (var a = 0; a <= 60; a = a + 10) {
+            var m: KatachiMesh;
+            var out: KatachiBuf;
+            var told: KatachiTable;
+            katachi_buf_init(&out);
+            cart_new(&m, p);
+            rider_add(&m, "rider", drop, f64_from(a), back);
+            if (katachi_table(&m, "cart", &out, &told) == KATACHI_ERR_NONE) {
+                say_int(told.most);
+                say("  ");
+            } else {
+                none = none + 1;
+                if (katachi_error(&m) == KATACHI_ERR_ORDER) { say(" -  "); } else { say(" ?  "); }
+            }
+            katachi_buf_drop(&out);
+            katachi_drop(&m);
+        }
+        say("\n");
+    }
+    return none;
+}
+
+# ── many at once ────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# `n` riders in one table, from standing to ducked in even steps, with the lean largest on the way: 1 when it has an
+# order.
+fn many(p: *KatachiParams, n, lean: f64, name: cstring): i64 {
+    var m: KatachiMesh;
+    var out: KatachiBuf;
+    var told: KatachiTable;
+    katachi_buf_init(&out);
+    cart_new(&m, p);
+    var from = clock_now_ns();
+    for (var i = 0; i < n; i = i + 1) {
+        var s: f64 = f64_from(i) / f64_from(n - 1);
+        var word: u8[16];
+        memcpy(&word, "pose_", 5);
+        fmt_int_buf(i, &word + 5);
+        rider_add(&m, &word, DOWN * s, lean * 4.0 * s * (1.0 - s), 1.0);
+    }
+    var ok = katachi_table(&m, "cart", &out, &told) == KATACHI_ERR_NONE;
+    if (n < 10) { say(" "); }
+    say_int(n);
+    say(" riders, leaning up to ");
+    say_fixed(lean, 0);
+    say(": ");
+    if (ok == 1) {
+        say_int(told.triangles);
+        say(" rows, at most ");
+        say_int(told.most);
+        say(" at once, ");
+        say_int(64 * told.triangles);
+        say(" bytes in the game\n");
+        keep(&out, name);
+        eprint(name, strlen(name));
+        say_time(": ", from);
+    } elif (katachi_error(&m) == KATACHI_ERR_ORDER) { say("no order\n"); }
+    elif (katachi_error(&m) == KATACHI_ERR_COUNT) { say("more than 512 rows\n"); }
+    else { say("refused\n"); }
+    katachi_buf_drop(&out);
+    katachi_drop(&m);
+    return ok;
+}
+
+# Runs all of it.
+fn main() {
+    alloc_init();
+    var from = clock_now_ns();
+    var p: KatachiParams;
+    katachi_params_init(&p);
+    declare(&p);
+    if (same_as_the_example(&p) == 0) { return 1; }
+    grid(&p, 0.0);
+    grid(&p, 1.0);
+    say("\nseveral riders in one table, only one of which is ever drawn\n");
+    many(&p, 2, 0.0, "poses-2.table");
+    many(&p, 5, 25.0, "poses-5.table");
+    many(&p, 10, 25.0, "poses-10.table");
+    many(&p, 14, 25.0, "poses-14.table");
+    many(&p, 24, 25.0, "poses-24.table");
+    many(&p, 25, 25.0, "poses-25.table");
+    say_time("poses: ", from);
+    return 0;
+}
+
+var r = main();
+sys_exit_group(r);

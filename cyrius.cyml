@@ -1,0 +1,20 @@
+[package]
+name = "ayatsuri"
+version = "${file:VERSION}"
+description = "ayatsuri — TODO"
+license = "GPL-3.0-only"
+language = "cyrius"
+cyrius = "6.7.24"
+
+[build]
+entry = "programs/smoke.cyr"
+output = "build/ayatsuri-smoke"
+
+[lib]
+modules = ["src/main.cyr"]
+
+[deps]
+stdlib = ["string", "fmt", "alloc", "io", "vec", "str", "syscalls"]
+
+[test]
+stdlib = ["assert", "bench"]
