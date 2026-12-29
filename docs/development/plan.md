@@ -2,7 +2,7 @@
 
 > **ACCEPTED, 2026-12-28**: the maintainer took D1 to D11 (§2) as proposed ("Accept all"), the name and cyrius-mine-cart as first user among them.
 > **M0 is done**: the repository exists, the decisions are [ADRs](../adr/README.md), and the four [probes](#probes-for-m0) are answered. They corrected this plan in five places, marked with **M0** below and
-> listed in [§4](#what-the-probes-changed). The [roadmap](roadmap.md) has the phases up to 1.0.0. **M1 waits for the maintainer's word.**
+> listed in [§4](#what-the-probes-changed). The [roadmap](roadmap.md) has the phases up to 1.0.0, and says how far they are.
 > R3 was decided the same day: katachi's writer carries numbers for every vertex, without knowing what they mean. Still open: whether R7 goes into kiran's port plan ([§5](#5-requests-to-other-projects)).
 > [katachi](https://github.com/MacCracken/katachi) and [hada](https://github.com/MacCracken/hada) are the library's models.
 

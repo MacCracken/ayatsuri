@@ -8,6 +8,8 @@
 # probes-aarch64 and probes-pe find again what M0 found (scripts/probes/run.sh). It needs qemu-aarch64 and wine for the
 # other targets, python3 with numpy for the second calculations, and Khronos's gltf_validator, on the PATH or in
 # $GLTF_VALIDATOR. At home what is missing is skipped by name; with $CI set, as on GitHub, that is a failure.
+#
+# After them, `same` compares what the suites measured on each target, to the last digit (ADR 0008).
 set -u
 cd "$(dirname "$0")/.." || exit 2
 OUT=build/gates
@@ -27,6 +29,18 @@ part_hygiene() {
         # looked at by scripts/probes/run.sh, as they only compile from their own folder.
         ! cyrius lint "$f" 2>&1 | grep -E 'warn line|NOT run' || bad "lint of $f"
         ! cyrius doc --check "$f" 2>&1 | grep 'undocumented:' || bad "a function without a comment in $f"
+    done
+    # src/lib.cyr and [lib] name the same modules in the same order.
+    diff <(sed -n 's/^include "\(.*\)"$/\1/p' src/lib.cyr) <(sed -n '/^\[lib\]/,/^\]/s/^    "\(.*\)",$/\1/p' cyrius.cyml) \
+        || bad "src/lib.cyr and [lib] differ"
+    # The table of expected values is what its script writes.
+    python3 tests/reference/pose.py --check > "$OUT/reference.log" || { cat "$OUT/reference.log"; bad "a table of expected values"; }
+    # The examples print what is written beside them.
+    for f in docs/examples/*.cyr; do
+        cyrius fmt --check "$f" > /dev/null 2>&1 || bad "format of $f"
+        cyrius build "$f" "$OUT/example" > "$OUT/example.log" 2>&1 || { tail -5 "$OUT/example.log"; bad "building $f"; }
+        ! grep 'warning:' "$OUT/example.log" || bad "warnings in $f"
+        "$OUT/example" | diff - "${f%.cyr}.out" || bad "$f prints something else"
     done
     cyrius distlib --all --check > "$OUT/dist.log" 2>&1 || { tail -5 "$OUT/dist.log"; bad "dist/ is not current"; }
     cyrius build programs/smoke.cyr "$OUT/smoke" > "$OUT/smoke.log" 2>&1 || { tail -5 "$OUT/smoke.log"; bad "the smoke program"; }
@@ -62,6 +76,7 @@ suites() { # suites <name> [flags...]: every suite at the same time, each with a
     shift
     rm -rf "$dir"                                    # a suite that is gone must not be counted
     mkdir -p "$dir"
+    : > "$OUT/$name.told"
     for f in tests/*.tcyr; do
         cyrius test "$@" "$f" > "$dir/$(basename "$f" .tcyr).log" 2>&1 & jobs+=($!)
         names+=("$(basename "$f" .tcyr)")
@@ -70,6 +85,7 @@ suites() { # suites <name> [flags...]: every suite at the same time, each with a
         wait "${jobs[$i]}" || { grep -E 'FAIL|error' "$dir/${names[$i]}.log" | head -10; bad "${names[$i]} on $name"; }
         grep -q 'passed, 0 failed (' "$dir/${names[$i]}.log" || bad "${names[$i]} didn't run on $name"
         ! grep 'warning:' "$dir/${names[$i]}.log" || bad "warnings in ${names[$i]} on $name"
+        { echo "${names[$i]}"; tr -d '\r' < "$dir/${names[$i]}.log" | grep -E '^    .*: '; } >> "$OUT/$name.told"
     done
     cat "$dir"/*.log | tr -d '\r' | awk '/^[0-9]+ passed, [0-9]+ failed \([0-9]+ total\)/ { s += $1 } END { print s " checks" }'
 }
@@ -108,8 +124,21 @@ for p in "${PARTS[@]}"; do
     PIDS+=($!)
 done
 FAILED=0
+RAN=" ${PARTS[*]} "
 for i in "${!PARTS[@]}"; do
     if wait "${PIDS[$i]}"; then echo "=== ${PARTS[$i]}: ok"; else echo "=== ${PARTS[$i]}: FAILED"; FAILED=1; fi
     sed 's/^/    /' "$OUT/${PARTS[$i]}.out"
+done
+# Every number that a suite measured, on every target that ran just now.
+for t in bounds aarch64 pe; do
+    [[ $RAN == *" elf "* && $RAN == *" $t "* ]] || continue
+    ! grep -q SKIPPED "$OUT/$t.out" || continue
+    if [ -s "$OUT/elf.told" ] && diff "$OUT/elf.told" "$OUT/$t.told" > "$OUT/$t.diff"; then
+        echo "=== same on $t: $(grep -c '^    ' "$OUT/$t.told") numbers, to the last digit"
+    else
+        echo "=== same on $t: FAILED"
+        head -5 "$OUT/$t.diff"
+        FAILED=1
+    fi
 done
 exit $FAILED

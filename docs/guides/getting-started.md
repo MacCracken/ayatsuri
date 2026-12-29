@@ -1,6 +1,6 @@
 # Getting started with ayatsuri
 
-The library is empty until phase 1.1 of the [roadmap](../development/roadmap.md). What there is to run are the gate and the probes.
+How to use the library is in [bones and a pose](bones-and-a-pose.md). This is for work on ayatsuri itself.
 
 ```sh
 cyrius deps                                            # resolve the dependencies
@@ -15,9 +15,11 @@ is missing is skipped by name; in CI it is a failure.
 
 ## Layout
 
-- `src/` — the library. `src/main.cyr` is its only file so far
+- `src/` — the library. `src/lib.cyr` names its modules in the order of `[lib]` in `cyrius.cyml`; the gate checks that the two agree
 - `programs/smoke.cyr` — proves that the library compiles from end to end
-- `tests/` — the suites (`*.tcyr`), fuzzers (`*.fcyr`) and benchmarks (`*.bcyr`)
+- `tests/` — the suites (`*.tcyr`), fuzzers (`*.fcyr`) and benchmarks (`*.bcyr`). `tests/tell.cyr` has what they share: `told(what, x)` prints a measured number, and the gate compares those between the targets
+- `tests/reference/` — the second calculation, in Python, and the table of expected values that it writes
+- `docs/examples/` — programs that use the bundle, each with the output it must print
 - `scripts/probes/` — the [programs that answered M0's questions](../../scripts/probes/README.md). They have a manifest of their own and are no part of the library
 - `dist/ayatsuri.cyr` — the library in one file, made by `cyrius distlib`
 

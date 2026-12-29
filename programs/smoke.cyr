@@ -1,13 +1,25 @@
-# smoke.cyr — proves that the library compiles from end to end and that the standard library's includes resolve.
+# smoke.cyr — proves that the library compiles from end to end: an arm of two bones lifts its hand.
 #
 #     cyrius build programs/smoke.cyr build/ayatsuri-smoke
 #     build/ayatsuri-smoke                             # exit 0
 
-include "src/main.cyr"
+include "src/lib.cyr"
 
-# Prints one line once the include chain has compiled.
+# Lifts the hand: 0 when it is where it should be.
 fn main() {
     alloc_init();
+    var r: AyatsuriRig;
+    var p: AyatsuriPose;
+    var hand: f64[3];
+    ayatsuri_init(&r);
+    var upper = ayatsuri_bone(&r, "upper arm", 0, 0.0, 1.5, 0.0);
+    var fore = ayatsuri_bone(&r, "forearm", upper, 0.25, 1.5, 0.0);
+    ayatsuri_pose(&p, &r);
+    ayatsuri_turn(&p, fore, AYATSURI_Z, 90.0);
+    if (ayatsuri_follow(&p, fore, 0.5, 1.5, 0.0, &hand) != AYATSURI_ERR_NONE) { return 1; }
+    ayatsuri_pose_drop(&p);
+    ayatsuri_drop(&r);
+    if (hand[0] != 0.25 || hand[1] != 1.75 || hand[2] != 0.0) { return 1; }
     println("ayatsuri smoke ok");
     return 0;
 }

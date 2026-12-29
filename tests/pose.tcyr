@@ -1,0 +1,231 @@
+# pose.tcyr — poses with a result that can be worked out by hand or by a formula.
+
+include "src/lib.cyr"
+include "tests/tell.cyr"
+
+# 1 when the 3 f64 at p are x, y and z, to the last bit but for the sign of a zero.
+fn at(p: *f64, x: f64, y: f64, z: f64): i64 { return p[0] == x && p[1] == y && p[2] == z; }
+
+# A chain of `n` bones, each a metre long, straight up from the ground.
+fn chain(r: *AyatsuriRig, n) {
+    ayatsuri_drop(r);
+    var text: u8[32];
+    for (var i = 0; i < n; i = i + 1) {
+        fmt_int_buf(i, &text);
+        ayatsuri_bone(r, &text, i, 0.0, f64_from(i), 0.0);
+    }
+    return 0;
+}
+
+# The numbers of `count` f64 at a and b that differ in any bit.
+fn differing(a, b, count): i64 {
+    var n = 0;
+    for (var i = 0; i < count; i = i + 1) { if (load64(a + 8 * i) != load64(b + 8 * i)) { n = n + 1; } }
+    return n;
+}
+
+# How many numbers of the n matrices at m aren't those of a matrix that changes nothing, to the last bit.
+fn restless(m, n): i64 {
+    var still: f64[12];
+    memset(&still, 0, 96);
+    still[0] = 1.0;
+    still[5] = 1.0;
+    still[10] = 1.0;
+    var bad = 0;
+    for (var i = 0; i < n; i = i + 1) { bad = bad + differing(m + 96 * i, &still, 12); }
+    return bad;
+}
+
+# Runs the suite.
+fn main() {
+    begin();
+    var r: AyatsuriRig;
+    var p: AyatsuriPose;
+    var x: f64[3];
+    var m = fl_alloc(96 * AYATSURI_MOST_BONES);
+    ayatsuri_init(&r);
+
+    test_group("right angles are exact");
+    chain(&r, 3);
+    ayatsuri_pose(&p, &r);
+    ayatsuri_turn(&p, 2, AYATSURI_X, 90.0);
+    ayatsuri_follow(&p, 3, 0.0, 3.0, 0.0, &x);
+    assert_eq(at(&x, 0.0, 1.0, 2.0), 1, "up becomes forward");
+    ayatsuri_turn(&p, 3, AYATSURI_X, 90.0);
+    ayatsuri_follow(&p, 3, 0.0, 3.0, 0.0, &x);
+    assert_eq(at(&x, 0.0, 0.0, 1.0), 1, "the next bone, by as much again, down");
+    ayatsuri_rest(&p);
+    ayatsuri_turn(&p, 1, AYATSURI_Z, -90.0);
+    ayatsuri_turn(&p, 1, AYATSURI_Y, 180.0);
+    ayatsuri_turn(&p, 1, AYATSURI_Y, 270.0);
+    ayatsuri_follow(&p, 1, 0.25, 1.0, 0.5, &x);
+    # -90 about Z: (1, -0.25, 0.5). 450 about Y, a quarter: (0.5, -0.25, -1).
+    assert_eq(at(&x, 0.5, -0.25, -1.0), 1, "one after the other, each about an axis of the parent");
+    ayatsuri_rest(&p);
+    for (var i = 0; i < 4; i = i + 1) { ayatsuri_turn(&p, 2, i % 3, 90.0 * f64_from(1 - 2 * (i / 3))); }
+    ayatsuri_matrices(&p, m);
+    var whole = 1;
+    for (var i = 0; i < 36; i = i + 1) {
+        var y: f64 = f64_floor(_ayatsuri_f64s(m)[i]);
+        if (y != _ayatsuri_f64s(m)[i]) { whole = 0; }
+    }
+    assert_eq(whole, 1, "four of them leave whole numbers");
+
+    test_group("a turn about any axis");
+    ayatsuri_rest(&p);
+    ayatsuri_turn_about(&p, 1, 2.0, 2.0, 2.0, 120.0);
+    ayatsuri_follow(&p, 1, 0.25, 0.5, 0.75, &x);
+    var off: f64 = worse(worse(worse(0.0, x[0] - 0.75), x[1] - 0.25), x[2] - 0.5);
+    told("120 degrees about the diagonal change the axes around, off by", off);
+    assert(off < 0.000000000000001, "less than 1e-15");
+    ayatsuri_rest(&p);
+    ayatsuri_turn_about(&p, 1, 0.0, 0.003, 0.0, 90.0);
+    ayatsuri_follow(&p, 1, 1.0, 0.0, 0.0, &x);
+    assert_eq(at(&x, 0.0, 0.0, -1.0), 1, "the length of the axis doesn't matter");
+
+    test_group("turned all the way around, a bone is at rest to the last bit");
+    ayatsuri_rest(&p);
+    ayatsuri_matrices(&p, m);
+    assert_eq(restless(m, 3), 0, "at rest every matrix changes nothing");
+    for (var i = 0; i < 4; i = i + 1) { ayatsuri_turn(&p, 2, AYATSURI_Y, 90.0); }
+    ayatsuri_turn(&p, 1, AYATSURI_X, 360.0);
+    ayatsuri_turn(&p, 3, AYATSURI_Z, -720.0);
+    ayatsuri_matrices(&p, m);
+    assert_eq(restless(m, 3), 0, "after 4 x 90, 360 and -720 degrees");
+
+    test_group("size first, then turn, then move");
+    ayatsuri_rest(&p);
+    ayatsuri_move(&p, 2, 0.0, 0.0, 4.0);
+    ayatsuri_turn(&p, 2, AYATSURI_X, 90.0);
+    ayatsuri_size(&p, 2, 1.0, 3.0, 1.0);
+    ayatsuri_follow(&p, 2, 0.0, 1.5, 0.0, &x);
+    assert_eq(at(&x, 0.0, 1.0, 5.5), 1, "half a metre above the bone becomes 1.5, forward, and 4 further");
+    var first: f64[12];
+    ayatsuri_matrix(&p, 2, &first);
+    ayatsuri_rest(&p);
+    ayatsuri_size(&p, 2, 1.0, 3.0, 1.0);
+    ayatsuri_turn(&p, 2, AYATSURI_X, 90.0);
+    ayatsuri_move(&p, 2, 0.0, 0.0, 4.0);
+    ayatsuri_matrix(&p, 2, m);
+    assert_eq(differing(&first, m, 12), 0, "the order of the calls doesn't matter");
+    ayatsuri_where(&p, 3, &x);
+    assert_eq(at(&x, 0.0, 1.0, 7.0), 1, "what hangs on a bone goes along, and further out");
+    ayatsuri_where(&p, 1, &x);
+    assert_eq(at(&x, 0.0, 0.0, 0.0), 1, "its parent stays");
+
+    test_group("a chain bent by the same angle at every joint");
+    # Each bone points k times the angle away from up, so its end is the sum of cosines and sines of k times the angle:
+    # sin(n a / 2) / sin(a / 2), in the direction (n + 1) a / 2 (Lagrange's identities).
+    var worst: f64 = 0.0;
+    var far = 0;
+    var turns: f64[6];
+    turns[0] = 10.0;
+    turns[1] = 1.0;
+    turns[2] = 60.0;
+    turns[3] = -37.5;
+    turns[4] = 144.0;
+    turns[5] = 2.8125;
+    for (var t = 0; t < 6; t = t + 1) {
+        for (var n = 1; n <= 128; n = n + 1 + n / 2) {
+            chain(&r, n);
+            ayatsuri_pose_drop(&p);
+            ayatsuri_pose(&p, &r);
+            for (var i = 1; i <= n; i = i + 1) { ayatsuri_turn(&p, i, AYATSURI_X, turns[t]); }
+            ayatsuri_follow(&p, n, 0.0, f64_from(n), 0.0, &x);
+            var half: f64 = turns[t] * 0.008726646259971648;
+            var long: f64 = ganita_f64_sin_cr(f64_from(n) * half) / ganita_f64_sin_cr(half);
+            var up: f64 = long * ganita_f64_cos_cr(f64_from(n + 1) * half);
+            var ahead: f64 = long * ganita_f64_sin_cr(f64_from(n + 1) * half);
+            worst = worse(worse(worst, (x[1] - up) / f64_from(n)), (x[2] - ahead) / f64_from(n));
+            # One step of an f32 as large as the chain is long.
+            var step: f64 = f64_from(n) / 16777216.0;
+            var gone: f64 = f64_abs(f32_to(f32_from(x[1])) - f32_to(f32_from(up)));
+            if (gone > step) { far = far + 1; }
+            gone = f64_abs(f32_to(f32_from(x[2])) - f32_to(f32_from(ahead)));
+            if (gone > step) { far = far + 1; }
+            if (x[0] != 0.0) { far = far + 1; }
+        }
+    }
+    told("the end of the chain is off by this much of its length", worst);
+    assert(worst < 0.00000000000001, "less than 1e-14");
+    assert_eq(far, 0, "within 1 ulp in f32");
+
+    test_group("one bone alone has the bits it has among all");
+    chain(&r, 128);
+    ayatsuri_pose_drop(&p);
+    ayatsuri_pose(&p, &r);
+    for (var i = 1; i <= 128; i = i + 1) {
+        ayatsuri_turn_about(&p, i, within(1.0), within(1.0), 1.0, within(180.0));
+        ayatsuri_move(&p, i, within(1.0), within(1.0), within(1.0));
+        ayatsuri_size(&p, i, 1.0 + within(0.1), 1.0 + within(0.1), 1.0 + within(0.1));
+    }
+    assert_eq(ayatsuri_matrices(&p, m), AYATSURI_ERR_NONE, "128 bones");
+    var differ = 0;
+    for (var i = 1; i <= 128; i = i + 1) {
+        ayatsuri_matrix(&p, i, &first);
+        differ = differ + differing(&first, m + 96 * (i - 1), 12);
+    }
+    assert_eq(differ, 0, "the same");
+
+    test_group("what is refused, and leaves the pose as it was");
+    var zero: f64 = 0.0;
+    var none: f64 = zero / zero;
+    chain(&r, 2);
+    ayatsuri_pose_drop(&p);
+    ayatsuri_pose(&p, &r);
+    ayatsuri_turn(&p, 1, AYATSURI_Y, 30.0);
+    ayatsuri_matrices(&p, m);
+    assert_eq(ayatsuri_turn(&p, 1, AYATSURI_X, none), AYATSURI_ERR_TURN, "an angle that is no number");
+    assert_eq(ayatsuri_turn(&p, 1, 3, 10.0), AYATSURI_ERR_TURN, "a fourth axis");
+    assert_eq(ayatsuri_turn_about(&p, 1, 0.0, 0.0, 0.0, 10.0), AYATSURI_ERR_TURN, "an axis without length");
+    assert_eq(ayatsuri_turn_about(&p, 1, none, 0.0, 1.0, 10.0), AYATSURI_ERR_TURN, "one that is no number");
+    assert_eq(ayatsuri_move(&p, 2, 0.0, 2000000000.0, 0.0), AYATSURI_ERR_PLACE, "too far");
+    assert_eq(ayatsuri_move(&p, 2, 0.0, 0.0, none), AYATSURI_ERR_PLACE, "a way that is no number");
+    assert_eq(ayatsuri_size(&p, 2, 1.0, 0.0, 1.0), AYATSURI_ERR_SIZE, "no size");
+    assert_eq(ayatsuri_size(&p, 2, 1.0, 1.0, -1.0), AYATSURI_ERR_SIZE, "a negative one");
+    assert_eq(ayatsuri_size(&p, 2, none, 1.0, 1.0), AYATSURI_ERR_SIZE, "one that is no number");
+    assert_eq(ayatsuri_move(&p, 3, 0.0, 0.0, 0.0), AYATSURI_ERR_BONE, "no such bone");
+    assert_eq(ayatsuri_matrix(&p, 0, &first), AYATSURI_ERR_BONE, "bone 0");
+    assert_eq(ayatsuri_follow(&p, 1, none, 0.0, 0.0, &x), AYATSURI_ERR_PLACE, "a point that is no number");
+    assert_eq(ayatsuri_pose_error(&p), AYATSURI_ERR_TURN, "the first error is kept");
+    assert_eq(ayatsuri_pose_error_bone(&p), 1, "...with its bone");
+    var after = fl_alloc(192);
+    assert_eq(ayatsuri_matrices(&p, after), AYATSURI_ERR_NONE, "the pose goes on");
+    assert_eq(differing(m, after, 24), 0, "...as it was");
+    fl_free(after);
+    ayatsuri_rest(&p);
+    assert_eq(ayatsuri_pose_error(&p), AYATSURI_ERR_NONE, "at rest the error is forgotten");
+
+    test_group("a pose that grows without end");
+    chain(&r, 8);
+    ayatsuri_pose_drop(&p);
+    ayatsuri_pose(&p, &r);
+    for (var i = 1; i <= 8; i = i + 1) { ayatsuri_size(&p, i, 1000000.0, 1000000.0, 1000000.0); }
+    assert_eq(ayatsuri_matrices(&p, m), AYATSURI_ERR_PLACE, "is refused when it is used");
+    # A million to the fifth is 1e30, and the fifth bone is four metres up, so its matrix moves by four times that.
+    assert_eq(ayatsuri_pose_error_bone(&p), 5, "...at the bone that goes too far");
+    assert_eq(ayatsuri_matrix(&p, 8, &first), AYATSURI_ERR_PLACE, "...also for one below it");
+
+    test_group("a pose and its rig belong together");
+    ayatsuri_rest(&p);
+    ayatsuri_bone(&r, "late", 8, 0.0, 0.0, 0.0);
+    assert_eq(ayatsuri_move(&p, 1, 1.0, 0.0, 0.0), AYATSURI_ERR_RIG, "a rig that got more bones");
+    assert_eq(ayatsuri_matrices(&p, m), AYATSURI_ERR_RIG, "...in every call");
+    ayatsuri_pose_drop(&p);
+    ayatsuri_bone(&r, "late", 8, 0.0, 0.0, 0.0);
+    assert_eq(ayatsuri_pose(&p, &r), AYATSURI_ERR_RIG, "a rig with an error has no pose");
+    assert_eq(ayatsuri_turn(&p, 1, AYATSURI_X, 1.0), AYATSURI_ERR_RIG, "...and nothing happens to it");
+    ayatsuri_drop(&r);
+    assert_eq(ayatsuri_pose(&p, &r), AYATSURI_ERR_RIG, "nor has one without bones");
+    chain(&r, 2);
+    fl_fail_after(0);
+    assert_eq(ayatsuri_pose(&p, &r), AYATSURI_ERR_MEMORY, "memory refused");
+    fl_fail_after(-1);
+    ayatsuri_pose_drop(&p);
+    ayatsuri_drop(&r);
+    fl_free(m);
+    return verdict();
+}
+
+var r = main();
+sys_exit_group(r);

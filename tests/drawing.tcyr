@@ -1,0 +1,121 @@
+# drawing.tcyr — the matrices that soorat makes from a pose: at rest they change nothing to the last bit, and otherwise
+# they agree with the pose's own in f64.
+
+include "src/lib.cyr"
+include "tests/tell.cyr"
+
+var joints: u8[14336];
+var matrices: u8[8192];
+var own: f64[1536];
+
+# A random rig of `n` bones, as large as `size` metres. Every bone hangs on one that was made before it, and a few on
+# none.
+fn random_rig(r: *AyatsuriRig, n, size: f64) {
+    var text: u8[32];
+    ayatsuri_drop(r);
+    for (var i = 0; i < n; i = i + 1) {
+        fmt_int_buf(i, &text);
+        var parent = 1 + below(i + 1);
+        if (parent > i || below(20) == 0) { parent = i; }
+        if (below(30) == 0) { parent = 0; }
+        ayatsuri_bone(r, &text, parent, within(size), within(size), within(size));
+    }
+    return 0;
+}
+
+# Lets soorat make the matrices of the pose: how many.
+fn drawn(r: *AyatsuriRig, p: *AyatsuriPose): i64 {
+    var s: SrSkeleton;
+    if (ayatsuri_joints(p, &joints) != AYATSURI_ERR_NONE) { return 0; }
+    s.joints = &joints;
+    s.joint_count = ayatsuri_bones(r);
+    return SrSkeleton_compute_joint_matrices(&s, &matrices);
+}
+
+# How many of soorat's n matrices are not the one that changes nothing, bit for bit.
+fn restless(n): i64 {
+    var bad = 0;
+    for (var i = 0; i < n; i = i + 1) {
+        for (var k = 0; k < 16; k = k + 1) {
+            var want = 0;
+            if (k % 5 == 0) { want = 0x3F800000; }
+            if ((load32(&matrices + 64 * i + 4 * k) & 0xFFFFFFFF) != want) {
+                bad = bad + 1;
+                break;
+            }
+        }
+    }
+    return bad;
+}
+
+# Runs the suite.
+fn main() {
+    begin();
+    var r: AyatsuriRig;
+    var p: AyatsuriPose;
+    ayatsuri_init(&r);
+    # soorat takes its scratch once and keeps it.
+    random_rig(&r, 1, 1.0);
+    ayatsuri_pose(&p, &r);
+    drawn(&r, &p);
+    ayatsuri_pose_drop(&p);
+    var kept = fl_live_count();
+
+    test_group("at rest soorat's matrices change nothing, to the last bit");
+    var bad = 0;
+    var bones = 0;
+    for (var round = 0; round < 400; round = round + 1) {
+        var size: f64 = 0.0001;
+        for (var i = below(10); i > 0; i = i - 1) { size = size * 10.0; }
+        random_rig(&r, 1 + below(40), size);
+        ayatsuri_pose(&p, &r);
+        if (drawn(&r, &p) != ayatsuri_bones(&r)) { bad = bad + 1; }
+        bad = bad + restless(ayatsuri_bones(&r));
+        bones = bones + ayatsuri_bones(&r);
+        ayatsuri_pose_drop(&p);
+    }
+    assert_eq(bad, 0, "400 random rigs, from a tenth of a millimetre to 100 km");
+    assert(bones > 4000, "thousands of bones");
+    random_rig(&r, 128, 2.0);
+    ayatsuri_pose(&p, &r);
+    drawn(&r, &p);
+    assert_eq(restless(128), 0, "128 bones");
+    ayatsuri_pose_drop(&p);
+
+    test_group("posed, they are the pose's own, rounded");
+    # What a joint says is rounded to f32, for every bone between this one and its root. So the mistake grows with the
+    # chain, and it is measured here for people: up to 6 bones deep, 2 m tall.
+    var linear: f64 = 0.0;
+    var moved: f64 = 0.0;
+    for (var round = 0; round < 500; round = round + 1) {
+        random_rig(&r, 6, 1.0);
+        ayatsuri_pose(&p, &r);
+        for (var i = 1; i <= 6; i = i + 1) {
+            ayatsuri_turn_about(&p, i, within(1.0), within(1.0), 1.0, within(180.0));
+            ayatsuri_move(&p, i, within(0.1), within(0.1), within(0.1));
+        }
+        ayatsuri_matrices(&p, &own);
+        drawn(&r, &p);
+        for (var i = 0; i < 6; i = i + 1) {
+            for (var row = 0; row < 3; row = row + 1) {
+                for (var column = 0; column < 4; column = column + 1) {
+                    var got: f64 = f32_to(load32(&matrices + 64 * i + 16 * column + 4 * row));
+                    var gone: f64 = got - own[12 * i + 4 * row + column];
+                    if (column == 3) { moved = worse(moved, gone); } else { linear = worse(linear, gone); }
+                }
+            }
+        }
+        ayatsuri_pose_drop(&p);
+    }
+    told("a number of a turn differs by", linear);
+    told("a place differs by, in metres", moved);
+    assert(linear < 0.000001 && moved < 0.000003, "less than a millionth, and than 3 thousandths of a millimetre");
+    ayatsuri_drop(&r);
+    fl_free(_sr_anim_scratch);
+    _sr_anim_scratch = 0;
+    assert_eq(kept, 3, "soorat's scratch was the only thing besides that rig, with its name");
+    return verdict();
+}
+
+var r = main();
+sys_exit_group(r);

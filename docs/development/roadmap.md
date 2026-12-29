@@ -9,7 +9,7 @@ this, and nothing here blocks it.
 | Release | Theme | Milestone | State |
 |---|---|---|---|
 | — | Preparation | M0 | done 2026-12-28 |
-| **0.1.0** | A rig, and movements in a file | M1 and M2 | next; **waits for the maintainer's word** |
+| **0.1.0** | A rig, and movements in a file | M1 and M2 | 1.1 done 2026-12-29 |
 | **0.2.0** | Soft skin | M3 | |
 | **0.3.0** | Movement by rules | M4 | |
 | **0.4.0** | Mixing | M5 | |
@@ -42,10 +42,9 @@ first; that is the maintainer's choice.
 *Done when* the rider of cyrius-mine-cart ducks in at least four pictures from one rig, and a movement written to a `.glb` is accepted by Khronos's validator, read back by soorat to the last bit, and played by Blender.
 
 - [x] **M0 Preparation** (2026-12-28) — repository, decisions, probes, and the gate on three targets.
-- [ ] **1.1 Bones and a pose.** Bones with names, parents and places; turning, moving and sizing a bone; soorat's joints and matrices from it. The first bundle.
-  - *Done when* a chain of bones turned by known angles ends where the formula says, within 1 ulp; the rest pose gives matrices that are the identity to the last bit; a name used twice, a parent that isn't there, a 129th bone and a
-    number that is none are refused with an error that names the bone, and nothing has changed; and the gate compares every measured number between the targets.
-  - *Waits for* nothing. soorat 2.1.0 is there.
+- [x] **1.1 Bones and a pose** (2026-12-29). Bones with names, parents and places; turning, moving and sizing a bone; soorat's joints and matrices from it ([guide](../guides/bones-and-a-pose.md)). The first bundle. A chain of up to 128 bones ends
+      where the formula says, within 1 ulp; poses agree with a second calculation in 60 digits within 7e-16; and at rest soorat's matrices are the identity to the last bit ([ADR 0011](../adr/0011-rest-is-exact.md)). The gate compares what the
+      suites measure on every target.
 - [ ] **1.2 Binding by hand.** A part to a bone; a run from one bone to the next along a line; a single vertex. The second bundle.
   - *Done when* every vertex of the sample models has at most four bones, the largest first, whose weights sum to 1 within what glTF's validator allows also after rounding to f32; and a vertex without a bone is counted and named.
   - *Waits for* **W1**.

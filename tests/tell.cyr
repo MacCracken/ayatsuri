@@ -1,0 +1,63 @@
+# tell.cyr — what the suites share: running maxima, lines that say what was measured, and random numbers.
+
+# The larger of a and |b|; NaN when b is one.
+fn worse(a: f64, b: f64): f64 {
+    var x: f64 = f64_abs(b);
+    if (x > a || f64_is_nan(x) == 1) { return x; }
+    return a;
+}
+
+# Prints what was measured, with every digit, so that the output of two targets can be compared.
+fn told(what: cstring, x: f64) {
+    var b: u8[64];
+    print("    ", 4);
+    print(what, strlen(what));
+    print(": ", 2);
+    print(&b, fmt_float_serde_buf(x, &b));
+    println("");
+    return 0;
+}
+
+var seed = 88172645463325252;
+
+# The next pseudo-random word (Marsaglia, "Xorshift RNGs", 2003).
+fn next(): i64 {
+    seed = seed ^ (seed << 13);
+    seed = seed ^ (seed >> 7);
+    seed = seed ^ (seed << 17);
+    return seed;
+}
+
+# A random whole number from 0 to n - 1.
+fn below(n): i64 { return (next() >> 1) % n; }
+
+# A random number from -most up to, but without, most.
+fn within(most: f64): f64 {
+    var x: f64 = f64_from((next() >> 11) & 0x1FFFFFFFFFFFFF) / 4503599627370496.0;
+    return (x - 1.0) * most;
+}
+
+# How many steps of f32 lie from the f32 a to the f32 b, both as bits. 0 and -0 are the same.
+fn steps32(a, b): i64 {
+    var x = a & 0x7FFFFFFF;
+    var y = b & 0x7FFFFFFF;
+    if ((a & 0x80000000) != 0) { x = 0 - x; }
+    if ((b & 0x80000000) != 0) { y = 0 - y; }
+    if (x > y) { return x - y; }
+    return y - x;
+}
+
+# Begins a suite: memory is poisoned, and blocks in use are counted.
+fn begin() {
+    alloc_init();
+    fl_poison_enable();
+    return 0;
+}
+
+# Ends a suite: 1 when anything failed, else 0.
+fn verdict(): i64 {
+    assert_eq(fl_poison_violations(), 0, "no write outside a block or after its end");
+    assert_eq(fl_live_count(), 0, "nothing is still allocated");
+    if (assert_summary() > 0) { return 1; }
+    return 0;
+}

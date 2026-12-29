@@ -1,0 +1,73 @@
+# turn.cyr — turns, as quaternions x, y, z, w that need not have the length 1.
+#
+# A turn by an angle about an axis has the axis times the sine of half the angle in x, y and z, and the cosine in w
+# (Hamilton; Shoemake, "Animating rotation with quaternion curves", 1985). Any multiple of it is the same turn. That is
+# used here: a quarter turn about X is (1, 0, 0, 1) and not two roots, so right angles about X, Y and Z are exact. The
+# length is taken into account once, when the turn is used.
+
+const _AYATSURI_TO_HALF = 0.008726646259971648;                  # π / 360: from degrees to half the angle
+
+# Doubles or halves q until its largest number is from 1 up to, but without, 2, which changes no turn and no bit of a
+# number.
+fn _ayatsuri_fit(q: *f64): i64 {
+    var most: f64 = 0.0;
+    for (var k = 0; k < 4; k = k + 1) { if (f64_abs(q[k]) > most) { most = f64_abs(q[k]); } }
+    var by: f64 = 0.0;
+    store64(&by, (2046 - ((load64(&most) >> 52) & 2047)) << 52);
+    for (var k = 0; k < 4; k = k + 1) { q[k] = q[k] * by + 0.0; }
+    return 0;
+}
+
+# The turn by `degrees` about the axis (x, y, z) at `out`, counter-clockwise for someone the axis points at: 1, or 0
+# when the angle or the axis is none. The axis may have any length. Whole quarter turns are taken off exactly first.
+fn _ayatsuri_turn_of(x: f64, y: f64, z: f64, degrees: f64, out: *f64): i64 {
+    if (_ayatsuri_near(degrees) == 0) { return 0; }
+    if (_ayatsuri_near(x) == 0 || _ayatsuri_near(y) == 0 || _ayatsuri_near(z) == 0) { return 0; }
+    var long: f64 = f64_sqrt(x * x + y * y + z * z);
+    if (!(long > 0.000000001)) { return 0; }
+    var turns: f64 = f64_round_ties_away(degrees / 90.0);
+    var half: f64 = (degrees - turns * 90.0) * _AYATSURI_TO_HALF;
+    var s: f64 = ganita_f64_sin_cr(half);
+    var c: f64 = ganita_f64_cos_cr(half);
+    var sine: f64 = s;                               # times (1 + i) for every quarter turn, up to a multiple
+    var cosine: f64 = c;
+    var quarters = f64_to(turns) & 3;
+    if (quarters == 1) { sine = s + c; cosine = c - s; }
+    if (quarters == 2) { sine = c; cosine = -s; }
+    if (quarters == 3) { sine = c - s; cosine = -(s + c); }
+    out[0] = sine * x;
+    out[1] = sine * y;
+    out[2] = sine * z;
+    out[3] = cosine * long;
+    return _ayatsuri_fit(out) == 0;
+}
+
+# The turn that does `a` first and then `b`, at `out`, which may be either of them.
+fn _ayatsuri_then(a: *f64, b: *f64, out: *f64): i64 {
+    var t: f64[4];
+    t[0] = b[3] * a[0] + b[0] * a[3] + b[1] * a[2] - b[2] * a[1];
+    t[1] = b[3] * a[1] - b[0] * a[2] + b[1] * a[3] + b[2] * a[0];
+    t[2] = b[3] * a[2] + b[0] * a[1] - b[1] * a[0] + b[2] * a[3];
+    t[3] = b[3] * a[3] - b[0] * a[0] - b[1] * a[1] - b[2] * a[2];
+    memcpy(out, &t, 32);
+    return _ayatsuri_fit(out);
+}
+
+# The turn q as a matrix of 3 rows with 3 numbers each at `out`.
+fn _ayatsuri_turn_matrix(q: *f64, out: *f64): i64 {
+    var x: f64 = q[0];
+    var y: f64 = q[1];
+    var z: f64 = q[2];
+    var w: f64 = q[3];
+    var by: f64 = 2.0 / (x * x + y * y + z * z + w * w);
+    out[0] = 1.0 - by * (y * y + z * z);
+    out[1] = by * (x * y - z * w);
+    out[2] = by * (x * z + y * w);
+    out[3] = by * (x * y + z * w);
+    out[4] = 1.0 - by * (x * x + z * z);
+    out[5] = by * (y * z - x * w);
+    out[6] = by * (x * z - y * w);
+    out[7] = by * (y * z + x * w);
+    out[8] = 1.0 - by * (x * x + y * y);
+    return 0;
+}

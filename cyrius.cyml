@@ -13,10 +13,25 @@ output = "build/ayatsuri-smoke"
 dce = true
 
 [lib]
-modules = ["src/main.cyr"]
+modules = [
+    "src/error.cyr",
+    "src/buf.cyr",
+    "src/bone.cyr",
+    "src/turn.cyr",
+    "src/pose.cyr",
+    "src/joint.cyr",
+]
 
 [deps]
-stdlib = ["string", "fmt", "alloc", "io", "vec", "str", "syscalls"]
+stdlib = ["string", "fmt", "alloc", "io", "vec", "str", "syscalls", "math", "ganita", "freelist", "sakshi", "fnptr",
+    "result", "tagged"]
+
+# soorat 2.1.0, its core: the joints, the keys between two of which it works out the values, and the matrices for
+# drawing (ADR 0006). A game that takes dist/ayatsuri.cyr lists it as well.
+[deps.soorat]
+git = "https://github.com/MacCracken/soorat.git"
+tag = "2.1.0"
+modules = ["dist/soorat.cyr"]
 
 [test]
-stdlib = ["assert", "bench"]
+stdlib = ["assert", "bench", "float_text"]

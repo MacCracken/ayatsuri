@@ -1,0 +1,50 @@
+# joint.cyr — a pose as soorat's joints, which play movements, go into files and give the matrices for drawing.
+#
+#     var joints: u8[14336];                           # 112 bytes each, and 128 at most
+#     var s: SrSkeleton;
+#     ayatsuri_joints(&pose, &joints);
+#     s.joints = &joints;
+#     s.joint_count = ayatsuri_bones(&rig);
+#     SrSkeleton_compute_joint_matrices(&s, &matrices);                # 16 f32 a bone, column after column
+#
+# A joint has the numbers of its bone, each rounded once to f32. soorat works out from them the exact matrices and
+# rounds those once. At rest they change nothing, to the last bit: see the head of src/bone.cyr. What the rounding of
+# the joints costs in a pose is in docs/architecture/007-what-f32-joints-cost.md.
+
+# Stores three numbers as f32 at p.
+fn _ayatsuri_put(p, x: f64, y: f64, z: f64): i64 {
+    store32(p, f32_from(x + 0.0));
+    store32(p + 4, f32_from(y + 0.0));
+    store32(p + 8, f32_from(z + 0.0));
+    return 0;
+}
+
+# soorat's joint for bone `id` in the array at `out`.
+fn _ayatsuri_joint_at(out, id): *SrJoint { return out + (id - 1) * sizeof(SrJoint); }
+
+# Writes the pose as an array of SrJoint at `out`, one for each bone in their order: soorat's joint i is bone i + 1. An
+# error code.
+fn ayatsuri_joints(p: *AyatsuriPose, out): i64 {
+    if (_ayatsuri_change(p, 1) == 0) { return _ayatsuri_why(p); }
+    for (var id = 1; id <= ayatsuri_bones(p.rig); id = id + 1) {
+        var c: *AyatsuriChange = _ayatsuri_change_at(p, id);
+        var j: *SrJoint = _ayatsuri_joint_at(out, id);
+        var at = out + (id - 1) * sizeof(SrJoint);
+        var parent = ayatsuri_bone_parent(p.rig, id);
+        var place: f64[3];
+        var from: f64[3];
+        memset(&from, 0, 24);
+        _ayatsuri_rest(p.rig, id, &place);
+        if (parent != 0) { _ayatsuri_rest(p.rig, parent, &from); }
+        SrJoint_default(j);
+        j.parent = parent - 1;
+        _ayatsuri_put(at + offsetof(SrJoint, inverse_bind) + 48, -place[0], -place[1], -place[2]);
+        _ayatsuri_put(at + offsetof(SrJoint, translation), place[0] - from[0] + c.vx, place[1] - from[1] + c.vy,
+          place[2] - from[2] + c.vz);
+        var long: f64 = f64_sqrt(c.qx * c.qx + c.qy * c.qy + c.qz * c.qz + c.qw * c.qw);
+        _ayatsuri_put(at + offsetof(SrJoint, rotation), c.qx / long, c.qy / long, c.qz / long);
+        store32(at + offsetof(SrJoint, rotation) + 12, f32_from(c.qw / long + 0.0));
+        _ayatsuri_put(at + offsetof(SrJoint, scale), c.sx, c.sy, c.sz);
+    }
+    return AYATSURI_ERR_NONE;
+}

@@ -1,11 +1,142 @@
-# ayatsuri.fcyr — holds the place of the library's fuzzers, which come with phase 1.1.
+# ayatsuri.fcyr — random rigs and poses from numbers that are mostly ordinary and sometimes not numbers at all. Whatever
+# is asked for, a call either works or is refused with an error and changes nothing; what comes out is finite; and a
+# figure that is put back to rest is at rest to the last bit.
 
-include "src/main.cyr"
+include "src/lib.cyr"
+include "tests/tell.cyr"
 
-# Runs nothing yet, and says so.
+# A number that is mostly ordinary and sometimes zero, tiny, huge, endless or none.
+fn odd(): f64 {
+    var x: f64 = within(2.0);
+    var zero: f64 = 0.0;
+    var k = below(40);
+    if (k == 0) { return zero; }
+    if (k == 1) { return -zero; }
+    if (k == 2) { return x / 1000000000000000000000.0; }
+    if (k == 3) { return x * 900000000.0; }
+    if (k == 4) { return zero / zero; }
+    if (k == 5) { return 1.0 / zero; }
+    if (k == 6) { return x * 1000000000000000000000.0; }
+    return x;
+}
+
+var before: f64[1536];
+var after: f64[1536];
+var joints: u8[14336];
+var matrices: u8[8192];
+
+# How many of the pose's matrices could be made into `out`, all of them finite; -1 when one isn't.
+fn looked_at(r: *AyatsuriRig, p: *AyatsuriPose, out: *f64): i64 {
+    if (ayatsuri_matrices(p, out) != AYATSURI_ERR_NONE) { return 0; }
+    for (var i = 0; i < 12 * ayatsuri_bones(r); i = i + 1) { if (out[i] - out[i] != 0.0) { return -1; } }
+    return ayatsuri_bones(r);
+}
+
+# One random call on the pose: its error code.
+fn step(r: *AyatsuriRig, p: *AyatsuriPose): i64 {
+    var id = below(ayatsuri_bones(r) + 2);
+    if (below(4) > 0) { id = 1 + below(ayatsuri_bones(r)); }
+    var k = below(5);
+    if (k == 0) { return ayatsuri_move(p, id, odd(), odd(), odd()); }
+    if (k == 1) { return ayatsuri_turn(p, id, below(5) - 1, 90.0 * odd()); }
+    if (k == 2) { return ayatsuri_turn_about(p, id, odd(), odd(), odd(), 100.0 * odd()); }
+    if (k == 3) { return ayatsuri_size(p, id, f64_abs(odd()), f64_abs(odd()), 1.0); }
+    var x: f64[3];
+    return ayatsuri_follow(p, id, odd(), odd(), odd(), &x);
+}
+
+# Says what went wrong: 1.
+fn broken(what: cstring): i64 {
+    print("fuzz: ", 6);
+    println(what);
+    return 1;
+}
+
+# Runs the rounds: 0, or 1 at the first broken promise.
 fn main() {
     alloc_init();
-    println("fuzz: nothing to fuzz yet");
+    var r: AyatsuriRig;
+    var p: AyatsuriPose;
+    var made = 0;
+    var refused = 0;
+    var drawn = 0;
+    var wild = 0;
+    var held = 0;
+    ayatsuri_init(&r);
+    for (var round = 0; round < 4000; round = round + 1) {
+        if (round == 1000) { held = fl_live_count(); }                  # soorat's scratch is made by now, and stays
+        ayatsuri_drop(&r);
+        var n = 1 + below(12);
+        for (var i = 0; i < n; i = i + 1) {
+            var name: u8[8];
+            store64(&name, 0);
+            for (var k = below(4); k >= 0; k = k - 1) { store8(&name + k, 65 + below(26)); }
+            if (below(60) == 0) { store8(&name, below(256)); }
+            var was = ayatsuri_bones(&r);
+            var parent = below(was + 1);
+            if (below(80) == 0) { parent = below(40) - 10; }
+            var got = ayatsuri_bone(&r, &name, parent, odd(), odd(), odd());
+            if (got == 0 && (ayatsuri_error(&r) == 0 || ayatsuri_bones(&r) != was)) {
+                return broken("a bone was lost");
+            }
+            if (got != 0 && (got != was + 1 || ayatsuri_find(&r, &name) != got)) { return broken("a bone is another"); }
+            if (got == 0) {
+                refused = refused + 1;
+                r.error = AYATSURI_ERR_NONE;                             # go on without it
+                if (r.lost != 0) { fl_free(r.lost); }
+                r.lost = 0;
+            }
+        }
+        if (ayatsuri_pose(&p, &r) != AYATSURI_ERR_NONE) {
+            if (ayatsuri_bones(&r) != 0) { return broken("no pose for a good rig"); }
+            ayatsuri_pose_drop(&p);
+            continue;
+        }
+        made = made + 1;
+        for (var i = below(20); i > 0; i = i - 1) {
+            var seen = looked_at(&r, &p, &before);
+            var bad = step(&r, &p);
+            if (bad == AYATSURI_ERR_NONE) { continue; }
+            refused = refused + 1;
+            if (ayatsuri_pose_error(&p) == AYATSURI_ERR_NONE) { return broken("an error wasn't noted"); }
+            if (looked_at(&r, &p, &after) != seen) { return broken("a refused call changed what can be seen"); }
+            if (seen > 0 && memeq(&before, &after, 96 * seen) == 0) {
+                return broken("a refused call changed the pose");
+            }
+        }
+        if (round % 10 == 0) {                       # grown as far as it goes, so that long chains get too large to use
+            for (var i = 1; i <= ayatsuri_bones(&r); i = i + 1) { ayatsuri_size(&p, i, 400000.0, 400000.0, 400000.0); }
+        }
+        var seen = looked_at(&r, &p, &after);
+        if (seen < 0) { return broken("a number that is none"); }
+        if (seen == 0) { wild = wild + 1; }
+        for (var turn = 0; turn < 2; turn = turn + 1) {
+            var s: SrSkeleton;
+            if (ayatsuri_joints(&p, &joints) != AYATSURI_ERR_NONE) { return broken("no joints"); }
+            s.joints = &joints;
+            s.joint_count = ayatsuri_bones(&r);
+            if (seen > 0 || turn == 1) {
+                if (SrSkeleton_compute_joint_matrices(&s, &matrices) != s.joint_count) { return broken("soorat"); }
+                drawn = drawn + 1;
+            }
+            if (turn == 0) { ayatsuri_rest(&p); }
+        }
+        for (var i = 0; i < ayatsuri_bones(&r); i = i + 1) {
+            if (memeq(&matrices + 64 * i, SR_IDENTITY_MAT4, 64) == 0) { return broken("rest is not at rest"); }
+        }
+        ayatsuri_pose_drop(&p);
+    }
+    ayatsuri_drop(&r);
+    if (fl_live_count() > held) { return broken("memory left behind"); }
+    print("fuzz: ", 6);
+    fmt_int(made);
+    print(" rigs posed, ", 13);
+    fmt_int(refused);
+    print(" calls refused, ", 16);
+    fmt_int(wild);
+    print(" poses too wild to be used, ", 28);
+    fmt_int(drawn);
+    println(" drawn by soorat");
     return 0;
 }
 

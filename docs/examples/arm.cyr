@@ -1,0 +1,63 @@
+# arm.cyr — an arm of three bones reaches up: where its hand is, and the same as soorat's matrices for drawing.
+#
+#     cyrius build docs/examples/arm.cyr build/arm && build/arm
+
+include "dist/ayatsuri.cyr"
+
+# Prints a place in centimetres.
+fn say(what: cstring, x: *f64) {
+    print(what, strlen(what));
+    for (var k = 0; k < 3; k = k + 1) {
+        print("  ", 2);
+        fmt_float(100.0 * x[k], 2);
+    }
+    println(" cm");
+    return 0;
+}
+
+# Makes the arm, poses it and says where the tip of its hand goes.
+fn main() {
+    alloc_init();
+    var r: AyatsuriRig;
+    ayatsuri_init(&r);
+    var upper = ayatsuri_bone(&r, "upper arm", 0, 0.2, 1.4, 0.0);                # the places are the model's, in metres
+    var fore = ayatsuri_bone(&r, "forearm", upper, 0.5, 1.4, 0.0);
+    var hand = ayatsuri_bone(&r, "hand", fore, 0.75, 1.4, 0.0);
+    if (ayatsuri_error(&r) != AYATSURI_ERR_NONE) {
+        println(ayatsuri_error_text(ayatsuri_error(&r)));
+        return 1;
+    }
+
+    var p: AyatsuriPose;
+    var tip: f64[3];
+    ayatsuri_pose(&p, &r);
+    ayatsuri_follow(&p, hand, 0.93, 1.4, 0.0, &tip);
+    say("at rest", &tip);
+    ayatsuri_turn(&p, upper, AYATSURI_Z, 30.0);
+    ayatsuri_turn(&p, fore, AYATSURI_Z, 60.0);
+    ayatsuri_follow(&p, hand, 0.93, 1.4, 0.0, &tip);
+    say("raised ", &tip);
+
+    # The same for drawing. A column of 4 numbers after the other: x' = m[0] x + m[4] y + m[8] z + m[12].
+    var joints: u8[14336];
+    var matrices: u8[8192];
+    var s: SrSkeleton;
+    ayatsuri_joints(&p, &joints);
+    s.joints = &joints;
+    s.joint_count = ayatsuri_bones(&r);
+    SrSkeleton_compute_joint_matrices(&s, &matrices);
+    for (var k = 0; k < 3; k = k + 1) {
+        var m = &matrices + 64 * (hand - 1) + 4 * k;
+        var a: f64 = f32_to(load32(m));
+        var b: f64 = f32_to(load32(m + 16));
+        var c: f64 = f32_to(load32(m + 48));
+        tip[k] = a * 0.93 + b * 1.4 + c;
+    }
+    say("drawn  ", &tip);
+    ayatsuri_pose_drop(&p);
+    ayatsuri_drop(&r);
+    return 0;
+}
+
+var r = main();
+sys_exit_group(r);

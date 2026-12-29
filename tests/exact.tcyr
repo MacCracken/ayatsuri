@@ -1,0 +1,98 @@
+# exact.tcyr — 24 random rigs in random poses against a second calculation in 60 digits (tests/reference/pose.py).
+
+include "src/lib.cyr"
+include "tests/tell.cyr"
+include "tests/reference/pose_data.cyr"
+
+# The f64 with the bits at p.
+fn number(p): f64 {
+    var x: f64 = load64(p);
+    return x;
+}
+
+# Runs the suite.
+fn main() {
+    begin();
+    var r: AyatsuriRig;
+    var p: AyatsuriPose;
+    var m: f64[96];
+    var js: u8[1024];
+    var text: u8[32];
+    ayatsuri_init(&r);
+    var bad = 0;
+    var linear: f64 = 0.0;                           # the largest mistake of a turn's and size's number, by the largest
+    var moved: f64 = 0.0;                            # and of a place, by the size of the rig
+    var worst = 0;
+    var off = 0;
+    var all = 0;
+    for (var i = 0; i < RIGS; i = i + 1) {
+        var n = rigs[4 * i];
+        var first = rigs[4 * i + 1];
+        ayatsuri_drop(&r);
+        var size: f64 = 0.0;
+        for (var b = 0; b < n; b = b + 1) {
+            fmt_int_buf(b, &text);
+            var at = &bones + 32 * (first + b);
+            ayatsuri_bone(&r, &text, load64(at), number(at + 8), number(at + 16), number(at + 24));
+            for (var k = 1; k <= 3; k = k + 1) { size = worse(size, number(at + 8 * k)); }
+        }
+        ayatsuri_pose(&p, &r);
+        for (var c = rigs[4 * i + 2]; c < rigs[4 * i + 2] + rigs[4 * i + 3]; c = c + 1) {
+            var at = &changes + 48 * c;
+            var x: f64 = number(at + 16);
+            var y: f64 = number(at + 24);
+            var z: f64 = number(at + 32);
+            if (load64(at) == 0) { ayatsuri_move(&p, load64(at + 8), x, y, z); }
+            if (load64(at) == 1) { ayatsuri_turn_about(&p, load64(at + 8), x, y, z, number(at + 40)); }
+            if (load64(at) == 2) { ayatsuri_size(&p, load64(at + 8), x, y, z); }
+        }
+        if (ayatsuri_error(&r) + ayatsuri_pose_error(&p) != 0) { bad = bad + 1; }
+        if (ayatsuri_matrices(&p, &m) != 0 || ayatsuri_joints(&p, &js) != 0) { bad = bad + 1; }
+        for (var b = 0; b < n; b = b + 1) {
+            var want = &wanted + 96 * (first + b);
+            var large: f64 = 0.0;
+            for (var k = 0; k < 12; k = k + 1) { if (k % 4 != 3) { large = worse(large, number(want + 8 * k)); } }
+            for (var k = 0; k < 12; k = k + 1) {
+                var gone: f64 = m[12 * b + k] - number(want + 8 * k);
+                if (k % 4 == 3) { moved = worse(moved, gone / (size * (1.0 + large))); }
+                else { linear = worse(linear, gone / large); }
+            }
+            # soorat's joint: way, turn, size and the place taken off. A turn and its opposite are the same.
+            var j = &js + sizeof(SrJoint) * b;
+            var told_ = &joints + 8 * 13 * (first + b);
+            var dot: f64 = 0.0;
+            for (var k = 0; k < 4; k = k + 1) {
+                var u: f64 = f32_to(load32(j + offsetof(SrJoint, rotation) + 4 * k));
+                var v: f64 = f32_to(load64(told_ + 8 * (3 + k)));
+                dot = dot + u * v;
+            }
+            for (var k = 0; k < 13; k = k + 1) {
+                var place = offsetof(SrJoint, translation) + 4 * k;
+                if (k >= 3) { place = offsetof(SrJoint, rotation) + 4 * (k - 3); }
+                if (k >= 7) { place = offsetof(SrJoint, scale) + 4 * (k - 7); }
+                if (k >= 10) { place = offsetof(SrJoint, inverse_bind) + 48 + 4 * (k - 10); }
+                var got = load32(j + place) & 0xFFFFFFFF;
+                if (k >= 3 && k < 7 && dot < 0.0) { got = got ^ 0x80000000; }
+                var apart = steps32(got, load64(told_ + 8 * k));
+                if (apart > worst) { worst = apart; }
+                off = off + (apart != 0);
+                all = all + 1;
+            }
+            if (load64(j) != load64(&bones + 32 * (first + b)) - 1) { bad = bad + 1; }
+        }
+        ayatsuri_pose_drop(&p);
+    }
+    ayatsuri_drop(&r);
+    test_group("random poses against 60 digits");
+    assert_eq(bad, 0, "every rig and every pose is made");
+    told("a number of a turn is off, by the largest of its matrix, by", linear);
+    told("a place is off, by the size of its rig, by", moved);
+    assert(linear < 0.00000000000001 && moved < 0.00000000000001, "less than 1e-14");
+    assert(worst <= 1, "a number of soorat's joints is off by 1 ulp at most");
+    told("of so many numbers", f64_from(all));
+    told("...so many are not the nearest f32", f64_from(off));
+    return verdict();
+}
+
+var r = main();
+sys_exit_group(r);

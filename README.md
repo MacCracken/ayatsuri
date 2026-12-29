@@ -2,20 +2,36 @@
 
 **ayatsuri** (操り, Japanese: working a puppet by its strings) is a [Cyrius](https://github.com/MacCracken/cyrius) library that gives a model bones, bends its surface with them, and makes, mixes and exports its movements.
 
-> **Status: nothing to use yet.** The decisions are made, the questions of M0 are answered with measurements, and the [roadmap](docs/development/roadmap.md) goes to 1.0.0. The first code comes with phase 1.1.
+> **Status: on the way to 0.1.0.** Bones and poses work ([guide](docs/guides/bones-and-a-pose.md)). Binding a surface to them, movements and files come next ([roadmap](docs/development/roadmap.md)). Nothing is released, and names may change.
 
 ![Five blocky figures in a row, standing on the right and ducked on the left](docs/images/riders.png)
 
 *Five riders from one rig of three bones, by a throwaway program, drawn by [katachi](https://github.com/MacCracken/katachi)'s viewer. The outermost two are those that cyrius-mine-cart has in its table today, to the last row. In the first
 release the game gets the ones in between.*
 
-## What it is to be
-
-A katachi model is a program. A rig will be a few more lines in the same program, and so will its movements. A sketch, no code that exists:
+## An arm
 
 ```cyrius
-var hips = ayatsuri_bone(r, "hips", 0, 0.0, 1.12, 0.0);
-var chest = ayatsuri_bone(r, "chest", hips, 0.0, 1.60, 0.0);
+var r: AyatsuriRig;
+ayatsuri_init(&r);
+var upper = ayatsuri_bone(&r, "upper arm", 0, 0.2, 1.4, 0.0);         # the places are the model's, in metres
+var fore = ayatsuri_bone(&r, "forearm", upper, 0.5, 1.4, 0.0);
+var hand = ayatsuri_bone(&r, "hand", fore, 0.75, 1.4, 0.0);
+
+var p: AyatsuriPose;
+ayatsuri_pose(&p, &r);
+ayatsuri_turn(&p, upper, AYATSURI_Z, 30.0);
+ayatsuri_turn(&p, fore, AYATSURI_Z, 60.0);
+ayatsuri_follow(&p, hand, 0.93, 1.4, 0.0, &tip);                      # where the tip of the hand goes
+```
+
+The [whole program](docs/examples/arm.cyr) also has [soorat](https://github.com/MacCracken/soorat) make the matrices for drawing.
+
+## What it is to be
+
+A [katachi](https://github.com/MacCracken/katachi) model is a program. Its rig is a few more lines in it, and so will its movements be. A sketch, no code that exists:
+
+```cyrius
 ayatsuri_bind(r, rider);                          # which bone moves which vertex, and how much
 
 var duck = ayatsuri_clip(r, "duck", 0.45);        # seconds
@@ -24,14 +40,14 @@ ayatsuri_key_move(duck, chest, 0.10, 0.0, -0.52, 0.0);
 
 In a game the other half runs: which movements play, how much of each, and the matrices to draw with. It has a bundle of its own, without a modeler in it.
 
-## What it will promise
+## What it promises
 
 - **The same bytes** for a file on x86_64, aarch64 and Windows, and the same bits for a pose in a game.
-- **Right within 1 ulp** of each formula's exact value in a game. Time is counted and never summed up, so nothing drifts after an hour.
+- **Right within 1 ulp** of each formula's exact value, for the numbers it gets ([note](docs/architecture/007-what-f32-joints-cost.md)). Time will be counted and never summed up, so nothing drifts after an hour.
 - **At rest nothing moves**: a rig in its rest pose gives the model back, bit for bit.
-- **Files that others read**: glTF 2.0, tried with more than one reader.
+- **Files that others read** (to come): glTF 2.0, tried with more than one reader.
 
-The probes hold to the first of these already: they find the same on all three, and the gate runs them every time.
+The first three hold today, for bones and poses. The gate checks them every time.
 
 ## Who does what
 

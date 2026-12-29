@@ -1,11 +1,60 @@
-# ayatsuri.bcyr — holds the place of the library's benchmarks, which come with phase 1.1.
+# ayatsuri.bcyr — how long a figure of 64 bones takes for one picture: `cyrius bench tests`.
 
-include "src/main.cyr"
+include "src/lib.cyr"
 
-# Measures nothing yet, and says so.
+var joints: u8[14336];
+var matrices: u8[8192];
+var own: f64[1536];
+
+# Times `count` calls of `what`, a number of `step`, ten times over, and reports them under `name`.
+fn measure(name: cstring, what, r: *AyatsuriRig, p: *AyatsuriPose, count) {
+    var b = bench_new(name);
+    for (var turn = 0; turn < 10; turn = turn + 1) {
+        bench_batch_start(b);
+        for (var i = 0; i < count; i = i + 1) { step(what, r, p); }
+        bench_batch_stop(b, count);
+    }
+    bench_report(b);
+    return 0;
+}
+
+# One of the things that are timed: 0 to turn every bone, 1 the matrices in f64, 2 soorat's joints, 3 soorat's matrices.
+fn step(what, r: *AyatsuriRig, p: *AyatsuriPose) {
+    if (what == 0) {
+        ayatsuri_rest(p);
+        for (var i = 1; i <= 64; i = i + 1) { ayatsuri_turn_about(p, i, 0.3, 0.4, f64_from(i) / 64.0, f64_from(i)); }
+    }
+    if (what == 1) { ayatsuri_matrices(p, &own); }
+    if (what == 2) { ayatsuri_joints(p, &joints); }
+    if (what == 3) {
+        var s: SrSkeleton;
+        s.joints = &joints;
+        s.joint_count = 64;
+        SrSkeleton_compute_joint_matrices(&s, &matrices);
+    }
+    return 0;
+}
+
+# Runs them.
 fn main() {
     alloc_init();
-    println("bench: nothing to measure yet");
+    var r: AyatsuriRig;
+    var p: AyatsuriPose;
+    var text: u8[32];
+    ayatsuri_init(&r);
+    for (var i = 0; i < 64; i = i + 1) {             # a spine, and limbs of four bones from it
+        fmt_int_buf(i, &text);
+        var parent = i;
+        if (i % 4 == 0 && i > 8) { parent = 1 + i / 8; }
+        ayatsuri_bone(&r, &text, parent, f64_from(i % 5) / 5.0, f64_from(i) / 40.0, f64_from(i % 3) / 7.0);
+    }
+    ayatsuri_pose(&p, &r);
+    measure("64 bones turned", 0, &r, &p, 200);
+    measure("64 matrices in f64", 1, &r, &p, 200);
+    measure("64 joints for soorat", 2, &r, &p, 200);
+    measure("64 matrices by soorat", 3, &r, &p, 200);
+    ayatsuri_pose_drop(&p);
+    ayatsuri_drop(&r);
     return 0;
 }
 

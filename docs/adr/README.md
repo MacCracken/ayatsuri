@@ -31,3 +31,4 @@ Decisions about ayatsuri — what we chose, the context, and the consequences we
 | [0008](0008-same-bytes-and-one-ulp.md) | The same bytes in files, and one ulp in a game | D9 |
 | [0009](0009-kirans-animstate-is-ported-as-it-is.md) | kiran's AnimState is ported as planned | D10 |
 | [0010](0010-katachi-carries-the-numbers.md) | katachi carries the numbers of bones and weights into the file | R3 |
+| [0011](0011-rest-is-exact.md) | At rest nothing moves, to the last bit | — |

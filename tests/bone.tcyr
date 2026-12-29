@@ -1,0 +1,170 @@
+# bone.tcyr — bones with names, parents and places, and what is refused.
+
+include "src/lib.cyr"
+include "tests/tell.cyr"
+
+# 1 when the text a is b.
+fn is(a: cstring, b: cstring): i64 {
+    if (a == 0) { return 0; }
+    return streq(a, b);
+}
+
+# Makes a new rig with hips and a chest.
+fn fresh(r: *AyatsuriRig) {
+    ayatsuri_drop(r);
+    var hips = ayatsuri_bone(r, "hips", 0, 0.0, 1.0, 0.0);
+    ayatsuri_bone(r, "chest", hips, 0.0, 1.5, 0.0);
+    return 0;
+}
+
+# 1 when the rig has the error `code` about the bone called `name`, or about one without a name when that is 0, and is
+# still the one that `fresh` made.
+fn refused(r: *AyatsuriRig, code, name: cstring): i64 {
+    var place: f64[3];
+    var said: cstring = ayatsuri_error_name(r);
+    var ok = ayatsuri_error(r) == code && ayatsuri_bones(r) == 2;
+    if (name == 0) { ok = ok && said == 0; } else { ok = ok && is(said, name) == 1; }
+    ayatsuri_bone_place(r, 2, &place);
+    return ok && is(ayatsuri_bone_name(r, 1), "hips") == 1 && ayatsuri_bone_parent(r, 2) == 1 && place[1] == 1.5;
+}
+
+# Runs the suite.
+fn main() {
+    begin();
+    var r: AyatsuriRig;
+    ayatsuri_init(&r);
+    var zero: f64 = 0.0;
+    var none: f64 = zero / zero;
+    var endless: f64 = 1.0 / zero;
+
+    test_group("what a rig says about its bones");
+    fresh(&r);
+    assert_eq(ayatsuri_error(&r), AYATSURI_ERR_NONE, "made");
+    assert_eq(ayatsuri_bone(&r, "\xe9\xa0\xad", 2, 0.25, 2.0, -0.125), 3, "numbers count up, and names are UTF-8");
+    assert_eq(ayatsuri_bones(&r), 3, "three bones");
+    assert_eq(ayatsuri_find(&r, "chest") * 10 + ayatsuri_find(&r, "\xe9\xa0\xad"), 23, "found by their names");
+    assert_eq(ayatsuri_find(&r, "Chest") + ayatsuri_find(&r, "") + ayatsuri_find(&r, 0), 0, "others are not");
+    assert_eq(ayatsuri_bone_parent(&r, 1) * 100 + ayatsuri_bone_parent(&r, 2) * 10 + ayatsuri_bone_parent(&r, 3), 12,
+      "their parents");
+    assert_eq(is(ayatsuri_bone_name(&r, 2), "chest"), 1, "a name");
+    assert_eq(ayatsuri_bone_name(&r, 0) + ayatsuri_bone_name(&r, 4) + ayatsuri_bone_parent(&r, 9), 0, "no such bone");
+    var place: f64[3];
+    assert_eq(ayatsuri_bone_place(&r, 3, &place), 1, "a place");
+    assert(place[0] == 0.25 && place[1] == 2.0 && place[2] == -0.125, "...as it was given");
+    assert_eq(ayatsuri_bone_place(&r, 4, &place) + ayatsuri_bone_place(&r, 0, &place), 0, "none for no bone");
+
+    test_group("a name that is passed in may go away");
+    var name: u8[8];
+    memcpy(&name, "arm", 4);
+    var arm = ayatsuri_bone(&r, &name, 2, 0.0, 0.0, 0.0);
+    store8(&name, 88);
+    assert_eq(is(ayatsuri_bone_name(&r, arm), "arm"), 1, "the rig has its own");
+
+    test_group("what is refused, by the name of the bone, with nothing changed");
+    fresh(&r);
+    assert_eq(ayatsuri_bone(&r, "chest", 1, 0.0, 0.0, 0.0), 0, "a name used twice gives no bone");
+    assert_eq(refused(&r, AYATSURI_ERR_TWICE, "chest"), 1, "...and says so");
+    assert_eq(ayatsuri_bone(&r, "neck", 2, 0.0, 0.0, 0.0), 0, "after an error nothing is added");
+    assert_eq(refused(&r, AYATSURI_ERR_TWICE, "chest"), 1, "...and the first error stays");
+    fresh(&r);
+    ayatsuri_bone(&r, "tail", 3, 0.0, 0.0, 0.0);
+    assert_eq(refused(&r, AYATSURI_ERR_PARENT, "tail"), 1, "a parent that isn't there yet");
+    fresh(&r);
+    ayatsuri_bone(&r, "tail", -1, 0.0, 0.0, 0.0);
+    assert_eq(refused(&r, AYATSURI_ERR_PARENT, "tail"), 1, "a negative parent");
+    fresh(&r);
+    ayatsuri_bone(&r, "", 1, 0.0, 0.0, 0.0);
+    assert_eq(refused(&r, AYATSURI_ERR_NAME, 0), 1, "an empty name");
+    fresh(&r);
+    ayatsuri_bone(&r, "\xc0\xaf", 1, 0.0, 0.0, 0.0);
+    assert_eq(refused(&r, AYATSURI_ERR_NAME, 0), 1, "one that is not UTF-8");
+    fresh(&r);
+    ayatsuri_bone(&r, 0, 1, 0.0, 0.0, 0.0);
+    assert_eq(refused(&r, AYATSURI_ERR_NAME, 0), 1, "none at all");
+    fresh(&r);
+    ayatsuri_bone(&r, "tail", 1, none, 0.0, 0.0);
+    assert_eq(refused(&r, AYATSURI_ERR_PLACE, "tail"), 1, "a place that is no number");
+    fresh(&r);
+    ayatsuri_bone(&r, "tail", 1, 0.0, -endless, 0.0);
+    assert_eq(refused(&r, AYATSURI_ERR_PLACE, "tail"), 1, "one without end");
+    fresh(&r);
+    ayatsuri_bone(&r, "tail", 1, 0.0, 0.0, 1000000001.0);
+    assert_eq(refused(&r, AYATSURI_ERR_PLACE, "tail"), 1, "one that is too far");
+    fresh(&r);
+    assert_eq(ayatsuri_error(&r), AYATSURI_ERR_NONE, "a dropped rig has no error");
+
+    test_group("128 bones and no more");
+    ayatsuri_drop(&r);
+    var text: u8[32];
+    for (var i = 1; i <= 128; i = i + 1) {
+        memcpy(&text, "bone ", 5);
+        fmt_int_buf(i, &text + 5);
+        ayatsuri_bone(&r, &text, i - 1, 0.0, f64_from(i), 0.0);
+    }
+    assert_eq(ayatsuri_error(&r) * 1000 + ayatsuri_bones(&r), 128, "128 are fine");
+    assert_eq(ayatsuri_bone(&r, "one more", 128, 0.0, 0.0, 0.0), 0, "the next is not");
+    assert_eq(ayatsuri_error(&r) * 1000 + ayatsuri_bones(&r), 1000 * AYATSURI_ERR_COUNT + 128, "...by its error");
+    assert_eq(is(ayatsuri_error_name(&r), "one more"), 1, "...and its name");
+
+    test_group("a place moves to the grid by half a step at most, and is exact in f32");
+    var worst: f64 = 0.0;                            # in steps of an f32 as large as the rig
+    var bad = 0;
+    for (var round = 0; round < 2000; round = round + 1) {
+        ayatsuri_drop(&r);
+        var size: f64 = 0.001;
+        for (var i = below(7); i > 0; i = i - 1) { size = size * 10.0; }
+        var n = 1 + below(6);
+        var given: f64[18];
+        for (var i = 0; i < n; i = i + 1) {
+            for (var k = 0; k < 3; k = k + 1) { given[3 * i + k] = within(size); }
+            fmt_int_buf(i, &text);
+            ayatsuri_bone(&r, &text, below(i + 1), given[3 * i], given[3 * i + 1], given[3 * i + 2]);
+        }
+        for (var i = 0; i < n; i = i + 1) {
+            var from: f64[3];
+            memset(&from, 0, 24);
+            var parent = ayatsuri_bone_parent(&r, i + 1);
+            if (parent != 0) { ayatsuri_bone_place(&r, parent, &from); }
+            ayatsuri_bone_place(&r, i + 1, &place);
+            for (var k = 0; k < 3; k = k + 1) {
+                worst = worse(worst, (place[k] - given[3 * i + k]) / size);
+                var way: f64 = place[k] - from[k];
+                var here: f64 = f32_to(f32_from(place[k]));
+                var there: f64 = f32_to(f32_from(way));
+                if (here != place[k] || there != way) { bad = bad + 1; }
+            }
+        }
+    }
+    assert_eq(bad, 0, "every place and every way from a parent is an f32");
+    told("a place moves by this much of the largest place a rig may have", worst);
+    # A way is less than twice as long as the largest place, so 2^e is at most 4 times that; half a step is 2^(e - 25).
+    assert(worst <= 4.0 / 33554432.0, "no more than the grid says");
+
+    test_group("every error has a text of its own");
+    var same = 0;
+    for (var i = AYATSURI_ERR_NONE; i <= AYATSURI_ERR_RIG + 1; i = i + 1) {
+        if (strlen(ayatsuri_error_text(i)) < 8) { same = same + 1; }
+        for (var k = 0; k < i; k = k + 1) { same = same + is(ayatsuri_error_text(i), ayatsuri_error_text(k)); }
+    }
+    assert_eq(same, 0, "eleven codes, and one that is none");
+
+    test_group("memory refused at every step");
+    var steps = 0;
+    var clean = 1;
+    while (steps < 50) {
+        ayatsuri_drop(&r);
+        fl_fail_after(steps);
+        fresh(&r);
+        fl_fail_after(-1);
+        if (ayatsuri_error(&r) == AYATSURI_ERR_NONE) { break; }
+        if (ayatsuri_error(&r) != AYATSURI_ERR_MEMORY) { clean = 0; }
+        steps = steps + 1;
+    }
+    assert(steps >= 3 && steps < 50, "refused at some steps, and then it went through");
+    assert_eq(clean, 1, "each time with the error");
+    ayatsuri_drop(&r);
+    return verdict();
+}
+
+var r = main();
+sys_exit_group(r);
