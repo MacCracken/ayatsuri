@@ -7,7 +7,7 @@
 
 ## Version
 
-**0.2.0**, ready for release. The last release is 0.1.0, of 2026-12-29.
+**0.2.0**, released on 2026-12-29.
 
 ## Where it stands
 
@@ -20,7 +20,7 @@
 - **Phase 2.1b is done**: `build`, `pose` and `film` as commands of a model ([guide](../guides/a-model-with-commands.md)).
 - **Phase 1.4 is done** here: the [cart](../examples/models/cart.cyr) whose rider ducks, and its table for cyrius-mine-cart. The change to the game was tried in a copy and is [ready as a patch](mine-cart-duck.md).
 - **0.1.0 is released.** It was tried from GitHub in two fresh projects, a game and a model.
-- **0.2.0, soft skin, is ready** ([guide](../guides/soft-skin.md)). A surface follows its bones by its shape ([note 005](../architecture/005-weights-are-solved-at-once.md)), and four of them at most, without a tear ([ADR 0017](../adr/0017-less-the-fifth-and-the-rest-by-squares.md)). What lies on it follows the same bones ([ADR 0018](../adr/0018-what-lies-on-a-body-is-bound-like-it.md)). `check` names four mistakes of a rig ([ADR 0019](../adr/0019-what-is-wrong-with-a-rig.md)). An arm in one skin bends by 120° at elbow and wrist. A whole figure can't be made with katachi yet; the tests have one of their own.
+- **0.2.0, soft skin, is released** ([guide](../guides/soft-skin.md)). It was tried from GitHub in two fresh projects, a game and a model, on all three targets. A surface follows its bones by its shape ([note 005](../architecture/005-weights-are-solved-at-once.md)), and four of them at most, without a tear ([ADR 0017](../adr/0017-less-the-fifth-and-the-rest-by-squares.md)). What lies on it follows the same bones ([ADR 0018](../adr/0018-what-lies-on-a-body-is-bound-like-it.md)). `check` names four mistakes of a rig ([ADR 0019](../adr/0019-what-is-wrong-with-a-rig.md)). An arm in one skin bends by 120° at elbow and wrist. A whole figure can't be made with katachi yet; the tests have one of their own.
 - **Next** is 0.3.0, movement by rules, or 0.4.0, mixing. Neither needs the other ([roadmap](roadmap.md)).
 - **Decided on 2026-12-28**: katachi's writer carries the numbers of bones and weights ([ADR 0010](../adr/0010-katachi-carries-the-numbers.md)). It is in katachi since 0.1.1, and so in the 0.1.2 that the second bundle takes.
 - **Open, for the maintainer**: does kiran's `AnimNode::once`, which plays for ever, go into its port plan as a conflict ([R7](plan.md#5-requests-to-other-projects))?
@@ -39,7 +39,7 @@
 - the commands of a model, by way of the cart: its files are the same on all three targets, 21 wrong command lines are refused, what `check` says of a sleeve with each of five mistakes is what it has to say, and a second program draws five riders from 20 places without a wrong pixel
 - three examples and the arm with the output they must print
 - **Of what the plan rests on**: four probes, on x86_64, aarch64 (qemu) and Windows (wine), with the same findings and the same 11 files on all three; three second calculations in Python; Khronos's validator and soorat on the files with bones.
-- `bash scripts/gates.sh` runs all of it in about a minute, or in two when the machine is busy. In CI a missing target or tool is a failure, not a skipped part. CI passes: for 0.1.0 on GitHub, with Ubuntu 26.04
+- `bash scripts/gates.sh` runs all of it in about a minute, or in two when the machine is busy. In CI a missing target or tool is a failure, not a skipped part. CI passes: for 0.2.0 on GitHub
 
 ## Speed
 
