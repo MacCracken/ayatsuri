@@ -101,19 +101,32 @@ part_bounds() { suites bounds --bounds; }
 part_aarch64() { if have qemu-aarch64; then suites aarch64 --aarch64; else skip qemu-aarch64; fi; }
 
 # A Wine for one part, made once, with a server that stays until the part ends. When it leaves between two programs, the
-# next one can meet it on its way out, and then says nothing at all. Ubuntu has the server outside of the PATH: until
-# 2026-12-29 this found none there, and went well only as long as few programs were started at once.
+# next one can meet it on its way out, and then says nothing at all. Distributions keep the server in different places,
+# most of them outside of the PATH (Ubuntu 24.04: /usr/lib/wine/wineserver64, 26.04: /usr/lib/x86_64-linux-gnu/wine). Where
+# none is found, a program that waits for input keeps it.
+wineserver_find() {
+    command -v wineserver || find /usr/lib /usr/lib64 /usr/libexec /opt -name 'wineserver*' -type f -perm -u+x 2> /dev/null | sort | head -1
+}
 wine_ready() { # wine_ready <part>
-    local at
-    for at in "$(command -v wineserver)" /usr/lib/wine/wineserver64 /usr/lib/wine/wineserver; do
-        [ ! -x "$at" ] || break
-    done
-    [ -x "$at" ] || bad "there is a wine, but no wineserver"
-    export WINESERVER="$at" WINEPREFIX="$PWD/$OUT/wine-$1"
+    local server
+    export WINEPREFIX="$PWD/$OUT/wine-$1"
     [ -f "$WINEPREFIX/system.reg" ] || { mkdir -p "$WINEPREFIX" && wine wineboot -i > /dev/null 2>&1; }
-    "$WINESERVER" -w
-    "$WINESERVER" -p
-    trap '"$WINESERVER" -k' EXIT
+    server=$(wineserver_find)
+    if [ -n "$server" ]; then
+        export WINESERVER="$server"
+        "$WINESERVER" -w
+        "$WINESERVER" -p
+        trap '"$WINESERVER" -k' EXIT
+    else
+        echo "no wineserver found: a waiting program keeps it"
+        rm -f "$WINEPREFIX/wait"
+        mkfifo "$WINEPREFIX/wait"
+        exec 9<> "$WINEPREFIX/wait"                  # nobody writes into it, and it doesn't end
+        wine cmd /c "set /p x=" <&9 > /dev/null 2>&1 &
+        WINE_WAITS=$!
+        trap 'kill "$WINE_WAITS" 2> /dev/null' EXIT
+        sleep 3
+    fi
 }
 part_pe() { if have wine; then wine_ready pe; suites pe --win; else skip wine; fi; }
 part_fuzz() {
