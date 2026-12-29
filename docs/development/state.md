@@ -7,7 +7,7 @@
 
 ## Version
 
-**0.5.0**, ready for release. The last release is 0.4.0, of 2026-12-29.
+**0.5.0**, released on 2026-12-29. Work rests until kiran's port is done.
 
 ## Where it stands
 
@@ -25,10 +25,13 @@
   sharira's bodies stand as rigs ([ADR 0022](../adr/0022-shariras-bodies-stand-on-the-ground.md)). It was to wait for sharira's 2.3 and 2.4 in part, and doesn't: how sharira 2.2.0 is asked makes up for both.
 - **0.4.0, mixing, is released** ([guide](../guides/mixing.md)). It was tried from GitHub in two fresh projects, a game and a model, on all three targets. Several movements by weight, over a part of the body and on top ([ADR 0023](../adr/0023-the-middle-of-turns-is-even.md)); fades that play only the new movement ([ADR 0024](../adr/0024-a-fade-plays-one-movement.md)); time that doesn't drift, marks, movements in step, and where a figure is led
   ([ADR 0025](../adr/0025-time-is-a-long-sum-and-steps-lie-between-marks.md)). All of it is in the bundle for games.
-- **0.5.0, ready for the frontend, is ready** ([guide](../guides/in-a-window.md)). A window changes a rig by a list of steps, takes them back bit for bit, and saves them as CYML, as TOML or as a program ([ADR 0026](../adr/0026-programs-and-lists.md), [ADR 0027](../adr/0027-taking-back-is-putting-back.md)); handles move several bones and leave keys
+- **0.5.0, ready for the frontend, is released** ([guide](../guides/in-a-window.md)). It was tried from GitHub in two fresh projects, a game and a model, on all three targets. A window changes a rig by a list of steps, takes them back bit for bit, and saves them as CYML, as TOML or as a program ([ADR 0026](../adr/0026-programs-and-lists.md), [ADR 0027](../adr/0027-taking-back-is-putting-back.md)); handles move several bones and leave keys
   ([ADR 0028](../adr/0028-a-handle-leaves-keys.md)). There is no window yet: [a program](../examples/models/window.cyr) stands in for it. It is all in the second bundle, which needs `bayan` of the stdlib now.
 - **Decided on 2026-12-29**: what is written is a program, and what a window makes is a list of steps. That is hada's answer as well, and it goes for katachi's models, too (W5).
-- **After 0.5.0 ayatsuri waits for kiran's port**, by the maintainer's word of 2026-12-29. Next is 0.6.0, in the engine ([roadmap](roadmap.md)).
+- **ayatsuri waits for kiran's port now**, by the maintainer's word of 2026-12-29. When kiran is ready it gives the work on 0.6.0, in the engine, to an agent of its own ([roadmap](roadmap.md)). What that one should know:
+  - First comes a rig, with movements, made from a file that soorat has loaded. Without it kiran can mix only what a program makes. It belongs in the bundle for games, and what a file says is in soorat's records already: joints with their parents and places, and the keys that `src/play.cyr` makes as well.
+  - Then kiran's `AnimState` ([ADR 0009](../adr/0009-kirans-animstate-is-ported-as-it-is.md)), with the question below. How a game plays, fades and marks is in the [guide](../guides/mixing.md) and in [stroll.cyr](../examples/stroll.cyr).
+  - soorat has to draw a bent model (W8) before anything is on the screen.
 - **Decided on 2026-12-28**: katachi's writer carries the numbers of bones and weights ([ADR 0010](../adr/0010-katachi-carries-the-numbers.md)). It is in katachi since 0.1.1, and so in the 0.1.2 that the second bundle takes.
 - **Open, for the maintainer**: does kiran's `AnimNode::once`, which plays for ever, go into its port plan as a conflict ([R7](plan.md#5-requests-to-other-projects))?
 
@@ -52,7 +55,7 @@
 - 1,200 random changes that make the same rig from a CYML file, a TOML file and a written program, whose bytes are the same on all three targets
 - a seventh fuzzer: 60 windows with 9,600 changes and pulls while memory is refused at times, and 3,000 lists with bytes changed, cut and doubled; once forty times as many
 - **Of what the plan rests on**: four probes, on x86_64, aarch64 and Windows (wine), with the same findings and the same 11 files on all three; three second calculations in Python; Khronos's validator and soorat on the files with bones.
-- `bash scripts/gates.sh` runs all of it in about two minutes, most of which is qemu. In CI a missing target or tool is a failure, not a skipped part. CI passes: for 0.4.0 on GitHub
+- `bash scripts/gates.sh` runs all of it in about two minutes, most of which is qemu. In CI a missing target or tool is a failure, not a skipped part. CI passes: for 0.5.0 on GitHub, in under three minutes, of which Windows takes the most. The release after it took 35 seconds
 - **On a real aarch64**: until 2026-12-29 that target was qemu alone. Then the whole section `aarch64` ran on a Raspberry Pi with the toolchain for it: 1,117 checks, and all 150 numbers and 106 files as on x86_64, to the last bit. Since then CI has a machine of that kind
 
 ## Speed

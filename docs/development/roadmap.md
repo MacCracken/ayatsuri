@@ -13,7 +13,7 @@ this, and nothing here blocks it.
 | **0.2.0** | Soft skin | M3 | released 2026-12-29 |
 | **0.3.0** | Movement by rules | M4 | released 2026-12-29 |
 | **0.4.0** | Mixing | M5 | released 2026-12-29 |
-| **0.5.0** | Ready for the frontend | M6, ayatsuri's half | ready 2026-12-29 |
+| **0.5.0** | Ready for the frontend | M6, ayatsuri's half | released 2026-12-29 |
 | **0.6.0** | In the engine | M7 | after kiran's port |
 | **0.9.0** | Hardening | | |
 | **1.0.0** | Stable | | |
@@ -129,7 +129,7 @@ The window is the first step of the frontend, in a repository of its own. katach
 - [x] **6.4 Handles** (2026-12-29, [ADR 0028](../adr/0028-a-handle-leaves-keys.md)). A hand that takes its arm along, a back that bends as one, and a point of the surface that the mouse holds. A pulled hand is within 0.05 µm of its place, by a second look at the bones. All that is left are keys: without a handle and without the list they make the same movement, bit for bit.
 - [x] **6.5 The list as a file** (2026-12-29): CYML or TOML, and a program. 1,200 random changes make the same rig from each of the three, bit for bit, and the files are the same on three targets. 200,000 numbers of every size are read as they were written. Of 3,000 files with bytes changed, cut and doubled, about two in seven can still be read; the others are
       refused, with the line, and change nothing.
-- [ ] **Release 0.5.0**: everything is ready, tried through a tag in a clone. It waits for the maintainer to push and tag it. After it ayatsuri waits for kiran's port, by the maintainer's word of 2026-12-29.
+- [x] **Release 0.5.0** (2026-12-29). After it ayatsuri waits for kiran's port, by the maintainer's word of the same day.
 
 ## 0.6.0 — In the engine
 
