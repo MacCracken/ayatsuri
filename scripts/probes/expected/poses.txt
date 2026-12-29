@@ -1,0 +1,35 @@
+the example's two riders from one rig: the same table, 8868 bytes
+
+one rider in the cart, by how much the chest is down (cm) and leans (degrees); the head leans back by 0.0 of it.
+The number is how many triangles face the viewer at once, at most; - has no order
+         0  10  20  30  40  50  60  
+0.0     38  38  38  34  34  32  33  
+6.5     38  38  38  34  34  32  33  
+13.0    38  38  38  34  34  32  33  
+19.5    38  38  38  34  34  32  33  
+26.0    38  38  38  34  34  32  33  
+32.5    38  38  38  34  34  33  33  
+39.0    38  38  38  34  34  33  33  
+45.5    38  38  38  34  34  33  33  
+52.0    38  38  37  34  34  33  33  
+
+one rider in the cart, by how much the chest is down (cm) and leans (degrees); the head leans back by 1.0 of it.
+The number is how many triangles face the viewer at once, at most; - has no order
+         0  10  20  30  40  50  60  
+0.0     38  38  38  36  36  34  35  
+6.5     38  38  38  36  36  34  35  
+13.0    38  38  38  36  36  34  35  
+19.5    38  38  38  36  36  34  35  
+26.0    38  38  38  36  36  34  35  
+32.5    38  38  38  36  36  35  35  
+39.0    38  38  38  36  36  35  35  
+45.5    38  38  38  36  36  35  35  
+52.0    38  38  37  36  36  35  35  
+
+several riders in one table, only one of which is ever drawn
+ 2 riders, leaning up to 0: 68 rows, at most 38 at once, 4352 bytes in the game
+ 5 riders, leaning up to 25: 128 rows, at most 38 at once, 8192 bytes in the game
+10 riders, leaning up to 25: 228 rows, at most 38 at once, 14592 bytes in the game
+14 riders, leaning up to 25: 308 rows, at most 38 at once, 19712 bytes in the game
+24 riders, leaning up to 25: 508 rows, at most 38 at once, 32512 bytes in the game
+25 riders, leaning up to 25: more than 512 rows

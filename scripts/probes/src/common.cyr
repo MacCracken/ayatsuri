@@ -37,6 +37,14 @@ fn say_time(s: cstring, from): i64 {
     return eprint(" ms\n", 4);
 }
 
+# The part of a probe that is asked for on the command line, a number from 1, or 0 for the whole of it. Parts don't need
+# each other, so run.sh runs them at the same time.
+fn part_asked(): i64 {
+    args_init();
+    if (argc() < 2) { return 0; }
+    return load8(argv(1)) - 48;
+}
+
 var _seed = 88172645463325252;
 
 # A random number from 0 up to, but without, 1 (Marsaglia, "Xorshift RNGs", 2003).

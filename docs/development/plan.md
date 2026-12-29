@@ -1,0 +1,245 @@
+# ayatsuri: plan
+
+> **ACCEPTED, 2026-12-28**: the maintainer took D1 to D11 (§2) as proposed ("Accept all"), the name and cyrius-mine-cart as first user among them.
+> **M0 is done**: the repository exists, the decisions are [ADRs](../adr/README.md), and the four [probes](#probes-for-m0) are answered. They corrected this plan in five places, marked with **M0** below and
+> listed in [§4](#what-the-probes-changed). The [roadmap](roadmap.md) has the phases up to 1.0.0. **M1 waits for the maintainer's word.**
+> R3 was decided the same day: katachi's writer carries numbers for every vertex, without knowing what they mean. Still open: whether R7 goes into kiran's port plan ([§5](#5-requests-to-other-projects)).
+> [katachi](https://github.com/MacCracken/katachi) and [hada](https://github.com/MacCracken/hada) are the library's models.
+
+**In one sentence:** a Cyrius library that gives a model bones, bends its surface with them, and makes, mixes and exports its movements.
+
+---
+
+## 1. What it is
+
+### 1.1 How it is used
+
+A katachi model is a program. A rig is a few more lines in the same program, and so are its movements. A sketch, no code that exists:
+
+```cyrius
+fn rig(m, r, rider) {                                 # rider: the part of the model that is bent
+    var hips = ayatsuri_bone(r, "hips", 0, 0.0, 1.12, 0.0);
+    var chest = ayatsuri_bone(r, "chest", hips, 0.0, 1.60, 0.0);
+    var head = ayatsuri_bone(r, "head", chest, 0.0, 2.16, 0.0);
+    ayatsuri_bind(r, rider);                          # which bone moves which vertex, and how much
+
+    var duck = ayatsuri_clip(r, "duck", 0.45);        # seconds
+    ayatsuri_key_move(duck, hips, 0.10, 0.0, -0.52, 0.0);
+    ayatsuri_key_turn(duck, chest, 0.10, KATACHI_X, 25.0);
+    return 0;
+}
+```
+
+```sh
+./rider build rider.glb                    # the model with its bones and movements
+./rider pose duck 0.10 ducked.glb          # one moment of one movement, as a plain model
+./rider film duck --frames 6 film/         # several of them, for katachi-view
+./rider check                              # vertices without a bone, joints bent too far
+```
+
+In a game the other half of the library runs: which movements play, how much of each, and the matrices to draw with.
+
+### 1.2 What is there and what is missing
+
+Checked in the sources of the local repositories on 2026-12-28.
+
+| Step | There today | Missing |
+|---|---|---|
+| Bones, limits of joints, muscles | sharira 2.2.0 | — |
+| A bent arm or leg from a target (IK) | sharira: two bones, and FABRIK for chains | bend directions for FABRIK, knees that only bend one way: its phase 2.3 |
+| Steps of a walk, run, trot, canter, gallop | sharira: when and where each foot is down | feet that don't slide, except in the trot: its phase 2.4 |
+| Skeletons for a body of a given mass | sharira: eight body plans | arms for the biped: it has two limbs. Names such as "knee"; they are `limb_0_lower` today |
+| A model to bend | katachi 0.1.0 | bones (out of scope there until 1.0); a public way to read a mesh (its phase 4.1) and to move a vertex, which that phase doesn't name yet (R2) |
+| **Which bone moves which vertex** | — | all |
+| Playing a movement from a glTF file | soorat 2.1.0: steps, straight lines and curves between keys | only the first skeleton in a file |
+| The matrices for drawing | soorat: up to 128 bones | — |
+| **Drawing a bent model** | soorat has the shader | a pipeline that uses it. No version ever had one, Rust's included ([ADR 0002, row 78](https://github.com/MacCracken/soorat/blob/main/docs/adr/0002-port-api-divergences.md)) |
+| **Reading which bone moves which vertex** | soorat checks these numbers | it doesn't hand them out |
+| **Writing bones and movements to glTF** | — | all |
+| **Mixing movements** | kiran's `AnimState` says which movement plays, and fades from one to the next | mixing by weight, parts of the body, movements added on top, the place where a movement leads |
+| **From sharira's pose to soorat's bones** | — | all. It is short (§1.3) |
+
+So the bones exist, and the player exists. What lies between is missing, and so is the end: **soorat can't draw a figure that bends today**, and so
+neither can kiran.
+
+### 1.3 It fits together
+
+Tried with a throwaway program on 2026-12-28, with hisab 3.6.0, katachi 0.1.0 (its bundle of today), sharira 2.2.0 and soorat 2.1.0 on cyrius
+6.7.24. A tube of 1 m made by katachi got two bones in sharira, one turned by 90°. soorat made the matrices, the program bent the mesh with them, and
+katachi wrote the file.
+
+| Question | Answer |
+|---|---|
+| Do the four libraries fit into one program? | **Yes.** It compiles in 1.9 s and has 404 KB |
+| Is the file the same on every target? | **Yes**, the same bytes on x86_64, aarch64 (qemu) and Windows (wine) |
+| Do sharira and soorat agree on a pose? | **Yes, up to rounding.** 30 of 32 matrix entries are the same bits. The other two should be about 0: sharira says 6.0e-8, soorat 3.4e-8. So drawing takes soorat's matrices, and sharira's are used only to solve |
+| Is the bent model whole? | `check` finds nothing, and `katachi-view` draws it |
+| Does it look right? | As expected of this method: the tube gets thinner on the inside of the bend, and the whole tube loses 5.3 % of its volume (D6) |
+
+The program had to use functions from the inside of katachi to move a vertex. That is request R2.
+
+### 1.4 What it costs in a game
+
+soorat's recorded benchmarks (2.0.1, one core of the reference machine): one movement for 64 bones takes 55 µs, the matrices for 64 bones 41 µs. A
+character that fades between two movements takes both for each: about 0.15 ms. **About 100 such characters fill a frame of 1/60 s** on one core. soorat
+2.1.0 needs 0.5 to 0.6 of that time, by its own measurement on a busy machine. Enough for the games that are planned; not for crowds.
+
+### 1.5 Who owns what
+
+| Area | Owner |
+|---|---|
+| **Rigs, weights, movements as programs, mixing, bones and movements in glTF** | **this library** |
+| Bodies: joints and their limits, muscles, IK, steps | sharira |
+| The shape | katachi |
+| Playing keys, matrices, drawing | soorat |
+| Falling limp (ragdoll), hits | impetus. In 3D it has no hinges yet, in 2D it has |
+| Which movement a character makes, and when | the game, kiran |
+| A window with a timeline | the frontend of katachi's plan, or salai |
+
+---
+
+## 2. Decisions
+
+| # | Question | Accepted | Not chosen |
+|---|---|---|---|
+| **D1** | Home | **A repository of its own** | katachi: a game would load the modeler to move a figure. sharira: by its own words it says what a body is, and "other libraries decide what it does, how it moves, and how it looks". soorat: poses are needed without drawing, as in katachi's tables. kiran: its port comes first, and mine-cart runs without it |
+| **D2** | Name | **ayatsuri** (操り, Japanese: working a puppet by its strings). Beside katachi, form, and hada, skin. Nothing of that name in the AUR, on PyPI, npm or crates.io, nor in the local repositories | karakuri (からくり, the clockwork puppets): the best known, but taken on PyPI, npm and crates.io. sugata (姿, figure, pose): free. kugutsu (傀儡, puppet): free, but also means a person who is someone's tool |
+| **D3** | **First user** | **cyrius-mine-cart: its rider.** Today the table holds the rider twice, standing and ducked, 20 triangles each, and the picture jumps from one to the other. One rig gives both and what is between | kiran: its port comes first. cyrius-chellys-beach-dash (a running dog): a scaffold, and planned with flat pictures |
+| **D4** | Form | Rigs and movements are part of the model's program, as in katachi. No command of its own | A file format for rigs: a second language to learn. The frontend may need one later (M6) |
+| **D5** | Two bundles | `dist/ayatsuri.cyr` for games: poses, movements, mixing; it needs soorat's core and not katachi. `dist/ayatsuri-rig.cyr` for making: binding, checks, glTF; it needs katachi | One bundle: every game would compile a modeler |
+| **D6** | How a surface bends | **Linear blending, four bones for a vertex at most.** glTF bends skins this way, and four is what every reader has to support, so every program shows the same. Its weakness is the thinner joint of §1.3; more bones, such as half-turned ones at an elbow, help against it. **M0:** weights that come by themselves need more than four in a trunk, and must fade out before they are dropped ([note 003](../architecture/003-cutting-to-four-tears.md)) | Dual quaternions: they keep the volume better, but a file can't ask for them, and other programs would draw it differently |
+| **D7** | Bones and keys | **soorat's types, and its functions between two keys.** A pose has place, turn and size for each bone, as glTF has | Types of our own: a second player to prove right. sharira's pose: it has turns only |
+| **D8** | IK and steps | Only sharira's. What is missing goes there as a request | Here: AGNOS would have two |
+| **D9** | Accuracy | **Files:** computed in f64, rounded once, the same bytes on every target, as in katachi. **In a game:** within 1 ulp of the formula's exact value and the same bits on every target, as in kiran's port (its D1). Time never adds up errors | Best effort: no test could compare |
+| **D10** | kiran's `AnimState` | **Is ported as planned** (kiran's phase 5.3), and later asks this library for the mixing | Taking it out of the port: that plan is accepted |
+| **D11** | License, toolchain | GPL-3.0-only; cyrius 6.7.24, hisab 3.6.0, sharira 2.2.0, soorat 2.1.0, as the others use now | — |
+
+---
+
+## 3. Start gate
+
+| # | Condition | Today |
+|---|---|---|
+| G1 | The maintainer accepts §2 | met, 2026-12-28 |
+| G2 | One user agrees to use one real rig (D3) | met, 2026-12-28: cyrius-mine-cart's rider, with D3 |
+| G3 | sharira, soorat and katachi are released in Cyrius | met: 2.2.0, 2.1.0, 0.1.0 |
+| G4 | katachi can be read and moved from outside (R1, R2) | **open**: R1 is its phase 4.1, the next one on its roadmap. R2 isn't on it. Phase 1.1 needs neither; 1.2 needs R1, and 1.3 both |
+
+**Priority.** The kiran port comes first, and before it raasta's audit and bridges. Nothing here blocks them. Until M7 nothing here waits for kiran.
+
+---
+
+## 4. Milestones
+
+Each ends with its tests on x86_64, aarch64 and Windows, `cyrius audit`, benchmarks and the CHANGELOG. **M1 and M2 are the first release, 0.1.0.**
+
+| | Work | Done when |
+|---|---|---|
+| **M0 Preparation** ✅ | Repository from `cyrius init`, the decisions as ADRs, the probes below | done, 2026-12-28 |
+| **M1 A rig** | bones by name and place; binding whole parts to one bone, or by hand; a pose; a posed model as a plain katachi mesh | mine-cart's rider ducks in at least four pictures from one rig, within the game's budget of triangles, and `mine-cart --check` passes. **M0:** 24 pictures fit, and the budget doesn't change |
+| **M2 Movements in a file** | keys with easing, `film`, bones and movements in the `.glb` | Khronos's validator accepts the file, soorat reads the same bones and keys from it, and another program (Blender) plays it |
+| **M3 Soft skin** | weights from the shape by themselves, **and down to four without a tear (M0)**; `check`: vertices without a bone, more than four, joints that get too thin or bend too far | an arm with elbow and wrist bends to 120° without a weight set by hand, and `check` finds the four mistakes in four broken rigs |
+| **M4 Movement by rules** | hands and feet that reach a point, through sharira; steps into a movement; sharira's bodies as rigs | a four-legged figure trots from sharira's trot, and its feet stay where they are put down **within 1 mm (M0)**. The other gaits follow sharira's 2.4 |
+| **M5 Mixing** | several movements by weight, by part of the body, or added on top; once or in a loop; fades; movements of different length in step; where a movement leads; marks such as "the foot is down" | a figure walks, then runs, and waves meanwhile. Each result agrees with a second calculation |
+| **M6 Ready for the frontend**, this library's half | a rig, a key and a weight changed by one call each, which can be taken back; a pose in memory within a frame; handles that move several bones | the frontend turns a bone with the mouse, and the surface follows |
+| **M7 In the engine** | kiran's `AnimState` mixes through this library, soorat draws the result; after kiran's port, with R4 | a scene in kiran shows a figure that walks where it is told |
+| 0.9.0, 1.0.0 | hardening and stable, as in katachi's roadmap | two users: mine-cart, and kiran or the frontend |
+
+**Releases:** 0.1.0 M1 and M2, 0.2.0 M3, 0.3.0 M4, 0.4.0 M5, 0.5.0 M6, 0.6.0 M7. The [roadmap](roadmap.md) cuts them into phases, 0.1.0 among them.
+
+### Probes for M0
+
+Run on 2026-12-28 with cyrius 6.7.24, hisab 3.6.0, katachi 0.1.0, sharira 2.2.0 and soorat 2.1.0. The programs are in `scripts/probes/`, and the gate runs them again on x86_64, aarch64 (qemu) and Windows
+(wine): **they find the same on all three, and write the same 11 files.** Times are of one core of a Ryzen 7 5800H with a load of about 4 on 16 threads.
+
+| # | Question | Answer |
+|---|---|---|
+| P1 | How does katachi's writer take weights and bones from outside? | **It doesn't have to.** Every vertex of a finished file can be told by its face, for all of 11,602 vertices of five meshes ([note 001](../architecture/001-a-vertex-is-told-by-its-face.md)). The other way was tried as well: 38 more lines in the writer let it carry numbers whose meaning it doesn't know, and leave its other files as they are. Both ways give the same bent tube, within 2e-8 m of what geometry says. Khronos's validator has nothing to say about it, and soorat reads the same bones and keys, to the last bit |
+| P2 | How many pictures of the rider does mine-cart's table hold? | **24.** All 126 poses tried have an order that is right from every place of the viewer, and so has the table with 24. A second program drew the tables and found no wrong pixel. At most 38 triangles face the viewer at once, as today. The rig gives the two riders that the game has now, to the last row ([note 006](../architecture/006-what-mine-carts-table-holds.md)) |
+| P3 | How long do weights by themselves take for 10,000 vertices? | **0.16 s** for 9,980 vertices and 15 bones, all included, when the system is decomposed once for all bones. hisab's solvers would take 2.5 s and 7 s ([note 005](../architecture/005-weights-are-solved-at-once.md)). The weights are right within 8e-15 of a second calculation. **But cutting them to four bones tears the trunk** ([note 003](../architecture/003-cutting-to-four-tears.md)) |
+| P4 | Is a two-bone leg on sharira's trot free of sliding feet? | **Within 0.41 mm, yes**, and that rest is a dead zone in sharira, not the method: at 3,960 of 3,980 moments the foot moves by 1e-11 m. It takes a time that doesn't grow, knees with limits for their own direction, and keys where feet are put down and lifted ([note 004](../architecture/004-what-keeps-a-foot-still.md)) |
+
+### What the probes changed
+
+| Was | Is |
+|---|---|
+| P1 said: the old numbers of the vertices are lost, so weights can't be added to a finished file with certainty (R3) | They can, and katachi can carry them without knowing what they are. The maintainer chose the second ([ADR 0010](../adr/0010-katachi-carries-the-numbers.md)). No second writer is needed |
+| D6: four bones, and nothing more to say | Four bones, but weights by themselves have to fade before they are dropped. M3 gets a phase for it. An arm, which was to be M3's only test, never shows the tear, so a trunk is part of the test now |
+| P3: hisab has the solvers | It has, but they are 15 and 40 times slower than a direct one. A direct one is written here, unless hisab gets one first (R8) |
+| R6: sharira's 2.4 for all gaits but the trot | The trot wants something, too: the half-way form of `rotation_between`, on sharira's list for 2.3. Without it a foot is off by up to 1.41 mrad × the leg's length |
+| 1.4: the rider gets three bones, and the chest goes down | The crown goes down 4 cm more than the chest, or mine-cart's own check of heights fails. And that check has room for five riders (R9) |
+
+---
+
+## 5. Requests to other projects
+
+Nothing has been filed. Each is checked against the target's issues first.
+
+| # | Where | Request | Needed by |
+|---|---|---|---|
+| R1 | katachi | **A public way to read a mesh**: planned already, its phase 4.1 | 1.2, and all that follows it |
+| R2 | katachi | **Move one vertex.** `katachi_move` moves whole parts. Phase 4.1 speaks of reading and choosing only, so this has to be added to it. Making the mesh anew from what was read isn't enough: the points where faces keep their own normals (`peak`) can't be set from outside | 1.3 |
+| R3 ✅ | katachi | ~~Weights, bones and movements in its glTF writer~~ **Its writer carries numbers for every vertex, without knowing what they mean.** Decided and written on 2026-12-28, as `katachi_glb_with` in katachi 0.1.1. Animation stays out of its scope | 2.2 |
+| R4 | soorat | **Draw bent models**: hand out the weights (`JOINTS_0`, `WEIGHTS_0`) of a glTF, and a pipeline for `pbr_skinned.wgsl` | M7; also for a moving picture in `katachi-view` |
+| R5 | soorat | **Movements for more than the first skeleton** of a file: on its roadmap already | nothing yet. Until then one skeleton for each file |
+| R6 | sharira | **Feet that don't slide** (its 2.4), **knees that bend one way**, limits by swing and twist, and **a turn for angles under 1.41 mrad** (its 2.3): planned already | M4: 2.4 for all but the trot, the small angles for feet that are off by less than 1 mm |
+| R7 | kiran | **`AnimNode::once` plays for ever.** `tick` never reads `looping` and doesn't pass it on, and soorat repeats every movement. While it fades, it also doesn't say at which time the next movement is. Both are in Rust 1.1.0 and not in the [port plan](https://github.com/MacCracken/kiran/blob/main/docs/development/kiran-port-plan.md)'s list of conflicts | kiran's phase 5.3, with or without this library. Checked again in the sources on 2026-12-28: it is so. **The maintainer's decision** |
+| R8 | hisab | **A direct solver for sparse symmetric systems.** tawami asks for the same (its S6) and has one of its own by now, with blocks of three | nothing: 3.1 writes one of about 200 lines |
+| R9 | cyrius-mine-cart | **Room for more than five riders** in its check of heights (`tall` in `mc_cart_model_ok`), which also asks for parts called `rider` and `ducked`; and a new revision for recorded rides | 1.4, as part of it |
+| R10 | sharira | **Arms for the biped, and names.** Its two-legged body has two limbs, called `limb_0` and `limb_1`. Not on its roadmap | 4.3, for two-legged figures |
+| R11 | soorat | **A read beyond the end** in its glTF loader (2.1.0): 16-bit and 8-bit indices are first read as 32-bit ones, so the second half of the list is read past its end. The values come out right, but the program can crash. Found on 2026-12-28 by katachi's fuzzer; `_sr_gl_primitive` and the sparse accessors in `src/gltf.cyr` | nothing waits for it, but every program that loads a `.glb` is concerned |
+
+Until R4, movements are checked as rows of plain models in `katachi-view`, which needs nothing new.
+
+---
+
+## 6. Testing
+
+- **Exact answers.** A tube bent by a known angle has corners and a volume that can be worked out. Two movements mixed half and half have a known middle.
+- **At rest nothing moves.** A rig in its rest pose gives katachi's mesh back, bit for bit.
+- **Independent readers.** soorat, Khronos's validator, and Blender by eye.
+- **Same bytes.** One digest for each sample, equal on three targets.
+- **Long runs.** Fades and loops over 1,000,000 ticks, with even and with random times, as in kiran's port.
+- **Checks that fail.** For each mistake that `check` names, a rig that has it and one that just passes.
+
+---
+
+## 7. Not planned
+
+- **Falling limp.** Super Plumber Twins wants it, in 2D, where impetus has the hinges for it. In 3D it doesn't. The bridge belongs to kiran or the game.
+- **Moving a rig's movement to another body** (retargeting): when there is a second figure that needs it. Between bodies of the same build it is small.
+- **Faces by mixed shapes** (morph targets): soorat doesn't play them.
+- **Recorded movement** (BVH, FBX), choosing movements from a large library (motion matching), and learned movement.
+- **Cloth**, clothes on a figure among them: [tawami](https://github.com/MacCracken/tawami), its M7. Hair is on kiran's list.
+- **A window.** That is the frontend's.
+
+---
+
+## 8. Risks
+
+| Risk | Handling |
+|---|---|
+| No user but the rider, which is 20 triangles | G2; M2's file is useful to any program that reads glTF. M3 starts only when a figure needs soft skin |
+| Weights by themselves look wrong where limbs lie close together | by hand always works (1.2); `check` names the places |
+| It takes time from the kiran port | the port has priority; M7 is the only step that needs it |
+| It grows into a second sharira | D8 |
+| ~~katachi doesn't want bones in its writer (R3)~~ | settled by P1: it doesn't need them |
+| a vertex gets another one's bones | katachi promises which is which, and a test here finds every vertex a second time, by its face |
+| Weights by themselves tear when they are cut to four | found by P3, and a phase of its own (3.2) |
+| Nobody sees a moving figure until soorat draws one (R4) | films as rows of pictures; Blender |
+
+---
+
+## 9. Methods
+
+To be cited in the code. Titles, authors and years were looked up on 2026-12-28; the papers themselves are read when their milestone begins. Read so far: section 4 of Baran and Popović, for P3.
+
+| For | Source |
+|---|---|
+| Skins, weights, keys, curves | Khronos Group, *glTF 2.0 Specification*, [§3.7.3, §3.11 and appendix C](https://registry.khronos.org/glTF/specs/2.0/glTF-2.0.html). A newer text in Khronos's repository asks for more in one place ([note 002](../architecture/002-small-numbers-need-a-stride.md)) |
+| Weights from the shape (M3) | Baran and Popović, *Automatic Rigging and Animation of 3D Characters*, ACM Transactions on Graphics 26(3), 2007 ([PDF](https://people.csail.mit.edu/ibaran/papers/2007-SIGGRAPH-Pinocchio.pdf)) |
+| The same for meshes with holes | Dionne and de Lasa, *Geodesic Voxel Binding for Production Character Meshes*, SCA 2013 ([record](https://diglib.eg.org/handle/10.2312/15001)) |
+| Dual quaternions, not chosen (D6) | Kavan, Collins, Žára and O'Sullivan, *Geometric Skinning with Approximate Dual Quaternion Blending*, ACM Transactions on Graphics 27(4), 2008 ([page](https://users.cs.utah.edu/~ladislav/kavan08geometric/kavan08geometric.html)) |
+| The middle of several turns (M5) | Markley, Cheng, Crassidis and Oshman, *Averaging Quaternions*, Journal of Guidance, Control, and Dynamics 30(4), 2007 ([record](https://ntrs.nasa.gov/citations/20070017872)) |
+| Fades that need only one movement (M5) | Bollo, *Inertialization: High-Performance Animation Transitions in Gears of War*, GDC 2018 ([talk](https://gdcvault.com/play/1025165/Inertialization-High-Performance-Animation-Transitions)) |
+| Another body, not planned (§7) | Gleicher, *Retargetting Motion to New Characters*, SIGGRAPH 1998 ([page](https://graphics.cs.wisc.edu/Papers/1998/Gle98/)) |

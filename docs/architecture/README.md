@@ -6,4 +6,11 @@ Not decisions (those live in [`../adr/`](../adr/)) and not guides (those live in
 
 ## Items
 
-_Empty. Add a numbered entry (`001-kebab-case-title.md`) the first time the code has a non-obvious invariant a reader can't derive. Do not write entries for decisions — those are ADRs._
+| # | Note | What it affects |
+|---|---|---|
+| [001](001-a-vertex-is-told-by-its-face.md) | A vertex of the file is told by its face | bones in glTF |
+| [002](002-small-numbers-need-a-stride.md) | Bone numbers of one or two bytes need a stride in the file | bones in glTF |
+| [003](003-cutting-to-four-tears.md) | Cutting the weights to four tears the surface | weights by themselves |
+| [004](004-what-keeps-a-foot-still.md) | What keeps a foot still | reaching and steps |
+| [005](005-weights-are-solved-at-once.md) | The weights of all bones are one system, solved at once | weights by themselves |
+| [006](006-what-mine-carts-table-holds.md) | What mine-cart's table holds | the rider |

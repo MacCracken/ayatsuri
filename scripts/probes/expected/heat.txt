@@ -1,0 +1,24 @@
+a tube with two bones that meet in the middle, against the formula
+rings 40 mm apart: off by 1.19e-3 at most
+rings 20 mm apart: off by 3.05e-4 at most
+rings 10 mm apart: off by 7.66e-5 at most
+rings 5 mm apart: off by 1.92e-5 at most
+
+a figure of 747 vertices, 1492 triangles and 15 bones
+8 vertices don't see their nearest bone
+the system has 2236 numbers below its diagonal, decomposed 14878, for 220462 multiplications
+the weights of a vertex sum to 1 within 3.11e-15, the smallest one is 0.00e0
+399 vertices have more than four bones above 0.001; keeping only the four largest loses more than 0.01 of the weight of 303, and 0.172 at most
+weights in f32, digest 5f2767049baba06a
+
+a figure of 9980 vertices, 19956 triangles and 15 bones
+250 vertices don't see their nearest bone
+the system has 29934 numbers below its diagonal, decomposed 347472, for 12295519 multiplications
+the weights of a vertex sum to 1 within 1.51e-14, the smallest one is 0.00e0
+5288 vertices have more than four bones above 0.001; keeping only the four largest loses more than 0.01 of the weight of 4010, and 0.190 at most
+weights in f32, digest 8c1ff8fac692cb60
+
+the same by creeping up to it
+conjugate gradients: 228 rounds for a bone, within 5.67e-11 of the direct way
+hisab's GMRES solves 3 of 3 bones, within 3.88e-10 of the direct way, with 265 products for a bone
+hisab's BiCGSTAB solves 3 of 3 bones, within 3.46e-10 of the direct way, with 297 products for a bone

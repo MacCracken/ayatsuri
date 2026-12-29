@@ -1,14 +1,16 @@
 [package]
 name = "ayatsuri"
 version = "${file:VERSION}"
-description = "ayatsuri — TODO"
+description = "Ayatsuri — bones for models, and movements that are programs"
 license = "GPL-3.0-only"
+repository = "https://github.com/MacCracken/ayatsuri"
 language = "cyrius"
 cyrius = "6.7.24"
 
 [build]
 entry = "programs/smoke.cyr"
 output = "build/ayatsuri-smoke"
+dce = true
 
 [lib]
 modules = ["src/main.cyr"]

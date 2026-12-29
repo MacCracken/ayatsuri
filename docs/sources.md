@@ -1,0 +1,20 @@
+# Sources
+
+The methods that ayatsuri's code will follow, and those that its probes follow already. A function names its source in its comment. The papers are read when their phase begins.
+
+| Method | Source | Phase |
+|---|---|---|
+| Skins, weights, keys, curves | Khronos Group, *glTF 2.0 Specification*, §3.7.3, §3.11 and appendix C | 1.2, 2.1, 2.2 |
+| Weights by the warmth of the bones | Baran and Popović, *Automatic Rigging and Animation of 3D Characters*, ACM Transactions on Graphics 26(3), 2007, section 4 (read) | M0, 3.1 |
+| The surface's Laplacian | Meyer, Desbrun, Schröder and Barr, *Discrete Differential-Geometry Operators for Triangulated 2-Manifolds*, 2003 | M0, 3.1 |
+| Its system of equations | Davis, *Direct Methods for Sparse Linear Systems*, SIAM 2006, chapter 4 | M0, 3.1 |
+| The order of its unknowns | George, *Nested Dissection of a Regular Finite Element Mesh*, SIAM Journal on Numerical Analysis 10(2), 1973 | M0, 3.1 |
+| Whether a bone can be seen | Möller and Trumbore, *Fast, Minimum Storage Ray/Triangle Intersection*, Journal of Graphics Tools 2(1), 1997 | M0, 3.1 |
+| Down to four bones: the fifth weight is taken off | ours; no source was looked for yet ([note 003](architecture/003-cutting-to-four-tears.md)) | 3.2 |
+| Weights for meshes with holes | Dionne and de Lasa, *Geodesic Voxel Binding for Production Character Meshes*, SCA 2013 | 3.3 |
+| The probe's figure | Gibson, *Constrained Elastic Surface Nets*, MICCAI 1998 | M0 |
+| Turns between two keys | Shoemake, *Animating Rotation with Quaternion Curves*, SIGGRAPH 1985; as in the specification's appendix C | M0, 2.1 |
+| The middle of several turns | Markley, Cheng, Crassidis and Oshman, *Averaging Quaternions*, Journal of Guidance, Control, and Dynamics 30(4), 2007 | 5.1 |
+| Fades that need only one movement | Bollo, *Inertialization: High-Performance Animation Transitions in Gears of War*, GDC 2018 | 5.4 |
+
+The [plan](development/plan.md#9-methods) has links, and the sources of what was not chosen.

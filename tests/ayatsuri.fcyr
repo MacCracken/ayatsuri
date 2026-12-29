@@ -1,16 +1,11 @@
-# ayatsuri fuzz harness
+# ayatsuri.fcyr — holds the place of the library's fuzzers, which come with phase 1.1.
 
-# Fuzz target: checks the `len` bytes at `data`; returns 0 when they are handled.
-fn fuzz_main(data, len) {
-    if (len == 0) { return 0; }
-    return 0;
-}
+include "src/main.cyr"
 
-# Runs fuzz_main once on a fixed input and reports it.
+# Runs nothing yet, and says so.
 fn main() {
     alloc_init();
-    fuzz_main("test", 4);
-    println("fuzz: ok");
+    println("fuzz: nothing to fuzz yet");
     return 0;
 }
 

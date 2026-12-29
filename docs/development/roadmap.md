@@ -1,38 +1,226 @@
 # ayatsuri — Roadmap
 
-> Milestone plan through v1.0. State lives in [`state.md`](state.md);
-> this file is the sequencing — what ships, in what order, against
-> what dependency gates.
+> The order of work up to 1.0.0. Each phase is one step: it ends with its tests on three targets, its documents, benchmarks and a CHANGELOG entry, and the gate passes. The
+> [plan](plan.md) has the reasons, the decisions and the measurements; [`state.md`](state.md) says where it stands.
 
-## v1.0 criteria
+**The goal**: a model gets bones and movements in the same few lines in which it gets its shape, and a game plays and mixes them, with results that are right and the same everywhere. The kiran port keeps priority over all of
+this, and nothing here blocks it.
 
-_Define before tagging v0.1.0:_
+| Release | Theme | Milestone | State |
+|---|---|---|---|
+| — | Preparation | M0 | done 2026-12-28 |
+| **0.1.0** | A rig, and movements in a file | M1 and M2 | next; **waits for the maintainer's word** |
+| **0.2.0** | Soft skin | M3 | |
+| **0.3.0** | Movement by rules | M4 | |
+| **0.4.0** | Mixing | M5 | |
+| **0.5.0** | Ready for the frontend | M6, ayatsuri's half | |
+| **0.6.0** | In the engine | M7 | after kiran's port |
+| **0.9.0** | Hardening | | |
+| **1.0.0** | Stable | | |
 
-- [ ] Public API frozen — every exported symbol documented and tested
-- [ ] Test coverage adequate for the surface area
-- [ ] Benchmarks captured in `docs/benchmarks.md`
-- [ ] At least one downstream consumer green
-- [ ] CHANGELOG complete from v0.1.0 onward
-- [ ] Security audit pass (`docs/audit/YYYY-MM-DD-audit.md`)
+## Gates in other projects
 
-## Milestones
+What a phase waits for that isn't in our hands. None of it is worked on from here; the [plan](plan.md#5-requests-to-other-projects) has the requests.
 
-### M0 — Scaffold (v0.1.0) — ✅ shipped 2026-12-29
+| Gate | Where | Holds up | Today |
+|---|---|---|---|
+| **W1** A public way to read a mesh (R1) | katachi, its phase 4.1 | 1.2 and all that needs a mesh | the next phase on its roadmap, not begun |
+| **W2** Move one vertex (R2) | katachi. **Not named in its phase 4.1**; it has to be added there | 1.3 | open |
+| **W3** The bend for angles under 1.41 mrad, and knees that bend one way (R6) | sharira, its 2.3 | nothing. Without it a foot is off by up to 1.41 mrad × the leg's length: 0.4 mm in the probe, 2 mm at worst for a leg of 1.4 m | planned there |
+| **W4** Feet that don't slide in every gait (R6) | sharira, its 2.4 | 4.4 | planned there |
+| **W5** Is a model from the window a program, a list of edits, or both? | katachi, its phase 7.2, and hada, its 7.4 | 6.1 | open; one answer for all three |
+| **W6** The frontend's first window | a repository of its own | the end of 0.5.0 | not begun |
+| **W7** kiran in Cyrius | kiran's port | 0.6.0 | not begun; waits for raasta's bridges |
+| **W8** Draw a bent model (R4) | soorat | 7.2 | not planned there |
+| **W9** A writer that carries numbers for each vertex (R3) | katachi 0.1.1 | 2.2 | released 2026-12-28; waits for the maintainer to move the pin |
 
-- `cyrius init` scaffold landed
-- Doc-tree per [first-party-documentation.md](https://github.com/MacCracken/agnosticos/blob/main/docs/development/applications/first-party-documentation.md)
-- ADRs / architecture notes / guides / examples folders ready
+**What needs what here.** 0.2.0 and 0.3.0 need 0.1.0, and not each other. 0.4.0 needs only the phases 1.1 and 2.1, neither of which waits for katachi. So if W1 takes long, or a game wants mixing early, 0.4.0 can come
+first; that is the maintainer's choice.
 
-### M1 — _Title_ (next release)
+## 0.1.0 — A rig, and movements in a file
 
-_Replace this with the first real milestone. Specify the user-visible change, the dep gates, and the acceptance criteria._
+*Done when* the rider of cyrius-mine-cart ducks in at least four pictures from one rig, and a movement written to a `.glb` is accepted by Khronos's validator, read back by soorat to the last bit, and played by Blender.
 
-### M2 — _Title_ (a later release)
+- [x] **M0 Preparation** (2026-12-28) — repository, decisions, probes, and the gate on three targets.
+- [ ] **1.1 Bones and a pose.** Bones with names, parents and places; turning, moving and sizing a bone; soorat's joints and matrices from it. The first bundle.
+  - *Done when* a chain of bones turned by known angles ends where the formula says, within 1 ulp; the rest pose gives matrices that are the identity to the last bit; a name used twice, a parent that isn't there, a 129th bone and a
+    number that is none are refused with an error that names the bone, and nothing has changed; and the gate compares every measured number between the targets.
+  - *Waits for* nothing. soorat 2.1.0 is there.
+- [ ] **1.2 Binding by hand.** A part to a bone; a run from one bone to the next along a line; a single vertex. The second bundle.
+  - *Done when* every vertex of the sample models has at most four bones, the largest first, whose weights sum to 1 within what glTF's validator allows also after rounding to f32; and a vertex without a bone is counted and named.
+  - *Waits for* **W1**.
+- [ ] **1.3 A posed model.** The mesh bent in f64, as a plain katachi mesh.
+  - *Done when* a rig at rest gives katachi's mesh back, bit for bit; the tube of the plan's §1.3, bent by 90°, has the corners and the volume that were worked out by hand; katachi's `check` finds nothing; and the file has the same
+    bytes on three targets.
+  - *Waits for* **W1** and **W2**.
+- [ ] **1.4 The rider.** Three bones in katachi's `examples/cart.cyr`, and mine-cart draws the picture that belongs to the tick of the crouch. The numbers are in [note 006](../architecture/006-what-mine-carts-table-holds.md): the crown goes down
+  by 56 cm and the chest by 52, and 24 riders fit.
+  - *Done when* the rig's two old poses give the game's present rows, to the last one; the new table has at least four riders and at most 38 triangles that face the viewer at once; `mine-cart --check` passes; and a beam hits at the same ticks as before.
+  - *Waits for* 1.3, and for work in katachi's example and in cyrius-mine-cart: its check of heights holds five riders (R9), and recorded rides need a new revision. Both are the maintainer's repositories to open.
+- [ ] **2.1 Keys and easing**, and `pose` and `film` as commands of a model. An easing is a curve that glTF can hold (its cubic spline with flat ends), so that a film and the file show the same.
+  - *Done when* a movement at its keys gives the keys, bit for bit; between them it agrees with the formula in the specification's appendix C within 1 ulp; and six pictures of a movement have the same bytes on three targets.
+  - *Waits for* 1.1. Only the two commands need 1.3.
+- [ ] **2.2 Bones and movements in glTF.** katachi's writer carries each vertex's bones and weights into the file ([ADR 0010](../adr/0010-katachi-carries-the-numbers.md)); bones, skins and movements are added to the file that it has
+  finished.
+  - *Done when* Khronos's validator finds no error and no warning; every vertex of the sample files has the bones and weights of its vertex in the mesh, found a second time by its face; two lips that touch in one part come apart as they should; weights that
+    don't sum to 1 and bones that don't exist are refused, and no file is written; and a model without a rig has the bytes that katachi gives it.
+  - *Waits for* **W1** and **W9**.
+- [ ] **2.3 Read back by others.**
+  - *Done when* soorat reads the same bones, weights' owners and keys, to the last bit; a reader written from the specification alone bends the file's mesh to where 1.3 puts it, within 1e-7 m at ten times; and the maintainer has once seen Blender play it.
+  - *Waits for* 2.2, and for somebody with Blender: it isn't on the machine this was written on.
+- [ ] **Release 0.1.0**
 
-_…_
+## 0.2.0 — Soft skin
 
-## Out of scope (for v1.0)
+It starts when a figure needs soft skin: the rider's 20 triangles don't.
 
-_Capture what's deliberately NOT in scope for v1.0. The list keeps future contributors from adding to v1.0 by accident._
+*Done when* an arm with elbow and wrist bends to 120° and a figure raises it by 80°, without a weight set by hand and without a tear, and `check` finds the four mistakes in four broken rigs.
 
-- _e.g. Windows support, GUI front-end, etc._
+- [ ] **3.1 Weights from the shape.** By the warmth of the bones, solved directly ([note 005](../architecture/005-weights-are-solved-at-once.md)).
+  - *Done when* they agree with the formula on a tube, within 2e-5 at rings 5 mm apart and four times better at half of that; with a second program on a small figure within 1e-12; 10,000 vertices with 15 bones take less than half a second on the reference
+    machine; and the weights have the same bits on three targets.
+  - *Waits for* 1.2. A solver from hisab (R8) would be welcome, but isn't waited for.
+- [ ] **3.2 Down to four without a tear.** The plain way tears the trunk ([note 003](../architecture/003-cutting-to-four-tears.md)). Taking the fifth weight off is the first candidate, and a decision (ADR) ends the search.
+  - *Done when* on the figure of the probe, with an arm raised by 80° and a leg forward by 60°, no edge gets longer than twice what it gets with all bones, and a mesh three times as fine doesn't make it worse.
+  - *Waits for* 3.1.
+- [ ] **3.3 What the warmth can't reach.** A mesh in several pieces, such as a belt or a helmet, and one with holes. Such a piece has no bone that it can see, and the system has no answer for it.
+  - *Done when* a figure with a helmet and a belt bends without either going its own way, and a piece that gets no weights is named and not guessed.
+  - *Waits for* 3.1.
+- [ ] **3.4 `check` for rigs**: a vertex without a bone, more than four bones, a joint that gets too thin, a joint that bends too far.
+  - *Done when* each has a rig that fails it and one that just passes, and the message names the bone and the part.
+  - *Waits for* 1.3.
+- [ ] **3.5 The arm and the figure.** Samples, and a guide on how to help a joint with a half-turned bone.
+  - *Done when* the arm bends at elbow and wrist to 120° with nothing for `check` to find, and the guide states how much of its volume the elbow loses, with and without the half-turned bone, as measured.
+  - *Waits for* 3.2 and 3.4. An arm can be made with katachi today. **A whole figure in one closed skin can't**: that takes its bridges (its phase 4.3) or joined solids (its M6). Until then the figure is the probe's, which has a mesher of its own.
+- [ ] **Release 0.2.0**
+
+## 0.3.0 — Movement by rules
+
+*Done when* a four-legged figure trots, and no foot moves by more than 1 mm while it is down.
+
+- [ ] **4.1 Reaching.** A hand or a foot at a point, with the side to which the elbow or knee bends; through sharira.
+  - *Done when* at 10,000 random places in reach, the tip of a two-boned limb is no farther from the point than 1.41 mrad × the limb's length, by a second formula, and within 1e-9 m once W3 is there; knees forwards and backwards both keep to limits of their own; and a
+    point out of reach is an error and no stretched arm.
+  - *Waits for* 1.1. **W3** makes it better.
+- [ ] **4.2 Steps into a movement.** Keys where each foot is put down and lifted, and enough between them ([note 004](../architecture/004-what-keeps-a-foot-still.md)).
+  - *Done when* a foot slides by less than 1 mm on the trot between and at the keys, with the number of keys that it takes stated; the movement's end is its beginning, bit for bit; and after ten hours of game time the foot is as still as in the first second.
+  - *Waits for* 4.1 and 2.1.
+- [ ] **4.3 sharira's bodies as rigs.** A skeleton for a body plan and a mass, with names that people use.
+  - *Done when* the skeletons of the four-legged plan and of the two-legged one stand as rigs with every bone named, for a cat's mass and a horse's, and the trot of 4.2 runs on both four-legged ones.
+  - *Waits for* 4.2. Two-legged figures have no arms until sharira gives them some (R10); then their legs are what is tested.
+- [ ] **4.4 The other gaits**: walk, canter and gallop, and a person's walk and run.
+  - *Done when* all six keep the limit of 4.2.
+  - *Waits for* **W4**. If it isn't there when the rest is, 0.3.0 is released with the trot, and this phase moves to a 0.3.x.
+- [ ] **Release 0.3.0**
+
+## 0.4.0 — Mixing
+
+For games, so all of it is in the first bundle, which has no katachi in it.
+
+*Done when* a figure walks, then runs, and waves meanwhile, and each result agrees with a second calculation in more digits.
+
+- [ ] **5.1 Several movements by weight.** The middle of several turns, and of places and sizes. Which middle, is a decision (ADR): the exact average (Markley and others, 2007), or the one that is usual and cheaper.
+  - *Done when* two poses half and half have the known middle; turns about one axis have the middle that the chosen formula gives them; every result is within 1 ulp of its formula; and the order in which movements are named doesn't matter.
+  - *Waits for* 1.1 and 2.1.
+- [ ] **5.2 Time.** Once or in a loop, faster and slower, and marks such as "the foot is down". Counted in ticks, never summed up.
+  - *Done when* over 1,000,000 ticks, even and random, no time is off by more than 1 ulp; a movement that plays once stops at its last key and says so; and every mark is passed exactly once in each turn, also when one tick is longer than the movement.
+  - *Waits for* 2.1. It doesn't wait for R7: this is our own "once".
+- [ ] **5.3 In step.** A walk of 1.0 s and a run of 0.7 s, mixed so that the feet come down together.
+  - *Done when* at every weight between them the marks of both fall on the same tick.
+  - *Waits for* 5.1 and 5.2.
+- [ ] **5.4 Fades.** From one movement to the next, also when the next one begins before the fade has ended.
+  - *Done when* a fade begins with the old movement's pose and ends with the new one's, bit for bit, on the tick that its length says; every pose between them is within 1 ulp of the fade's formula; and a fade that begins within another starts from the pose that was shown last.
+  - *Waits for* 5.1 and 5.2.
+- [ ] **5.5 Parts of the body, and movements on top.** Waving while walking, breathing while standing.
+  - *Done when* bones outside the part keep the bits they had; a movement on top with weight 0 changes nothing, bit for bit; and one that is added and taken away again leaves the pose within 1 ulp.
+  - *Waits for* 5.1.
+- [ ] **5.6 Where a movement leads.** The way that a walk covers, handed to the game in place of a figure that walks on the spot.
+  - *Done when* 1,000,000 steps of a walk cover 1,000,000 strides within 1 ulp, along a curve as well as straight; and a fade between walk and run covers the way in between.
+  - *Waits for* 5.2.
+- [ ] **5.7 What it costs.** One character with 64 bones that fades between two movements, and a hundred.
+  - *Done when* the times are recorded beside those of soorat's own part (0.15 ms for one, by its record of 2.0.1), and nothing is allocated from tick to tick.
+  - *Waits for* 5.5.
+- [ ] **Release 0.4.0**
+
+## 0.5.0 — Ready for the frontend
+
+The window is the first step of the frontend, in a repository of its own. katachi and hada have their halves of the same release. This is ayatsuri's.
+
+*Done when* the frontend turns a bone with the mouse, and the surface follows.
+
+- [ ] **6.1 A decision: rigs as data?** The window can't edit a program ([ADR 0003](../adr/0003-rigs-are-programs.md)). katachi and hada ask the same about models and textures, and there should be one answer.
+  - *Done when* the ADR is accepted.
+  - *Waits for* **W5**.
+- [ ] **6.2 One change, one call, and back.** A bone, a key and a weight, each changed by one call with numbers, which does nothing when it fails and can be taken back.
+  - *Done when* 10,000 random changes, all taken back in turn, leave the rig that was there, bit for bit; and changing a vertex's weight keeps its sum at 1.
+  - *Waits for* 6.1.
+- [ ] **6.3 A pose in memory within a frame**, without a file and without a command line.
+  - *Done when* a mesh of 10,000 vertices is bent in less than 1/60 s on one core of the reference machine, with the bits of 1.3.
+  - *Waits for* 1.3.
+- [ ] **6.4 Handles.** One thing to pull that moves several bones: a hand that takes its arm along, a back that bends as one.
+  - *Done when* each handle has a movement by keys that does the same, bit for bit, so that nothing which was made with a handle needs one to be played.
+  - *Waits for* 4.1 and 6.2.
+- [ ] **Release 0.5.0**, with **W6**
+
+## 0.6.0 — In the engine
+
+It waits for **W7**, kiran's port. When that is done earlier, this comes earlier: it needs 0.4.0 and not 0.5.0.
+
+*Done when* a scene in kiran shows a figure that walks where it is told.
+
+- [ ] **7.1 kiran's `AnimState` mixes through this library** ([ADR 0009](../adr/0009-kirans-animstate-is-ported-as-it-is.md)).
+  - *Done when* a scene with a fade shows the poses that 5.4 gives, bit for bit, and a scene that has only one movement plays as before.
+  - *Waits for* **W7**. If R7 is decided as a conflict in kiran's port plan, "once" ends there as well; if not, a scene that wants it takes it from here.
+- [ ] **7.2 On the screen.** soorat draws the bent model.
+  - *Done when* a picture from the graphics card agrees with one of 1.3's bent mesh, drawn as a plain model, in all but 25 of 10,000 pixels, katachi's limit for its approved pictures.
+  - *Waits for* **W8**, and 7.1.
+- [ ] **7.3 What a body is for others.** Where its bones are and how fast they move, as simple bodies: for clothes in tawami (its phase 7.3) and hits in impetus.
+  - *Done when* a cloth of tawami hangs on a walking figure and stays outside of it, by tawami's own count.
+  - *Waits for* 5.6, and tawami's 0.6.0.
+- [ ] **Release 0.6.0**
+
+## 0.9.0 — Hardening
+
+- [ ] **9.1 Names and shapes of the calls are settled.** Whatever is to change changes here, with a guide for rigs written before.
+  - *Done when* the list of public calls is written down, and the gate fails when it changes.
+- [ ] **9.2 The hardening pass** (P(-1)): cleanliness, tests, benchmarks before and after, dead code. Every request that was worked around is gone or still has its reason.
+  - *Done when* its report is in `docs/audit/`, and nothing in it is open.
+- [ ] **9.3 Security audit** in `docs/audit/`: rigs, weights and movements from a program that got them from a stranger; sizes that overflow; numbers that are none.
+  - *Done when* fuzzers under poisoned memory cover every call that takes an array or a file, and no finding is open.
+- [ ] **9.4 Documents**: every public function, and the guides read against the code.
+  - *Done when* every example in them is compiled and run by the gate.
+- [ ] **Release 0.9.0**, then only repairs. *Waits for* 0.5.0 and 0.6.0.
+
+## 1.0.0 — Stable
+
+- [ ] Every public function documented and tested. The suites run 80 % of the functions or more, by `cyrius coverage --exec`
+- [ ] The same bytes for every sample file on three targets, and the same bits for every pose, in CI
+- [ ] In the first bundle, every result within 1 ulp of its formula, against a second calculation in more digits
+- [ ] A rig at rest gives the mesh back, bit for bit, for every sample
+- [ ] Every sample file accepted by Khronos's validator and read by soorat, in CI
+- [ ] Every mistake that `check` names has a rig that has it and one that just passes
+- [ ] Fades, loops and marks over 1,000,000 ticks, with even and with random times
+- [ ] Hostile input fuzzed; the security audit has no open finding
+- [ ] Benchmarks recorded for every release
+- [ ] Two users: cyrius-mine-cart, and kiran or the frontend
+- [ ] From here on a call doesn't change its meaning without 2.0.0. The bytes of a file may, when a formula is repaired, but never without a line in the CHANGELOG
+
+## For every release
+
+- **The pins stay**: cyrius and the libraries keep their versions until the maintainer moves them, for all projects together. No phase moves one by itself. So a gate above is open when the maintainer has moved the pin to the release that has it.
+- It is tried from a fresh project through a tag in a clone before it is tagged, and from GitHub afterwards.
+- The probes of M0 stay in the gate until a suite of the library says the same, and go then.
+
+## When somebody asks for it
+
+- **A movement for another body** (retargeting), when a second figure needs it
+- **More than one skeleton in a file** (R5, soorat)
+- **Eight bones for a vertex**, which would lose 0.003 of a weight where four lose 0.19
+
+## Out of scope for 1.0
+
+- Falling limp: kiran or the game, with impetus
+- Faces by mixed shapes: soorat doesn't play them
+- Recorded movement, choosing from large libraries of it, and learned movement
+- Cloth: [tawami](https://github.com/MacCracken/tawami). Hair: on kiran's list
+- A window with a timeline: the frontend, or salai

@@ -4,19 +4,20 @@
 # build/cart_parts.cyr). The rider gets three bones here, by hand: hips, chest and head. Every row of points belongs to
 # one of them. Then the rider is posed again and again, and katachi is asked for the table.
 #
-# mine-cart has no depth buffer, so a pose is of use only when its triangles have one order that is right for every place
-# of the viewer. katachi says so or refuses. Whether the order is really right is judged by judge.py, which draws the
-# written tables and shares no code with katachi.
+# mine-cart has no depth buffer, so a pose is of use only when its triangles have one order that is right for every
+# place of the viewer. katachi says so or refuses. Whether the order is really right is judged by judge.py, which
+# draws the written tables and shares no code with katachi.
 
 include "src/common.cyr"
 include "build/cart_parts.cyr"
 
 const RIM = 1.76;                                    # as in the example
 const DOWN = 0.52;                                   # how much lower the shoulders are when the rider is ducked
+const NOD = 0.04;                                    # and how much the crown comes down to them, besides
 
 # Puts the rider's points where the bones take them. The chest goes down by `drop` metres and leans forwards by `lean`
-# degrees; the head leans back by `back` of that. The part is a loft of four outlines, so its points come in fours: the
-# waist, the shoulders, the neck and the crown.
+# degrees; the head leans back by `back` of that, and sinks into the neck a little as the chest goes down. The part is
+# a loft of four outlines, so its points come in fours: the waist, the shoulders, the neck and the crown.
 fn pose(m: *KatachiMesh, part, drop: f64, lean: f64, back: f64) {
     var p: *KatachiPart = _katachi_part_at(m, part);
     var s: f64[1];
@@ -33,7 +34,7 @@ fn pose(m: *KatachiMesh, part, drop: f64, lean: f64, back: f64) {
         var y: f64 = v.y - chest;
         var z: f64 = v.z - mid;
         if (i >= 12) {                               # the crown hangs on the head, and that on the chest
-            var hy: f64 = v.y - neck;
+            var hy: f64 = v.y - neck - NOD * drop / DOWN;
             y = (hc[0] * hy - hs[0] * z) + 0.0;
             z = hs[0] * hy + hc[0] * z;
             y = y + c[0] * (neck - chest);
@@ -192,6 +193,26 @@ fn many(p: *KatachiParams, n, lean: f64, name: cstring): i64 {
     return ok;
 }
 
+# Five riders side by side, from standing to ducked, as a model to look at.
+fn row(p: *KatachiParams) {
+    var m: KatachiMesh;
+    var told: KatachiSummary;
+    cart_new(&m, p);
+    _katachi_unpart(&m);                             # without the crate and the cart
+    _katachi_unpart(&m);
+    for (var i = 0; i < 5; i = i + 1) {
+        var s: f64 = f64_from(i) / 4.0;
+        var part = rider(&m, "rider", RIM - 0.64, RIM + 0.4, RIM + 0.96);
+        katachi_move(&m, part, 0.6, 0.0, 0.56);
+        pose(&m, part, DOWN * s, 25.0 * 4.0 * s * (1.0 - s), 1.0);
+        katachi_move(&m, part, 0.0, 0.64 - RIM, 1.1 * f64_from(i));
+        katachi_paint(&m, part, 2);
+    }
+    if (katachi_save(&m, "build/poses-row.glb", &told) != KATACHI_ERR_NONE) { eprint("can't write the row\n", 20); }
+    katachi_drop(&m);
+    return 0;
+}
+
 # Runs all of it.
 fn main() {
     alloc_init();
@@ -199,16 +220,22 @@ fn main() {
     var p: KatachiParams;
     katachi_params_init(&p);
     declare(&p);
-    if (same_as_the_example(&p) == 0) { return 1; }
-    grid(&p, 0.0);
-    grid(&p, 1.0);
-    say("\nseveral riders in one table, only one of which is ever drawn\n");
-    many(&p, 2, 0.0, "poses-2.table");
-    many(&p, 5, 25.0, "poses-5.table");
-    many(&p, 10, 25.0, "poses-10.table");
-    many(&p, 14, 25.0, "poses-14.table");
-    many(&p, 24, 25.0, "poses-24.table");
-    many(&p, 25, 25.0, "poses-25.table");
+    var part = part_asked();
+    if (part <= 1) {
+        if (same_as_the_example(&p) == 0) { return 1; }
+        grid(&p, 0.0);
+    }
+    if (part == 0 || part == 2) { grid(&p, 1.0); }
+    if (part == 0 || part == 3) {
+        say("\nseveral riders in one table, only one of which is ever drawn\n");
+        many(&p, 2, 0.0, "poses-2.table");
+        many(&p, 5, 25.0, "poses-5.table");
+        many(&p, 10, 25.0, "poses-10.table");
+        many(&p, 14, 25.0, "poses-14.table");
+        many(&p, 24, 25.0, "poses-24.table");
+        many(&p, 25, 25.0, "poses-25.table");
+        row(&p);
+    }
     say_time("poses: ", from);
     return 0;
 }

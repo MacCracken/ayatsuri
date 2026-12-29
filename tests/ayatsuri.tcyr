@@ -1,23 +1,19 @@
-# ayatsuri test suite
-# Stdlib auto-included via cyrius.cyml
+# ayatsuri.tcyr — holds the place of the library's suites. The library is empty until phase 1.1; its first suites come
+# with it and replace this one.
 
-# Runs the suite; returns assert_summary()'s failure count (clamped to 1 below).
+include "src/main.cyr"
+
+# Runs the suite.
 fn main() {
     alloc_init();
-    test_group("smoke");
-    # Replace these with checks of your own code. Assert a value, never `assert(1, ..)`: a row
-    # that always passes is a pass on a run that checked nothing (assert_skip names a row this
-    # host cannot run).
+    test_group("the standard library links");
     var v = vec_new();
     vec_push(v, 42);
-    assert_eq(vec_get(v, 0), 42, "the stdlib links: a vec holds what was pushed");
-    assert_eq(vec_len(v), 1, "...and counts it");
+    assert_eq(vec_get(v, 0), 42, "a vec holds what was pushed");
+    assert_eq(vec_len(v), 1, "and counts it");
     return assert_summary();
 }
 
-var exit_code = main();
-# Clamp before exiting: assert_summary() returns the raw failure COUNT, and a
-# wait status is only 8 bits — an unclamped 256 / 512 / 768 failures would exit
-# 0 and score PASS. Any failure at all is exit 1.
-if (exit_code > 0) { exit_code = 1; }
-sys_exit_group(exit_code);
+var bad = main();
+if (bad > 0) { bad = 1; }                            # 256 failures would exit with 0 otherwise
+sys_exit_group(bad);

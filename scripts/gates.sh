@@ -1,0 +1,115 @@
+#!/usr/bin/env bash
+# gates.sh — every check there is. CI runs this script whole.
+#
+#   bash scripts/gates.sh                  # everything; logs in build/gates/
+#   bash scripts/gates.sh hygiene elf      # some parts
+#
+# The parts run at the same time: hygiene, elf, bounds, aarch64, pe and fuzz look at the library, and probes,
+# probes-aarch64 and probes-pe find again what M0 found (scripts/probes/run.sh). It needs qemu-aarch64 and wine for the
+# other targets, python3 with numpy for the second calculations, and Khronos's gltf_validator, on the PATH or in
+# $GLTF_VALIDATOR. At home what is missing is skipped by name; with $CI set, as on GitHub, that is a failure.
+set -u
+cd "$(dirname "$0")/.." || exit 2
+OUT=build/gates
+mkdir -p "$OUT"
+export WINEDEBUG=-all
+
+have() { command -v "$1" > /dev/null; }
+bad() { echo "FAILED: $*"; exit 1; }
+skip() { [ -z "${CI:-}" ] || bad "$* is needed here"; echo "SKIPPED: no $*"; }
+
+part_hygiene() {
+    local f
+    cyrius deps --verify > "$OUT/deps.log" 2>&1 || { tail -5 "$OUT/deps.log"; bad "cyrius.lock"; }
+    for f in src/*.cyr programs/*.cyr tests/*.*cyr; do
+        cyrius fmt --check "$f" > /dev/null 2>&1 || bad "format of $f"
+        # The same as `cyrius audit` asks for: no line is too long, and every function has a comment. The probes are
+        # looked at by scripts/probes/run.sh, as they only compile from their own folder.
+        ! cyrius lint "$f" 2>&1 | grep -E 'warn line|NOT run' || bad "lint of $f"
+        ! cyrius doc --check "$f" 2>&1 | grep 'undocumented:' || bad "a function without a comment in $f"
+    done
+    cyrius distlib --all --check > "$OUT/dist.log" 2>&1 || { tail -5 "$OUT/dist.log"; bad "dist/ is not current"; }
+    cyrius build programs/smoke.cyr "$OUT/smoke" > "$OUT/smoke.log" 2>&1 || { tail -5 "$OUT/smoke.log"; bad "the smoke program"; }
+    ! grep 'warning:' "$OUT/smoke.log" || bad "warnings in the smoke program"
+    "$OUT/smoke" > /dev/null || bad "running the smoke program"
+    # Every link from one of our documents to another file leads somewhere.
+    python3 - <<'PY' || bad "a link in a document leads nowhere"
+import pathlib, re, sys
+wrong = 0
+for doc in [*pathlib.Path(".").glob("*.md"), *pathlib.Path("docs").rglob("*.md"), *pathlib.Path("scripts").glob("*/*.md")]:
+    if doc.name == "template.md":
+        continue
+    for to in re.findall(r"\]\(([^)\s]+)\)", doc.read_text()):
+        path, _, spot = to.partition("#")
+        if "://" in to or path.startswith("../../security"):
+            continue
+        there = doc.parent / path if path else doc
+        if not there.exists():
+            print(f"{doc}: {to}")
+            wrong += 1
+        elif spot and there.suffix == ".md":
+            heads = [re.sub(r"[^\w\- ]", "", h.lower()).strip().replace(" ", "-")
+                     for h in re.findall(r"^#+ (.*)$", there.read_text(), re.M)]
+            if spot not in heads:
+                print(f"{doc}: {to}")
+                wrong += 1
+sys.exit(wrong > 0)
+PY
+}
+
+suites() { # suites <name> [flags...]: every suite at the same time, each with a log of its own
+    local name=$1 dir="$OUT/$1" f jobs=() names=() i
+    shift
+    rm -rf "$dir"                                    # a suite that is gone must not be counted
+    mkdir -p "$dir"
+    for f in tests/*.tcyr; do
+        cyrius test "$@" "$f" > "$dir/$(basename "$f" .tcyr).log" 2>&1 & jobs+=($!)
+        names+=("$(basename "$f" .tcyr)")
+    done
+    for i in "${!jobs[@]}"; do
+        wait "${jobs[$i]}" || { grep -E 'FAIL|error' "$dir/${names[$i]}.log" | head -10; bad "${names[$i]} on $name"; }
+        grep -q 'passed, 0 failed (' "$dir/${names[$i]}.log" || bad "${names[$i]} didn't run on $name"
+        ! grep 'warning:' "$dir/${names[$i]}.log" || bad "warnings in ${names[$i]} on $name"
+    done
+    cat "$dir"/*.log | tr -d '\r' | awk '/^[0-9]+ passed, [0-9]+ failed \([0-9]+ total\)/ { s += $1 } END { print s " checks" }'
+}
+part_elf() { suites elf; }
+part_bounds() { suites bounds --bounds; }
+part_aarch64() { if have qemu-aarch64; then suites aarch64 --aarch64; else skip qemu-aarch64; fi; }
+
+# A Wine for one part, made once, with a server that stays until the part ends (katachi's gate says why).
+wine_ready() { # wine_ready <part>
+    export WINEPREFIX="$PWD/$OUT/wine-$1"
+    [ -f "$WINEPREFIX/system.reg" ] || { mkdir -p "$WINEPREFIX" && wineboot -i > /dev/null 2>&1; }
+    wineserver -w
+    wineserver -p
+    trap 'wineserver -k' EXIT
+}
+part_pe() { if have wine; then wine_ready pe; suites pe --win; else skip wine; fi; }
+part_fuzz() {
+    cyrius fuzz --poison tests > "$OUT/fuzz.log" 2>&1 || { tail -5 "$OUT/fuzz.log"; bad "fuzzing"; }
+    ! grep 'warning:' "$OUT/fuzz.log" || bad "warnings in the fuzzers"
+    grep -oE 'fuzz: [a-z0-9].*' "$OUT/fuzz.log" | sed 's/fuzz: //'
+}
+part_probes() { bash scripts/probes/run.sh elf; }
+part_probes-aarch64() { if have qemu-aarch64; then bash scripts/probes/run.sh aarch64; else skip qemu-aarch64; fi; }
+part_probes-pe() { if have wine; then wine_ready probes; bash scripts/probes/run.sh pe; else skip wine; fi; }
+
+PARTS=("$@")
+[ $# -gt 0 ] || PARTS=(hygiene elf bounds aarch64 pe fuzz probes probes-aarch64 probes-pe)
+cyrius deps > "$OUT/resolve.log" 2>&1 || { tail -5 "$OUT/resolve.log"; exit 1; }
+if [[ " ${PARTS[*]} " == *" probes"* ]]; then        # once for the three of them, which share its lib/
+    (cd scripts/probes && cyrius deps) > "$OUT/resolve-probes.log" 2>&1 || { tail -5 "$OUT/resolve-probes.log"; exit 1; }
+fi
+PIDS=()
+for p in "${PARTS[@]}"; do
+    declare -F "part_$p" > /dev/null || { echo "gates.sh: there is no part '$p'" >&2; exit 2; }
+    ("part_$p") > "$OUT/$p.out" 2>&1 &
+    PIDS+=($!)
+done
+FAILED=0
+for i in "${!PARTS[@]}"; do
+    if wait "${PIDS[$i]}"; then echo "=== ${PARTS[$i]}: ok"; else echo "=== ${PARTS[$i]}: FAILED"; FAILED=1; fi
+    sed 's/^/    /' "$OUT/${PARTS[$i]}.out"
+done
+exit $FAILED

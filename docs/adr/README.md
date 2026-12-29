@@ -19,4 +19,15 @@ Decisions about ayatsuri — what we chose, the context, and the consequences we
 
 ## Index
 
-_No ADRs yet. Add the first as `0001-kebab-case-title.md`._
+| # | Decision | Plan |
+|---|---|---|
+| [0001](0001-a-library-of-its-own.md) | A library of its own, called ayatsuri | D1, D2, D11 |
+| [0002](0002-the-rider-first.md) | The rider in mine-cart is the first use | D3 |
+| [0003](0003-rigs-are-programs.md) | Rigs and movements are part of the model's program | D4 |
+| [0004](0004-two-bundles.md) | Two bundles: one for games, one for making | D5 |
+| [0005](0005-four-bones-blended.md) | A surface follows at most four bones, by linear blending | D6 |
+| [0006](0006-soorats-bones-and-keys.md) | Bones and keys are soorat's | D7 |
+| [0007](0007-reaching-and-steps-are-shariras.md) | Reaching and steps are sharira's | D8 |
+| [0008](0008-same-bytes-and-one-ulp.md) | The same bytes in files, and one ulp in a game | D9 |
+| [0009](0009-kirans-animstate-is-ported-as-it-is.md) | kiran's AnimState is ported as planned | D10 |
+| [0010](0010-katachi-carries-the-numbers.md) | katachi carries the numbers of bones and weights into the file | R3 |

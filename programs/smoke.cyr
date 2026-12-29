@@ -1,13 +1,11 @@
-# ayatsuri smoke test — proves the library compiles end-to-end and the
-# stdlib include chain resolves. CI builds this to confirm no
-# regression in the dist bundle.
+# smoke.cyr — proves that the library compiles from end to end and that the standard library's includes resolve.
 #
-# Build: cyrius build programs/smoke.cyr build/ayatsuri-smoke
-# Run:   ./build/ayatsuri-smoke   (exit 0 on success)
+#     cyrius build programs/smoke.cyr build/ayatsuri-smoke
+#     build/ayatsuri-smoke                             # exit 0
 
 include "src/main.cyr"
 
-# Smoke entry: prints one line once the include chain has compiled.
+# Prints one line once the include chain has compiled.
 fn main() {
     alloc_init();
     println("ayatsuri smoke ok");

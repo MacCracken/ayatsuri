@@ -1,0 +1,9 @@
+tube: 336 vertices, 389 in the file, 0 not told by their place alone, 0 not told by their face, 0 different from the writer's own
+shapes: 430 vertices, 580 in the file, 0 not told by their place alone, 0 not told by their face, 0 different from the writer's own
+lips: 16 vertices, 16 in the file, 8 not told by their place alone, 0 not told by their face, 0 different from the writer's own
+cart: 60 vertices, 170 in the file, 0 not told by their place alone, 0 not told by their face, 0 different from the writer's own
+ball: 10114 vertices, 10447 in the file, 0 not told by their place alone, 0 not told by their face, 0 different from the writer's own
+
+a tube with two bones and a movement
+carried: 26400 bytes, soorat reads the same bones and keys
+found:   26400 bytes, soorat reads the same bones and keys

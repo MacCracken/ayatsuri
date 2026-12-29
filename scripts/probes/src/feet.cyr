@@ -1,12 +1,12 @@
 # feet.cyr — P4: does the foot of a two-bone leg stay where it is put down, on sharira's trot?
 #
-# A hip moves along +Z at the speed of the gait. sharira says where each foot is (shar_gait_foot_placements) and bends a
-# leg of two bones to it (shar_solve_two_bone). Where the leg really ends is worked out here from the two turns, with the
-# textbook's formula for turning by a quaternion, and not by sharira. A foot that doesn't slide stays in one place of the
-# world from the moment it is put down to the moment it is lifted.
+# A hip moves along +Z at the speed of the gait. sharira says where each foot is (shar_gait_foot_placements) and bends
+# a leg of two bones to it (shar_solve_two_bone). Where the leg really ends is worked out here from the two turns,
+# with the textbook's formula for turning by a quaternion, and not by sharira. A foot that doesn't slide stays in one
+# place of the world from the moment it is put down to the moment it is lifted.
 #
-# What the gait's own places do has a formula: in the time that a foot is down, a part `duty` of the cycle, the body goes
-# duty * stride, and the foot goes back by half a stride. So it slides by (duty - 1/2) * stride.
+# What the gait's own places do has a formula: in the time that a foot is down, a part `duty` of the cycle, the body
+# goes duty * stride, and the foot goes back by half a stride. So it slides by (duty - 1/2) * stride.
 
 include "src/common.cyr"
 
@@ -115,7 +115,8 @@ fn joined(a: *f64, b: *f64, out: *f64) {
     return 0;
 }
 
-# Where the knee and the foot are when the thigh turns by q[0..3] and the shin by q[4..7], for a hip at `hip`: 3 f64 each.
+# Where the knee and the foot are when the thigh turns by q[0..3] and the shin by q[4..7], for a hip at `hip`: 3 f64
+# each.
 fn reach(q: *f64, hip: *f64, knee: *f64, foot: *f64) {
     var down: f64[3];
     var part: f64[3];
@@ -132,8 +133,8 @@ fn reach(q: *f64, hip: *f64, knee: *f64, foot: *f64) {
     return 0;
 }
 
-# The two turns of the leg at time t as 8 f64 at q, and at `want` where sharira says the foot is, beside the hip: whether
-# it reached it. The hip stands at x, HIP and 0. In f32.
+# The two turns of the leg at time t as 8 f64 at q, and at `want` where sharira says the foot is, beside the hip:
+# whether it reached it. The hip stands at x, HIP and 0. In f32.
 fn turns32(l: *Leg, g: *SharGait, limb, t: f64, q: *f64, want: *f64, phase: *i64): i64 {
     var zero: f32 = f32_from(0.0);
     var one: f32 = f32_from(1.0);
@@ -286,15 +287,15 @@ fn gaits() {
 
 # ── the leg on the trot ─────────────────────────────────────────────────────────────────────────────────────────────
 
-# Of the moments that `drift` looks at: how many there are, in how many a bone was not turned at all, and how far the foot
-# moved in the others.
+# Of the moments that `drift` looks at: how many there are, in how many a bone was not turned at all, and how far the
+# foot moved in the others.
 var _looks = 0;
 var _stuck = 0;
 var _others: f64 = 0.0;
 
-# The farthest that the foot of the leg gets from where it was put down, over the four limbs and five times on the ground
-# each, from about `start` seconds on. `how`: 0 f32, 1 f32 with the time taken into the first cycle before, 2 f64. The
-# farthest it is from where sharira says goes to `off`, and `flips` counts knees on the wrong side.
+# The farthest that the foot of the leg gets from where it was put down, over the four limbs and five times on the
+# ground each, from about `start` seconds on. `how`: 0 f32, 1 f32 with the time taken into the first cycle before, 2
+# f64. The farthest it is from where sharira says goes to `off`, and `flips` counts knees on the wrong side.
 fn drift(l: *Leg, g: *SharGait, wide: *Shar64Gait, start: f64, how, off: *f64, flips: *i64): f64 {
     var c: *Shar64GaitCycle = shar64_gait_cycle(wide);
     var speed: f64 = shar64_gait_speed(wide);

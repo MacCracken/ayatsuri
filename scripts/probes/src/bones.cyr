@@ -1,0 +1,635 @@
+# bones.cyr — P1: how does katachi's writer take weights and bones from outside?
+#
+# The writer joins corners into the vertices of the file, and the mesh's own numbers are gone afterwards. Two ways to
+# bring a weight from a vertex of the mesh to the right vertex of the file:
+#
+#   carried   The writer takes along something that every vertex carries, and writes it. That is writer.patch,
+#             applied to a copy of katachi's glb.cyr whose names begin with bones_ (run.sh makes build/writer.cyr).
+#   found     The writer stays as it is. A primitive has the triangles of its faces in the faces' order, n - 2 for a
+#             face of n corners. So a triangle's face is known, and its three vertices are that face's corners, told
+#             by their place.
+#
+# Both are done here to the same meshes, and have to agree about every vertex. Then a tube gets two bones and a movement
+# in both ways. Bones, skin and movement are only added to the finished file: the writer has no part in them.
+
+include "src/common.cyr"
+include "build/writer.cyr"
+include "build/cart_parts.cyr"
+
+# ── the meshes ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+const LONG = 20;                                     # how many lengths the tube is cut into
+
+# A tube of 1 m standing on the ground, 10 cm thick.
+fn tube(m: *KatachiMesh) {
+    var o: KatachiPath;
+    katachi_path_init(&o);
+    katachi_to(&o, 0.0, 0.0);
+    for (var k = 0; k <= LONG; k = k + 1) { katachi_to(&o, 0.05, f64_from(k) / f64_from(LONG)); }
+    katachi_to(&o, 0.0, 1.0);
+    katachi_lathe(m, "tube", &o, 16);
+    katachi_path_drop(&o);
+    return 0;
+}
+
+# Every shape that katachi knows, moved and turned, as in its own tests.
+fn shapes(m: *KatachiMesh) {
+    var clay = katachi_material(m, "clay", 0xB5651D, 0.0, 0.8);
+    katachi_turn(m, katachi_box(m, "box", 1.0, 2.0, 3.0), KATACHI_X, 20.0);
+    katachi_move(m, katachi_plane(m, "plane", 4.0, 4.0), 0.0, -2.0, 0.0);
+    katachi_scale(m, katachi_cylinder(m, "cylinder", 0.5, 2.0, 17), 1.0, 1.0, -2.0);
+    katachi_turn(m, katachi_cone(m, "cone", 0.5, 0.0, 2.0, 9), KATACHI_Z, 70.0);
+    katachi_move(m, katachi_sphere(m, "sphere", 0.75, 20, 10), 3.0, 0.0, 0.0);
+    katachi_paint(m, katachi_torus(m, "torus", 1.0, 0.25, 24, 8), clay);
+    return 0;
+}
+
+# A box whose lower corners begin at vertex `first` of the part, by hand.
+fn hand_box(m: *KatachiMesh, low: f64, high: f64) {
+    var first = -1;
+    for (var i = 0; i < 8; i = i + 1) {
+        var x: f64 = 0.5;
+        var y: f64 = low;
+        var z: f64 = 0.5;
+        if ((i & 1) == 0) { x = -0.5; }
+        if ((i & 2) == 0) { z = -0.5; }
+        if ((i & 4) != 0) { y = high; }
+        var v = katachi_vertex(m, x, y, z);
+        if (first < 0) { first = v; }
+    }
+    for (var f = 0; f < 6; f = f + 1) {
+        var ids: i64[4];
+        for (var k = 0; k < 4; k = k + 1) { ids[k] = first + sides[4 * f + k]; }
+        katachi_face(m, &ids, 4);
+    }
+    return 0;
+}
+
+# The corners of a box's faces, counter-clockwise from outside.
+var sides: i64[24] = { 0, 1, 3, 2, 4, 6, 7, 5, 0, 4, 5, 1, 2, 3, 7, 6, 0, 2, 6, 4, 1, 5, 7, 3 };
+
+# Two lips that lie on each other in one part: four pairs of vertices are in the same place, and will have to part.
+fn lips(m: *KatachiMesh) {
+    katachi_part(m, "lips");
+    hand_box(m, 0.0, 0.5);
+    hand_box(m, 0.5, 1.0);
+    return 0;
+}
+
+# ── which vertex is it? ─────────────────────────────────────────────────────────────────────────────────────────────
+
+# 1 when the three f32 at p are the place of mesh vertex `v`, rounded once.
+fn is_at(p, v: *KatachiVertex): i64 {
+    return load32(p) == f32_from(v.x) && load32(p + 4) == f32_from(v.y) && load32(p + 8) == f32_from(v.z);
+}
+
+# What `find` met: vertices of the file, and those that can't be told.
+struct Found { points; lost; }
+
+# The mesh vertex of every vertex of the file `out`, in the order of the file, at `owners`: 1, or 0 when soorat refuses
+# the file.
+fn find(m: *KatachiMesh, out: *KatachiBuf, a, owners: *i64, told: *Found): i64 {
+    var gm: u8[32];
+    memset(told, 0, sizeof(Found));
+    if (sr_load_gltf_meshes(out.ptr, out.len, a, &gm) != 0) {
+        var why = sr_gltf_last_error();              # said by way of a name: say() takes a number for say_int()
+        say(why);
+        say("\n");
+        return 0;
+    }
+    var primitive = 0;
+    for (var i = 1; i <= katachi_parts(m); i = i + 1) {
+        var p: *KatachiPart = _katachi_part_at(m, i);
+        var done = words(katachi_materials(m) + 1);
+        for (var from = p.first_face; from < p.first_face + p.faces; from = from + 1) {
+            var begin: *KatachiFace = _katachi_face_at(m, from);
+            if (load64(done + 8 * begin.material) == 1) { continue; }
+            store64(done + 8 * begin.material, 1);
+            var md = load64(&gm) + primitive * sizeof(SrMeshData);
+            var points = load64(md);
+            var indices = load64(md + 16);
+            var n = load64(md + 8);
+            var mine: *i64 = i64s(owners + told.points);
+            for (var k = 0; k < n; k = k + 1) { mine[k] = -1; }
+            var at = 0;
+            for (var k = from; k < p.first_face + p.faces; k = k + 1) {
+                var f: *KatachiFace = _katachi_face_at(m, k);
+                if (f.material != begin.material) { continue; }
+                for (var c = 0; c < 3 * (f.count - 2); c = c + 1) {
+                    var point = load32(indices + 4 * at);
+                    var who = -1;
+                    var many = 0;
+                    for (var j = 0; j < f.count; j = j + 1) {
+                        var v = _katachi_corner_vertex(m, f.first + j);
+                        if (is_at(points + 48 * point, _katachi_vertex_at(m, v)) == 1) {
+                            who = v;
+                            many = many + 1;
+                        }
+                    }
+                    if (many != 1 || (mine[point] >= 0 && mine[point] != who)) { told.lost = told.lost + 1; }
+                    mine[point] = who;
+                    at = at + 1;
+                }
+            }
+            told.points = told.points + n;
+            primitive = primitive + 1;
+        }
+    }
+    return 1;
+}
+
+# How many of the vertices that `find` told are not told by their place alone: another vertex of their part is there,
+# too.
+fn doubles(m: *KatachiMesh, owners: *i64, points): i64 {
+    var many = 0;
+    for (var k = 0; k < points; k = k + 1) {
+        var at: *KatachiVertex = _katachi_vertex_at(m, owners[k]);
+        var t: u8[12];
+        store32(&t, f32_from(at.x));
+        store32(&t + 4, f32_from(at.y));
+        store32(&t + 8, f32_from(at.z));
+        var part = 1;
+        var p: *KatachiPart = _katachi_part_at(m, part);
+        while (owners[k] >= p.first_vertex + p.vertices) {
+            part = part + 1;
+            p = _katachi_part_at(m, part);
+        }
+        var same = 0;
+        for (var v = p.first_vertex; v < p.first_vertex + p.vertices && same < 2; v = v + 1) {
+            same = same + is_at(&t, _katachi_vertex_at(m, v));
+        }
+        if (same > 1) { many = many + 1; }
+    }
+    return many;
+}
+
+# The same, as the patched writer carried it: from the attribute _OWNER of the file, a number for each vertex.
+fn carried(out: *KatachiBuf, owners: *i64): i64 {
+    if (_sr_gl_load(out.ptr, out.len) == 0) {
+        var why = sr_gltf_last_error();              # said by way of a name: say() takes a number for say_int()
+        say(why);
+        say("\n");
+        return 0;
+    }
+    var at = 0;
+    for (var i = 0; i < _sr_gl_n(SR_GL_C_MESHES); i = i + 1) {
+        var list = _sr_jg(_sr_gl_item(SR_GL_C_MESHES, i), "primitives");
+        for (var k = 0; k < _sr_jlen(list); k = k + 1) {
+            var accessor = _sr_jint(_sr_jg(_sr_jg(_sr_jat(list, k), "attributes"), "_OWNER"));
+            _sr_gl_read(accessor, 4);
+            for (var j = 0; j < _sr_gl_rn; j = j + 1) {
+                var x: f64 = f32_to(load32(_sr_gl_rd + 4 * j));
+                owners[at] = f64_to(x);
+                at = at + 1;
+            }
+        }
+    }
+    return at;
+}
+
+# Writes `m` in both ways and compares whom they take every vertex for: how many differ.
+fn compare(name: cstring, m: *KatachiMesh): i64 {
+    var a = arena_allocator_growable(1 << 20);
+    var plain: KatachiBuf;
+    var same: KatachiBuf;
+    var more: KatachiBuf;
+    katachi_buf_init(&plain);
+    katachi_buf_init(&same);
+    katachi_buf_init(&more);
+    var n = katachi_vertices(m);
+    var numbers = words(n);
+    for (var i = 0; i < n; i = i + 1) { store32(numbers + 4 * i, f32_from(f64_from(i))); }
+    var x: BonesExtra;
+    x.name = "_OWNER";
+    x.type = "SCALAR";
+    x.component = 5126;
+    x.size = 4;
+    x.data = numbers;
+    var bad = katachi_glb(m, &plain, 0) + bones_glb(m, &same, 0) + bones_glb_with(m, &more, 0, &x, 1);
+    say(name);
+    if (bad != 0) {
+        say(" can't be written\n");
+        return -1;
+    }
+    if (plain.len != same.len || memeq(plain.ptr, same.ptr, plain.len) == 0) { say(" (the patch changes the file!)"); }
+    var corners: *KatachiBuf = _katachi_corners(m);
+    var by_face: *i64 = i64s(words(corners.len));
+    var by_writer: *i64 = i64s(words(corners.len));
+    var told: Found;
+    var from = clock_now_ns();
+    if (find(m, &plain, a, by_face, &told) == 0) { return -1; }
+    var took = clock_now_ns() - from;
+    var differ = 0;
+    if (carried(&more, by_writer) != told.points) { differ = 1000000; }
+    for (var i = 0; i < told.points; i = i + 1) { if (by_face[i] != by_writer[i]) { differ = differ + 1; } }
+    say(": ");
+    say_int(n);
+    say(" vertices, ");
+    say_int(told.points);
+    say(" in the file, ");
+    say_int(doubles(m, by_face, told.points));
+    say(" not told by their place alone, ");
+    say_int(told.lost);
+    say(" not told by their face, ");
+    say_int(differ);
+    say(" different from the writer's own\n");
+    eprint(name, strlen(name));
+    say_time(", finding them: ", clock_now_ns() - took);
+    return differ;
+}
+
+# ── adding bones to a finished file ─────────────────────────────────────────────────────────────────────────────────
+
+# The JSON and the data of a file while things are added to it.
+struct File { text: KatachiBuf; data: KatachiBuf; accessors; views; nodes; }
+
+# Appends n bytes at p to b, or ends the program when memory is refused.
+fn append(b: *KatachiBuf, p, n): i64 {
+    if (_katachi_buf_bytes(b, p, n) == 0) {
+        eprint("no memory\n", 10);
+        sys_exit_group(3);
+    }
+    return 0;
+}
+
+fn _text(f: *File): *KatachiBuf { var p = f; return p + offsetof(File, text); }
+fn _data(f: *File): *KatachiBuf { var p = f; return p + offsetof(File, data); }
+
+# Takes the file `out` apart.
+fn parts_open(f: *File, out: *KatachiBuf) {
+    memset(f, 0, sizeof(File));
+    var n = load32(out.ptr + 12);
+    append(_text(f), out.ptr + 20, n);
+    append(_data(f), out.ptr + 28 + n, load32(out.ptr + 20 + n));
+    return 0;
+}
+
+# Where the value of `key` begins that stands `deep` brackets deep in the text, behind `from`, or -1. What stands in
+# quotes is no bracket.
+fn seek(f: *File, key: cstring, deep, from): i64 {
+    var t: *KatachiBuf = _text(f);
+    var level = 0;
+    var i = 0;
+    while (i < t.len) {
+        var c = load8(t.ptr + i);
+        if (c == 34) {
+            var end = i + 1;
+            while (load8(t.ptr + end) != 34) {
+                if (load8(t.ptr + end) == 92) { end = end + 1; }
+                end = end + 1;
+            }
+            if (level == deep && i >= from && end - i - 1 == strlen(key) && load8(t.ptr + end + 1) == 58) {
+                if (memeq(t.ptr + i + 1, key, strlen(key)) == 1) { return end + 2; }
+            }
+            i = end;
+        }
+        if (c == 91 || c == 123) { level = level + 1; }
+        if (c == 93 || c == 125) { level = level - 1; }
+        i = i + 1;
+    }
+    return -1;
+}
+
+# Where the list that begins at `at` ends: at its last bracket.
+fn list_end(f: *File, at): i64 {
+    var t: *KatachiBuf = _text(f);
+    var level = 0;
+    for (var i = at; i < t.len; i = i + 1) {
+        var c = load8(t.ptr + i);
+        if (c == 34) {
+            i = i + 1;
+            while (load8(t.ptr + i) != 34) {
+                if (load8(t.ptr + i) == 92) { i = i + 1; }
+                i = i + 1;
+            }
+        }
+        if (c == 91 || c == 123) { level = level + 1; }
+        if (c == 93 || c == 125) {
+            level = level - 1;
+            if (level == 0) { return i; }
+        }
+    }
+    return -1;
+}
+
+# How many things are in the list that begins at `at`.
+fn list_count(f: *File, at): i64 {
+    var t: *KatachiBuf = _text(f);
+    var level = 0;
+    var n = 1;
+    var end = list_end(f, at);
+    for (var i = at; i < end; i = i + 1) {
+        var c = load8(t.ptr + i);
+        if (c == 34) {
+            i = i + 1;
+            while (load8(t.ptr + i) != 34) {
+                if (load8(t.ptr + i) == 92) { i = i + 1; }
+                i = i + 1;
+            }
+        }
+        if (c == 91 || c == 123) { level = level + 1; }
+        if (c == 93 || c == 125) { level = level - 1; }
+        if (c == 44 && level == 1) { n = n + 1; }
+    }
+    return n;
+}
+
+# Puts the bytes of `b` into the text at `at`.
+fn insert(f: *File, at, b: *KatachiBuf) {
+    var t: *KatachiBuf = _text(f);
+    var rest = t.len - at;
+    var spare = words(rest / 8 + 1);
+    memcpy(spare, t.ptr + at, rest);
+    t.len = at;
+    append(t, b.ptr, b.len);
+    append(t, spare, rest);
+    return 0;
+}
+
+# Appends the text s to b.
+fn put(b: *KatachiBuf, s: cstring): i64 { return append(b, s, strlen(s)); }
+
+# Appends the whole number n to b.
+fn put_int(b: *KatachiBuf, n): i64 {
+    var t: u8[32];
+    fmt_int_buf(n, &t);
+    return put(b, &t);
+}
+
+# Appends the f32 `bits` to b, as the shortest decimal that reads back the same.
+fn put_f32(b: *KatachiBuf, bits): i64 {
+    var t: u8[64];
+    return append(b, &t, fmt_f32_serde_buf(bits, &t));
+}
+
+# Adds `count` elements of `size` bytes at p to the data, with a view and an accessor: its number. `more` goes into the
+# accessor, and `target` into the view unless it is 0.
+fn accessor_add(f: *File, p, count, size, type: cstring, component, target, more: cstring): i64 {
+    var b: KatachiBuf;
+    katachi_buf_init(&b);
+    var d: *KatachiBuf = _data(f);
+    var view = seek(f, "bufferViews", 1, 0);
+    var number = list_count(f, view);
+    put(&b, ",{\"buffer\":0,\"byteOffset\":");
+    put_int(&b, d.len);
+    put(&b, ",\"byteLength\":");
+    put_int(&b, count * size);
+    if (target == 34962 && component != 5126) {      # numbers of 1 or 2 bytes: not every reader does without
+        put(&b, ",\"byteStride\":");
+        put_int(&b, size);
+    }
+    if (target != 0) {
+        put(&b, ",\"target\":");
+        put_int(&b, target);
+    }
+    put(&b, "}");
+    insert(f, list_end(f, view), &b);
+    append(d, p, count * size);
+    while (d.len % 4 != 0) { append(d, "\0", 1); }
+    b.len = 0;
+    var list = seek(f, "accessors", 1, 0);
+    var made = list_count(f, list);
+    put(&b, ",{\"bufferView\":");
+    put_int(&b, number);
+    put(&b, ",\"componentType\":");
+    put_int(&b, component);
+    put(&b, ",\"count\":");
+    put_int(&b, count);
+    put(&b, ",\"type\":\"");
+    put(&b, type);
+    put(&b, "\"");
+    put(&b, more);
+    put(&b, "}");
+    insert(f, list_end(f, list), &b);
+    katachi_buf_drop(&b);
+    return made;
+}
+
+# Gives every vertex of the file its four bones and weights, by `owners`: the way "found".
+fn weights_add(f: *File, m: *KatachiMesh, owners: *i64, points, bones, weights) {
+    var b: KatachiBuf;
+    katachi_buf_init(&b);
+    var which = words(points);
+    var how_much = words(2 * points);
+    for (var i = 0; i < points; i = i + 1) {
+        memcpy(which + 4 * i, bones + 4 * owners[i], 4);
+        memcpy(how_much + 16 * i, weights + 16 * owners[i], 16);
+    }
+    var first = accessor_add(f, which, points, 4, "VEC4", 5121, 34962, "");
+    var second = accessor_add(f, how_much, points, 16, "VEC4", 5126, 34962, "");
+    put(&b, "\"JOINTS_0\":");
+    put_int(&b, first);
+    put(&b, ",\"WEIGHTS_0\":");
+    put_int(&b, second);
+    put(&b, ",");
+    insert(f, seek(f, "attributes", 5, 0) + 1, &b);          # meshes [ { primitives [ { attributes
+    katachi_buf_drop(&b);
+    return 0;
+}
+
+# What the bones and the movement are, in f32 as they go into the file.
+var keys_at: f32[3] = { 0.0, 0.5, 1.0 };
+var keys_turn: f32[12] = { 0.0, 0.0, 0.0, 1.0, 0.70710678118654752, 0.0, 0.0, 0.70710678118654752, 0.0, 0.0, 0.0, 1.0 };
+var binds: f32[32] = { 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0,
+    1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, -0.5, 0.0, 1.0 };
+
+# Adds two bones, at the foot and in the middle of the tube, the skin, and a movement that bends it by 90 degrees and
+# back in a second.
+fn bones_add(f: *File) {
+    var b: KatachiBuf;
+    katachi_buf_init(&b);
+    var bind = accessor_add(f, &binds, 2, 64, "MAT4", 5126, 0, "");
+    var times = accessor_add(f, &keys_at, 3, 4, "SCALAR", 5126, 0, ",\"min\":[0.0],\"max\":[1.0]");
+    var turns = accessor_add(f, &keys_turn, 3, 16, "VEC4", 5126, 0, "");
+    var nodes = seek(f, "nodes", 1, 0);
+    var n = list_count(f, nodes);
+    put(&b, ",{\"name\":\"foot\",\"children\":[");
+    put_int(&b, n + 1);
+    put(&b, "]},{\"name\":\"middle\",\"translation\":[0.0,0.5,0.0]}");
+    insert(f, list_end(f, nodes), &b);
+    b.len = 0;
+    put(&b, "\"skin\":0,");
+    insert(f, seek(f, "mesh", 3, seek(f, "nodes", 1, 0)) - 7, &b);           # before "mesh": of the first node
+    b.len = 0;
+    put(&b, ",");
+    put_int(&b, n);
+    insert(f, list_end(f, seek(f, "nodes", 3, 0)), &b);      # scenes [ { nodes
+    b.len = 0;
+    put(&b, "\"skins\":[{\"inverseBindMatrices\":");
+    put_int(&b, bind);
+    put(&b, ",\"joints\":[");
+    put_int(&b, n);
+    put(&b, ",");
+    put_int(&b, n + 1);
+    put(&b, "]}],\"animations\":[{\"name\":\"bow\",\"samplers\":[{\"input\":");
+    put_int(&b, times);
+    put(&b, ",\"output\":");
+    put_int(&b, turns);
+    put(&b, "}],\"channels\":[{\"sampler\":0,\"target\":{\"node\":");
+    put_int(&b, n + 1);
+    put(&b, ",\"path\":\"rotation\"}}]}],");
+    insert(f, 1, &b);
+    katachi_buf_drop(&b);
+    return 0;
+}
+
+# Puts the file together again and writes it to build/<name>.
+fn parts_close(f: *File, name: cstring, out: *KatachiBuf) {
+    var t: *KatachiBuf = _text(f);
+    var d: *KatachiBuf = _data(f);
+    var path: u8[128];
+    var number: u8[32];
+    # The length of the data, in place of the old one.
+    var at = seek(f, "byteLength", 3, seek(f, "buffers", 1, 0));
+    var end = at;
+    while (load8(t.ptr + end) >= 48 && load8(t.ptr + end) <= 57) { end = end + 1; }
+    fmt_int_buf(d.len, &number);
+    var b: KatachiBuf;
+    katachi_buf_init(&b);
+    put(&b, &number);
+    append(&b, t.ptr + end, t.len - end);
+    t.len = at;
+    append(t, b.ptr, b.len);
+    while (t.len % 4 != 0) { put(t, " "); }
+    out.len = 0;
+    var head = _katachi_buf_add(out, 20, 1);
+    store32(head, 0x46546C67);
+    store32(head + 4, 2);
+    store32(head + 8, 28 + t.len + d.len);
+    store32(head + 12, t.len);
+    store32(head + 16, 0x4E4F534A);
+    append(out, t.ptr, t.len);
+    var middle = _katachi_buf_add(out, 8, 1);
+    store32(middle, d.len);
+    store32(middle + 4, 0x004E4942);
+    append(out, d.ptr, d.len);
+    memcpy(&path, "build/", 6);
+    memcpy(&path + 6, name, strlen(name) + 1);
+    if (file_write_atomic(&path, out.ptr, out.len) != 0) { eprint("can't write a file\n", 19); }
+    return 0;
+}
+
+# Whether soorat reads the two bones and the movement as they were given, to the last bit: 1 or 0.
+fn read_back(out: *KatachiBuf): i64 {
+    var a = arena_allocator_growable(1 << 20);
+    var got: u8[32];
+    if (sr_load_gltf_animations(out.ptr, out.len, a, &got) != 0) {
+        var why = sr_gltf_last_error();              # said by way of a name: say() takes a number for say_int()
+        say(why);
+        say("\n");
+        return 0;
+    }
+    if (load64(&got + 8) != 1 || load64(&got + 24) != 1) { return 0; }
+    var joints = load64(load64(&got));
+    if (load64(load64(&got) + 8) != 2) { return 0; }
+    var ok = load64(joints) == -1 && load64(joints + 112) == 0;
+    ok = ok && memeq(joints + 8, &binds, 64) == 1 && memeq(joints + 120, &binds + 64, 64) == 1;
+    ok = ok && load32(joints + 112 + 76) == f32_from(0.5);
+    var clip = load64(&got + 16);
+    var channel = load64(clip + 24);
+    if (load64(clip + 32) != 1 || load64(channel) != 1 || load64(channel + 24) != 3) { return 0; }
+    for (var k = 0; k < 3; k = k + 1) {
+        var key = load64(channel + 16) + 40 * k;
+        ok = ok && load32(key) == load32(&keys_at + 4 * k) && memeq(load64(key + 8), &keys_turn + 16 * k, 16) == 1;
+    }
+    return ok;
+}
+
+# Describes four numbers of every vertex to the patched writer.
+fn extra(x: *BonesExtra, name: cstring, component, size, data) {
+    x.name = name;
+    x.type = "VEC4";
+    x.component = component;
+    x.size = size;
+    x.data = data;
+    return 0;
+}
+
+# The tube with bones and a movement, once in each way.
+fn bent_tube() {
+    var m: KatachiMesh;
+    katachi_init(&m);
+    tube(&m);
+    var n = katachi_vertices(&m);
+    var bones = words(n);
+    var weights = words(2 * n);
+    for (var i = 0; i < n; i = i + 1) {              # the upper bone takes over between 0.4 and 0.6 m
+        var v: *KatachiVertex = _katachi_vertex_at(&m, i);
+        var w: f64 = (v.y - 0.4) / 0.2;
+        if (!(w > 0.0)) { w = 0.0; }
+        if (w > 1.0) { w = 1.0; }
+        if (w == 1.0) { store8(bones + 4 * i, 1); }
+        elif (w > 0.0) { store8(bones + 4 * i + 1, 1); }
+        store32(weights + 16 * i, f32_from(1.0 - w));
+        store32(weights + 16 * i + 4, f32_from(w));
+        if (w == 1.0) {
+            store32(weights + 16 * i, f32_from(1.0));
+            store32(weights + 16 * i + 4, 0);
+        }
+    }
+    var out: KatachiBuf;
+    katachi_buf_init(&out);
+    say("\na tube with two bones and a movement\n");
+
+    var x: BonesExtra[2];
+    extra(&x, "JOINTS_0", 5121, 4, bones);
+    extra(&x + sizeof(BonesExtra), "WEIGHTS_0", 5126, 16, weights);
+    var f: File;
+    bones_glb_with(&m, &out, 0, &x, 2);
+    parts_open(&f, &out);
+    bones_add(&f);
+    parts_close(&f, "bones-carried.glb", &out);
+    say("carried: ");
+    say_int(out.len);
+    if (read_back(&out) == 1) { say(" bytes, soorat reads the same bones and keys\n"); }
+    else { say(" bytes, soorat reads something else\n"); }
+
+    var a = arena_allocator_growable(1 << 20);
+    var corners: *KatachiBuf = _katachi_corners(&m);
+    var owners: *i64 = i64s(words(corners.len));
+    var told: Found;
+    katachi_glb(&m, &out, 0);
+    find(&m, &out, a, owners, &told);
+    parts_open(&f, &out);
+    weights_add(&f, &m, owners, told.points, bones, weights);
+    bones_add(&f);
+    parts_close(&f, "bones-found.glb", &out);
+    say("found:   ");
+    say_int(out.len);
+    if (read_back(&out) == 1) { say(" bytes, soorat reads the same bones and keys\n"); }
+    else { say(" bytes, soorat reads something else\n"); }
+    return 0;
+}
+
+# Runs all of it.
+fn main() {
+    alloc_init();
+    var from = clock_now_ns();
+    var bad = 0;
+    var m: KatachiMesh;
+    katachi_init(&m);
+    tube(&m);
+    bad = bad + compare("tube", &m);
+    katachi_drop(&m);
+    shapes(&m);
+    bad = bad + compare("shapes", &m);
+    katachi_drop(&m);
+    lips(&m);
+    bad = bad + compare("lips", &m);
+    katachi_drop(&m);
+    var p: KatachiParams;
+    katachi_params_init(&p);
+    declare(&p);
+    build(&m, &p);
+    bad = bad + compare("cart", &m);
+    katachi_drop(&m);
+    katachi_sphere(&m, "ball", 1.0, 128, 80);
+    bad = bad + compare("ball", &m);
+    katachi_drop(&m);
+    bent_tube();
+    say_time("bones: ", from);
+    return bad != 0;
+}
+
+var r = main();
+sys_exit_group(r);

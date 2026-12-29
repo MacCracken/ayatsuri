@@ -1,0 +1,33 @@
+gait         down   stride   slides   formula
+trot         0.50   2.50 m   0.000 m  0.000 m
+walk         0.75   1.80 m   0.450 m  0.450 m
+canter       0.40   3.50 m   0.350 m  0.350 m
+gallop       0.30   5.00 m   1.000 m  1.000 m
+human walk   0.60   1.40 m   0.140 m  0.140 m
+human run    0.35   2.50 m   0.375 m  0.375 m
+
+the foot of a leg on the trot, farthest from where it was put down
+after        f32           f32, time in the first cycle   f64
+0 s        4.14e-4 m     4.14e-4 m     4.14e-4 m     
+60 s        4.20e-4 m     4.14e-4 m     4.14e-4 m     
+600 s        4.20e-4 m     4.14e-4 m     4.14e-4 m     
+3600 s        9.76e-4 m     4.14e-4 m     4.14e-4 m     
+36000 s        1.45e-2 m     4.14e-4 m     4.14e-4 m     
+in f64, 20 of 3980 times a bone was left as it hangs; at the other times the foot moved 1.37e-11 m
+
+a leg has to reach 1.3530 m from a hip at 1.2 m, by the formula 1.3530 m
+
+with the limits of sharira's human knee, the foot misses its place by
+knee forwards   4.15e-4 m
+knee backwards  7.01e-1 m
+
+when the leg is kept as keys, the foot slides by
+10 keys a second   17.31 mm
+15 keys a second   8.82 mm
+20 keys a second   5.40 mm
+30 keys a second   2.65 mm
+60 keys a second   0.73 mm
+120 keys a second   0.18 mm
+and when no key lies where the foot is lifted
+24 keys a second   61.64 mm
+48 keys a second   18.75 mm
