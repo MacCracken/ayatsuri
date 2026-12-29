@@ -132,15 +132,6 @@ fn _ayatsuri_turn_onto(d: *f64, m: *f64, e: *f64, n: *f64, out: *f64): i64 {
     return 0;
 }
 
-# The turn that undoes q, of any length, at `out`, which may be q.
-fn _ayatsuri_back(q: *f64, out: *f64): i64 {
-    out[0] = 0.0 - q[0];
-    out[1] = 0.0 - q[1];
-    out[2] = 0.0 - q[2];
-    out[3] = q[3];
-    return 0;
-}
-
 # ── limbs ───────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 # The way from where bone `id` is at rest to where bone `next`, which hangs on it, is: its length, and at `out` its

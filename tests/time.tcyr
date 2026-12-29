@@ -1,0 +1,292 @@
+# time.tcyr — time in a game: over a million ticks, movements that play once, and marks. What has to come of it is
+# counted in whole numbers here, of 2^-40 s, and not in f64.
+
+include "src/lib.cyr"
+include "tests/tell.cyr"
+
+# How many steps of f64 lie from a to b, both 0 or more.
+fn steps64(a: f64, b: f64): i64 {
+    var x = load64(&a);
+    var y = load64(&b);
+    if (x > y) { return x - y; }
+    return y - x;
+}
+
+# A rig of one bone.
+fn single(r: *AyatsuriRig) {
+    ayatsuri_drop(r);
+    return ayatsuri_bone(r, "bone", 0, 0.0, 0.0, 0.0);
+}
+
+# The number of units of 2^-40 s in x, which is a whole number of them.
+fn units(x: f64): i64 { return f64_to(x * 1099511627776.0); }
+
+# A million ticks of random length, from nothing to three hundredths of a second, or in a hundred of them several
+# seconds. The time has to be the exact sum of them, less whole cycles.
+fn random_ticks(r: *AyatsuriRig) {
+    var c: *AyatsuriClip = ayatsuri_clip(r, "random", 0.8);
+    var f: AyatsuriPlay;
+    ayatsuri_play(&f, r);
+    ayatsuri_go(&f, c, 0.0);
+    var long = units(ayatsuri_clip_length(c));
+    var sum = 0;                                     # units since the beginning
+    var worst = 0;
+    var cycles = 0;
+    for (var i = 1; i <= 1000000; i = i + 1) {
+        var by = below(34359738368);                 # 2^35: 0.031 s
+        if (below(100) == 0) { by = by * 200; }
+        sum = sum + by;
+        ayatsuri_tick(&f, f64_from(by) / 1099511627776.0);
+        if (i % 100 == 0) {
+            var is: f64 = ayatsuri_seconds(&f);
+            var due: f64 = f64_from(sum % long) / 1099511627776.0;
+            var off = steps64(is, due);
+            if (off > worst) { worst = off; }
+            if (ayatsuri_cycles(&f) != sum / long) { cycles = cycles + 1; }
+        }
+    }
+    told("hours that passed in a million random ticks", f64_from(sum) / 1099511627776.0 / 3600.0);
+    told("the time is off by, in steps of f64", f64_from(worst));
+    assert(worst <= 1, "it is within 1 ulp of the exact sum");
+    assert_eq(cycles, 0, "and the cycles are counted right");
+    ayatsuri_play_drop(&f);
+    return 0;
+}
+
+# A million ticks of a sixtieth of a second, counted and not measured.
+fn even_ticks(r: *AyatsuriRig) {
+    var c: *AyatsuriClip = ayatsuri_clip(r, "even", 0.7);
+    var f: AyatsuriPlay;
+    ayatsuri_play(&f, r);
+    ayatsuri_go(&f, c, 0.0);
+    # In units of 1/60 of 2^-24 s: a tick is 2^24 of them, and the movement 60 times its length in 2^-24 s.
+    var long = 60 * f64_to(ayatsuri_clip_length(c) * 16777216.0);
+    var worst = 0;
+    for (var i = 1; i <= 1000000; i = i + 1) {
+        ayatsuri_ticks(&f, 1, 60);
+        if (i % 100 == 0) {
+            var due: f64 = f64_from((i * 16777216) % long) / 1006632960.0;
+            var off = steps64(ayatsuri_seconds(&f), due);
+            if (off > worst) { worst = off; }
+        }
+    }
+    told("after a million ticks of 1/60 s the time is off by, in steps of f64", f64_from(worst));
+    assert(worst <= 1, "it is within 1 ulp of a million sixtieths");
+    ayatsuri_play_drop(&f);
+    return 0;
+}
+
+# After how many ticks of a second divided by `rate` a movement of `long` seconds is done that plays once. way: 0 for
+# seconds in f64, 1 for seconds that were f32, and 2 for ticks that are counted.
+fn done_after(r: *AyatsuriRig, long: f64, rate, way): i64 {
+    var text: u8[32];
+    fmt_int_buf(ayatsuri_clips(r), &text);
+    var c: *AyatsuriClip = ayatsuri_clip(r, &text, long);
+    var f: AyatsuriPlay;
+    ayatsuri_play(&f, r);
+    ayatsuri_go_once(&f, c, 0.0);
+    var n = 0;
+    var tick: f64 = 1.0 / f64_from(rate);
+    if (way == 1) { tick = f32_to(f32_from(tick)); }
+    while (ayatsuri_done(&f) == 0 && n < 100000) {
+        if (way == 2) { ayatsuri_ticks(&f, 1, rate); } else { ayatsuri_tick(&f, tick); }
+        n = n + 1;
+    }
+    assert(ayatsuri_seconds(&f) == ayatsuri_clip_length(c), "it stops at its last key");
+    ayatsuri_tick(&f, 5.0);
+    assert(ayatsuri_seconds(&f) == ayatsuri_clip_length(c) && ayatsuri_done(&f) == 1, "and stays there, and says so");
+    assert_eq(ayatsuri_cycles(&f), 0, "without another cycle");
+    ayatsuri_play_drop(&f);
+    return n;
+}
+
+# Random ticks, some of them longer than the movement, against the number of times that each mark has to come by.
+fn marks(r: *AyatsuriRig) {
+    var c: *AyatsuriClip = ayatsuri_clip(r, "marks", 0.5);
+    var names: i64[6];
+    var at: i64[6];
+    names[0] = "at the beginning";
+    names[1] = "early";
+    names[2] = "with it";
+    names[3] = "in the middle";
+    names[4] = "late";
+    names[5] = "at the end";
+    for (var i = 0; i < 6; i = i + 1) {
+        var time: f64 = 0.1 * f64_from(i);
+        if (i == 2) { time = 0.1; }
+        ayatsuri_mark(c, names[i], time);
+        at[i] = units(ayatsuri_mark_time(c, i + 1));
+    }
+    var f: AyatsuriPlay;
+    ayatsuri_play(&f, r);
+    ayatsuri_go(&f, c, 0.0);
+    var long = units(ayatsuri_clip_length(c));
+    var soon = units(0.00000095367431640625);        # 2^-20 s, about the microsecond that counts as there
+    var sum = 0;
+    var came: i64[6];
+    memset(&came, 0, 48);
+    var wrong = 0;
+    var order = 0;
+    var last = -1;
+    for (var i = 1; i <= 100000; i = i + 1) {
+        var by = below(34359738368);
+        if (below(50) == 0) { by = by * 100; }
+        if (below(50) == 0) { by = 0; }
+        if (below(50) == 0) { by = long - sum % long; }                  # to the end of the cycle, to the last bit
+        sum = sum + by;
+        ayatsuri_tick(&f, f64_from(by) / 1099511627776.0);
+        var name = ayatsuri_passed(&f);
+        while (name != 0) {
+            var k = 0;
+            while (k < 6 && streq(name, names[k]) == 0) { k = k + 1; }
+            came[k] = came[k] + 1;
+            if (k != (last + 1) % 6) { order = order + 1; }              # they come in their order, always
+            last = k;
+            name = ayatsuri_passed(&f);
+        }
+        for (var k = 0; k < 6; k = k + 1) {
+            # How often it has come by at the exact time, or a microsecond later. Between them both are right.
+            var low = (sum - at[k] + long) / long;
+            var high = (sum + soon + soon / 8 - at[k] + long) / long;
+            if (came[k] < low || came[k] > high) { wrong = wrong + 1; }
+        }
+    }
+    told("marks that came by in 100,000 ticks", f64_from(came[0] + came[1] + came[2] + came[3] + came[4] + came[5]));
+    assert_eq(wrong, 0, "every mark comes by once in every cycle, in the tick that gets there");
+    assert_eq(order, 0, "and they come in their order");
+    ayatsuri_play_drop(&f);
+    return 0;
+}
+
+# Runs the suite.
+fn main() {
+    begin();
+    var r: AyatsuriRig;
+    var f: AyatsuriPlay;
+    var p: AyatsuriPose;
+    ayatsuri_init(&r);
+    single(&r);
+
+    test_group("a million ticks");
+    random_ticks(&r);
+    even_ticks(&r);
+
+    test_group("once");
+    for (var way = 0; way < 3; way = way + 1) {
+        assert_eq(done_after(&r, 1.0, 60, way), 60, "a second in 60 ticks");
+        assert_eq(done_after(&r, 0.1, 60, way), 6, "a tenth in 6");
+        assert_eq(done_after(&r, 0.3, 50, way), 15, "three tenths in 15 of a fiftieth");
+        assert_eq(done_after(&r, 0.7, 30, way), 21, "seven tenths in 21 of a thirtieth");
+        assert_eq(done_after(&r, 10.0, 144, way), 1440, "ten seconds at 144 ticks a second");
+        assert_eq(done_after(&r, 0.25, 60, way), 15, "a quarter in 15");
+        assert_eq(done_after(&r, 0.26, 60, way), 16, "and a little more in 16");
+    }
+
+    test_group("marks");
+    marks(&r);
+    var c: *AyatsuriClip = ayatsuri_clip(&r, "blow", 0.5);
+    ayatsuri_mark(c, "bang", 0.5);
+    ayatsuri_mark(c, "swish", 0.2);
+    ayatsuri_mark(c, "now", 0.0);
+    assert_eq(ayatsuri_marks(c), 3, "three marks");
+    assert_streq(ayatsuri_mark_name(c, 1), "now", "in the order of their times");
+    assert(ayatsuri_mark_time(c, 2) == f32_to(f32_from(0.2)), "each with its time");
+    assert(ayatsuri_mark_name(c, 4) == 0 && ayatsuri_mark_time(c, 0) < 0.0, "and there is no fourth");
+    ayatsuri_play(&f, &r);
+    ayatsuri_go_once(&f, c, 0.0);
+    assert_eq(ayatsuri_passed(&f), 0, "nothing comes by before time passes");
+    ayatsuri_tick(&f, 0.0);
+    assert_streq(ayatsuri_passed(&f), "now", "one at the beginning at once");
+    assert_eq(ayatsuri_passed(&f), 0, "and once");
+    ayatsuri_tick(&f, 0.1);
+    assert_eq(ayatsuri_passed(&f), 0, "nothing in between");
+    ayatsuri_tick(&f, 9.0);
+    assert_streq(ayatsuri_passed(&f), "swish", "then all the others,");
+    assert_streq(ayatsuri_passed(&f), "bang", "also the one at the end");
+    ayatsuri_tick(&f, 9.0);
+    assert_eq(ayatsuri_passed(&f), 0, "and nothing after it");
+
+    test_group("faster and slower");
+    var even: *AyatsuriClip = ayatsuri_clip(&r, "for speed", 1.0);
+    ayatsuri_go(&f, even, 0.0);
+    ayatsuri_speed(&f, 2.0);
+    ayatsuri_tick(&f, 0.125);
+    assert(ayatsuri_seconds(&f) == 0.25, "twice as fast");
+    ayatsuri_speed(&f, 0.5);
+    ayatsuri_tick(&f, 0.25);
+    assert(ayatsuri_seconds(&f) == 0.375, "half as fast from there");
+    ayatsuri_speed(&f, 0.0);
+    ayatsuri_tick(&f, 100.0);
+    assert(ayatsuri_seconds(&f) == 0.375, "not at all");
+    ayatsuri_go(&f, even, 0.0);
+    ayatsuri_tick(&f, 0.25);
+    assert(ayatsuri_seconds(&f) == 0.25, "and the next movement goes as fast as it is");
+    assert(ayatsuri_playing(&f) == even && ayatsuri_fading(&f) == 0, "which is this one");
+    ayatsuri_tick(&f, 10.0);
+    assert_eq(ayatsuri_cycles(&f), 10, "ten times more in ten seconds");
+
+    test_group("nothing to play");
+    ayatsuri_pose(&p, &r);
+    ayatsuri_go(&f, 0, 0.0);
+    ayatsuri_tick(&f, 1.0);
+    ayatsuri_turn(&p, 1, AYATSURI_X, 40.0);
+    assert_eq(ayatsuri_show(&f, &p), 0, "a figure without a movement");
+    var change: *AyatsuriChange = _ayatsuri_change_at(&p, 1);
+    assert(change.qx == 0.0 && change.qw == 1.0, "is at rest");
+    assert(ayatsuri_playing(&f) == 0 && ayatsuri_seconds(&f) == 0.0 && ayatsuri_passed(&f) == 0, "and says so");
+
+    test_group("what can't be done");
+    var none: f64 = 0.0;
+    none = none / none;
+    ayatsuri_go(&f, even, 0.0);
+    ayatsuri_tick(&f, 0.25);
+    assert_eq(ayatsuri_tick(&f, none) + ayatsuri_tick(&f, -0.1), 2 * AYATSURI_ERR_TIME, "no time, or back");
+    assert_eq(ayatsuri_ticks(&f, -1, 60) + ayatsuri_ticks(&f, 1, 0), 2 * AYATSURI_ERR_TIME, "or not in ticks");
+    assert_eq(ayatsuri_speed(&f, -1.0) + ayatsuri_speed(&f, none), 2 * AYATSURI_ERR_TIME, "no speed, or back");
+    assert_eq(ayatsuri_go(&f, c, none) + ayatsuri_go(&f, c, -1.0), 2 * AYATSURI_ERR_TIME, "no length of a fade");
+    assert(ayatsuri_seconds(&f) == 0.25 && ayatsuri_playing(&f) == even, "and all goes on as before");
+    var second: AyatsuriRig;
+    ayatsuri_init(&second);
+    single(&second);
+    assert_eq(ayatsuri_go(&f, ayatsuri_clip(&second, "other", 1.0), 0.0), AYATSURI_ERR_RIG, "another rig's movement");
+    ayatsuri_drop(&second);
+    assert_eq(ayatsuri_mark(even, "", 0.0), AYATSURI_ERR_NAME, "a mark without a name");
+    fl_free(r.within);
+    r.within = 0;
+    r.error = AYATSURI_ERR_NONE;
+    assert_eq(ayatsuri_mark(even, "beyond", 1.5), AYATSURI_ERR_TIME, "or beyond the end");
+    assert_streq(ayatsuri_error_clip(&r), "for speed", "is an error of the rig");
+    fl_free(r.within);
+    r.within = 0;
+    r.error = AYATSURI_ERR_NONE;
+    ayatsuri_bone(&r, "another", 1, 0.0, 1.0, 0.0);
+    assert_eq(ayatsuri_tick(&f, 0.1) + ayatsuri_go(&f, even, 0.0), 2 * AYATSURI_ERR_RIG, "a rig that got more bones");
+    assert_eq(ayatsuri_show(&f, &p), AYATSURI_ERR_RIG, "has other poses");
+    ayatsuri_play_drop(&f);
+    assert_eq(ayatsuri_tick(&f, 0.1) + ayatsuri_weigh(&f, &none), 2 * AYATSURI_ERR_RIG,
+        "and nothing plays what is gone");
+    ayatsuri_pose_drop(&p);
+
+    test_group("memory that is refused");
+    var tries = 0;
+    for (var steps = 0; steps < 40; steps = steps + 1) {
+        fl_fail_after(steps);
+        var ok = ayatsuri_play(&f, &r);
+        fl_fail_after(-1);
+        if (ok == AYATSURI_ERR_NONE) { break; }
+        if (ok == AYATSURI_ERR_MEMORY) { tries = tries + 1; }
+    }
+    assert(tries > 8, "each time it is the error");
+    ayatsuri_go(&f, even, 0.0);
+    fl_fail_after(0);                                # from here on nothing more is asked for
+    ayatsuri_pose(&p, &r);
+    var bad = ayatsuri_tick(&f, 0.1);
+    fl_fail_after(-1);
+    assert_eq(bad, 0, "and a tick asks for none");
+    ayatsuri_play_drop(&f);
+    ayatsuri_drop(&r);
+    return verdict();
+}
+
+var r = main();
+sys_exit_group(r);

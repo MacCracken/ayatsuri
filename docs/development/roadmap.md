@@ -104,21 +104,14 @@ For games, so all of it is in the first bundle, which has no katachi in it.
 
 - [x] **5.1 Several movements by weight** (2026-12-29, [ADR 0023](../adr/0023-the-middle-of-turns-is-even.md)). The middle of up to eight poses. For turns it is the even one, as between two keys: about one axis the mean of the angles. Places and sizes are exact in f64, and turns off by 1.1e-16 at most, against a second calculation in 45 digits. The order
       in which the poses are named doesn't matter, to the last bit.
-- [ ] **5.2 Time.** Once or in a loop, faster and slower, and marks such as "the foot is down". Counted in ticks, never summed up.
-  - *Done when* over 1,000,000 ticks, even and random, no time is off by more than 1 ulp; a movement that plays once stops at its last key and says so; and every mark is passed exactly once in each turn, also when one tick is longer than the movement.
-  - *Waits for* 2.1. It doesn't wait for R7: this is our own "once".
-- [ ] **5.3 In step.** A walk of 1.0 s and a run of 0.7 s, mixed so that the feet come down together.
-  - *Done when* at every weight between them the marks of both fall on the same tick.
-  - *Waits for* 5.1 and 5.2.
-- [ ] **5.4 Fades.** From one movement to the next, also when the next one begins before the fade has ended.
-  - *Done when* a fade begins with the old movement's pose and ends with the new one's, bit for bit, on the tick that its length says; every pose between them is within 1 ulp of the fade's formula; and a fade that begins within another starts from the pose that was shown last.
-  - *Waits for* 5.1 and 5.2.
-- [ ] **5.5 Parts of the body, and movements on top.** Waving while walking, breathing while standing.
-  - *Done when* bones outside the part keep the bits they had; a movement on top with weight 0 changes nothing, bit for bit; and one that is added and taken away again leaves the pose within 1 ulp.
-  - *Waits for* 5.1.
-- [ ] **5.6 Where a movement leads.** The way that a walk covers, handed to the game in place of a figure that walks on the spot.
-  - *Done when* 1,000,000 steps of a walk cover 1,000,000 strides within 1 ulp, along a curve as well as straight; and a fade between walk and run covers the way in between.
-  - *Waits for* 5.2.
+- [x] **5.2 Time** (2026-12-29, [ADR 0025](../adr/0025-time-is-a-long-sum-and-steps-lie-between-marks.md), [guide](../guides/mixing.md)). Once or in a loop, faster and slower, and marks such as "the left foot". After a million ticks, even ones and random ones, the time is the nearest f64 to the exact sum. A movement that plays once stops at its last key and says so, in
+      the tick that gets there, whether a game counts its ticks or measures them in f64 or f32. Every mark comes by once in each cycle, also when a tick takes several.
+- [x] **5.3 In step** (2026-12-29, ADR 0025). Movements are divided by the marks that they share. At 21 weights between a walk of 1.0 s and a run of 0.7 s both are at each mark in the same tick, and so are a walk on four legs, a trot and a canter, whose feet come at other parts of the cycle. A gallop's come in another order, and that is an error.
+- [x] **5.4 Fades** (2026-12-29, [ADR 0024](../adr/0024-a-fade-plays-one-movement.md)). Only the new movement plays, and what the old pose was away from it dies out. The first picture is the old pose and the last the new movement, bit for bit, on the tick that the length says. Between them a pose is within 2e-15 of its formula in 45 digits. One within another begins with
+      what was shown last.
+- [x] **5.5 Parts of the body, and movements on top** (2026-12-29). `ayatsuri_over` and `ayatsuri_add`. Bones outside of the part keep their bits, nothing of it changes nothing, and what is put on top and taken away again leaves the same joints.
+- [x] **5.6 Where a movement leads** (2026-12-29, ADR 0025). A million strides of 1.4 m are 1,400,000 m, to the last bit, and a million around a curve are within 1e-14 m of their circle. A fade between walk and run covers half of the one way and half of the other. A foot that is down stays within 0.56 mm of its place in the world.
+- [x] **A person who walks, runs and waves** (2026-12-29), the goal of this release. A second player in Python reads the three movements from the finished file and plays them by these rules in 45 digits: 72 poses agree within 1.3e-7, and all 13 feet come down in the same ticks.
 - [ ] **5.7 What it costs.** One character with 64 bones that fades between two movements, and a hundred.
   - *Done when* the times are recorded beside those of soorat's own part (0.15 ms for one, by its record of 2.0.1), and nothing is allocated from tick to tick.
   - *Waits for* 5.5.

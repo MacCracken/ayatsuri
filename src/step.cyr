@@ -231,6 +231,8 @@ fn _ayatsuri_leg_steps(c: *AyatsuriClip, g: *AyatsuriGait, l: *AyatsuriLimb, i, 
 # `c`, which is one cycle of the gait, however long it is. The feet go around where they are at rest, on the ground.
 # What the body does in the movement by then, they allow for. An error code, which the rig keeps with the foot that it
 # is about: AYATSURI_ERR_FAR when the body stands too high (see ayatsuri_gait_low).
+# The movement gets a mark with the name of each foot where that is put down, and leads ahead by the stride
+# (src/mark.cyr).
 fn ayatsuri_steps(c: *AyatsuriClip, g: *AyatsuriGait, legs, n): i64 {
     if (c == 0) { return AYATSURI_ERR_RIG; }
     var r: *AyatsuriRig = c.rig;
@@ -254,7 +256,13 @@ fn ayatsuri_steps(c: *AyatsuriClip, g: *AyatsuriGait, legs, n): i64 {
             bad = _ayatsuri_leg_steps(c, g, l, i, &steps);
             if (bad != AYATSURI_ERR_NONE) { _ayatsuri_blame(r, bad, c.name, l.tip); }
         }
+        if (bad == AYATSURI_ERR_NONE) {              # and the foot's name where it is put down
+            _ayatsuri_unmark(c, ayatsuri_bone_name(r, l.tip));
+            bad = ayatsuri_mark(c, ayatsuri_bone_name(r, l.tip), c.length * g.when[i]);
+        }
     }
     shar64_gait_drop(&steps);
-    return bad;
+    if (bad != AYATSURI_ERR_NONE) { return bad; }
+    var x, z = _ayatsuri_ahead(g);
+    return ayatsuri_lead(c, g.stride * x, 0.0, g.stride * z, 0.0);
 }

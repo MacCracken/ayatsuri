@@ -25,6 +25,6 @@ The methods that ayatsuri's code will follow, and those that its probes follow a
 | Whether that fits a horse with hips at 1.2 m | Griffin, Kram, Wickler and Hoyt, *Biomechanical and Energetic Determinants of the Walk–Trot Transition in Horses*, Journal of Experimental Biology 207(24), 2004 (the abstract) | 4.2 |
 | The middle of several turns | Buss and Fillmore, *Spherical Averages and Applications to Spherical Splines and Interpolation*, ACM Transactions on Graphics 20(2), 2001 (the abstract was read); not chosen ([ADR 0023](adr/0023-the-middle-of-turns-is-even.md)): Markley, Cheng, Crassidis and Oshman, *Averaging Quaternions*, Journal of Guidance, Control, and Dynamics 30(4), 2007 | 5.1 |
 | Numbers twice as long | Dekker, *A Floating-Point Technique for Extending the Available Precision*, Numerische Mathematik 18, 1971; Knuth, *The Art of Computer Programming* 2, section 4.2.2 | 5.1, 5.2 |
-| Fades that need only one movement | Bollo, *Inertialization: High-Performance Animation Transitions in Gears of War*, GDC 2018 | 5.4 |
+| Fades that need only one movement | after Bollo, *Inertialization: High-Performance Animation Transitions in Gears of War*, GDC 2018 (its description was read, not the talk); the polynomials follow from their values and slopes at both ends, and how much of the speed counts, is ours ([ADR 0024](adr/0024-a-fade-plays-one-movement.md)) | 5.4 |
 
 The [plan](development/plan.md#9-methods) has links, and the sources of what was not chosen.

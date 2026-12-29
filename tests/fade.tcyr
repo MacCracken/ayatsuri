@@ -1,0 +1,268 @@
+# fade.tcyr — going over from one movement to the next: the formula against a second calculation in 45 digits
+# (tests/reference/fade.py), both ends to the last bit and to the tick, a fade within a fade, and how it feels.
+
+include "src/lib.cyr"
+include "tests/tell.cyr"
+include "tests/reference/fade_data.cyr"
+
+# The change of bone `id` in the pose: 10 f64.
+fn numbers(p: *AyatsuriPose, id): *f64 { return _ayatsuri_f64s(_ayatsuri_change_at(p, id)); }
+
+# How many bones have the same bits in both poses.
+fn alike(p: *AyatsuriPose, q: *AyatsuriPose): i64 {
+    var n = 0;
+    for (var id = 1; id <= ayatsuri_bones(p.rig); id = id + 1) { n = n + memeq(numbers(p, id), numbers(q, id), 80); }
+    return n;
+}
+
+# The turn of bone `id` about X in degrees.
+fn about_x(p: *AyatsuriPose, id): f64 {
+    var c: *AyatsuriChange = _ayatsuri_change_at(p, id);
+    return 2.0 * ganita_f64_atan2_cr(c.qx, c.qw) / 0.017453292519943295;
+}
+
+# Every pose of the table against what it has to be.
+fn table() {
+    var r: AyatsuriRig;
+    var f: AyatsuriPlay;
+    var p: AyatsuriPose;
+    ayatsuri_init(&r);
+    ayatsuri_bone(&r, "bone", 0, 0.0, 0.0, 0.0);
+    ayatsuri_pose(&p, &r);
+    ayatsuri_play(&f, &r);
+    var turn: f64 = 0.0;
+    var place: f64 = 0.0;
+    var joints = 0;
+    for (var i = 0; i < FADES; i = i + 1) {
+        var g: *f64 = &fade_given + 416 * i;
+        var w: *f64 = &fade_wanted + 80 * i;
+        for (var j = 0; j < 4; j = j + 1) { memcpy(numbers(_ayatsuri_spare(&f, j), 1), g + 10 * j, 80); }
+        memcpy(numbers(&p, 1), g + 40, 80);
+        _ayatsuri_differ(&f, g[50]);
+        f.fading = 1;
+        f.fade = g[50];
+        f.gone[0] = g[51];
+        f.gone[1] = 0.0;
+        _ayatsuri_add_rest(&f, &p);
+        var is: *f64 = numbers(&p, 1);
+        _ayatsuri_unit4(is + 3);
+        var sign: f64 = 1.0;
+        if (is[6] < 0.0) { sign = -1.0; }
+        for (var k = 0; k < 10; k = k + 1) {
+            var x: f64 = is[k];
+            if (k > 2 && k < 7) {
+                x = sign * x;
+                turn = worse(turn, x - w[k]);
+            } else { place = worse(place, x - w[k]); }
+            var off = steps32(f32_from(x), f32_from(w[k]));
+            if (off > joints) { joints = off; }
+        }
+    }
+    told("a number of a turn in a fade is off by", turn);
+    told("and one of a place or a size by", place);
+    told("any of them as a joint has it, in steps of f32", f64_from(joints));
+    assert(turn < 0.00000000000001 && place < 0.00000000000001, "the formula is what it says it is");
+    assert(joints <= 1, "within 1 ulp of what a joint holds");
+    ayatsuri_play_drop(&f);
+    ayatsuri_pose_drop(&p);
+    ayatsuri_drop(&r);
+    return 0;
+}
+
+# A figure of three bones, and movements for it: `c` is made to swing by random turns and ways within `far` degrees.
+fn wild(r: *AyatsuriRig, name: cstring, seconds: f64, far: f64): *AyatsuriClip {
+    var c: *AyatsuriClip = ayatsuri_clip(r, name, seconds);
+    for (var id = 1; id < 4; id = id + 1) {
+        for (var i = 0; i < 4; i = i + 1) {
+            ayatsuri_ease(c, below(4));
+            var at: f64 = seconds * f64_from(i) / 3.0;
+            ayatsuri_key_turn_about(c, id, at, within(1.0), within(1.0), within(1.0), within(far));
+            ayatsuri_key_move(c, id, at, within(0.2), within(0.2), within(0.2));
+        }
+    }
+    return c;
+}
+
+# Runs the suite.
+fn main() {
+    begin();
+    var r: AyatsuriRig;
+    var f: AyatsuriPlay;
+    var alone: AyatsuriPlay;
+    var p: AyatsuriPose;
+    var q: AyatsuriPose;
+    var s: AyatsuriPose;
+    ayatsuri_init(&r);
+
+    test_group("a second calculation");
+    table();
+
+    test_group("both ends");
+    for (var i = 1; i < 4; i = i + 1) {
+        var text: u8[32];
+        fmt_int_buf(i, &text);
+        ayatsuri_bone(&r, &text, i - 1, 0.0, f64_from(i), 0.0);
+    }
+    var old: *AyatsuriClip = wild(&r, "old", 1.1, 60.0);
+    var new: *AyatsuriClip = wild(&r, "new", 0.9, 60.0);
+    var third: *AyatsuriClip = wild(&r, "third", 0.5, 60.0);
+    ayatsuri_play(&f, &r);
+    ayatsuri_play(&alone, &r);
+    ayatsuri_pose(&p, &r);
+    ayatsuri_pose(&q, &r);
+    ayatsuri_pose(&s, &r);
+    var begins = 0;
+    var ends = 0;
+    var between = 0;
+    var last_tick = 0;
+    var nested = 0;
+    for (var i = 0; i < 100; i = i + 1) {
+        ayatsuri_go(&f, old, 0.0);
+        ayatsuri_ticks(&f, 7 + i, 60);
+        ayatsuri_show(&f, &p);
+        ayatsuri_go(&f, new, 0.3);
+        ayatsuri_go(&alone, new, 0.0);
+        ayatsuri_show(&f, &q);
+        begins = begins + alike(&p, &q);
+        if (ayatsuri_fading(&f) == 0) { last_tick = last_tick + 1; }
+        for (var k = 1; k < 25; k = k + 1) {
+            ayatsuri_ticks(&f, 1, 60);
+            ayatsuri_ticks(&alone, 1, 60);
+            ayatsuri_show(&f, &p);
+            ayatsuri_show(&alone, &q);
+            var n = alike(&p, &q);
+            if (k < 18) { between = between + n; }
+            if (k >= 18) { ends = ends + n; }
+            if (ayatsuri_fading(&f) != (k < 18)) { last_tick = last_tick + 1; }
+        }
+        # Another one in the middle of a fade.
+        ayatsuri_go(&f, old, 0.25);
+        ayatsuri_ticks(&f, 1 + i % 14, 60);
+        ayatsuri_show(&f, &p);
+        ayatsuri_go(&f, third, 0.2);
+        ayatsuri_show(&f, &q);
+        nested = nested + alike(&p, &q);
+    }
+    assert_eq(begins, 300, "a fade begins with what was shown last, bit for bit");
+    assert_eq(ends, 2100, "and ends with the new movement alone, bit for bit");
+    assert_eq(between, 0, "between them it is neither");
+    assert_eq(last_tick, 0, "0.3 s are over in the 18th tick of a sixtieth");
+    assert_eq(nested, 300, "one that begins within another begins with what was shown last, too");
+    ayatsuri_go(&f, new, 0.0);
+    ayatsuri_go(&alone, new, 0.0);
+    ayatsuri_show(&f, &p);
+    ayatsuri_show(&alone, &q);
+    assert_eq(alike(&p, &q), 3, "one of no length is over at once");
+    ayatsuri_ticks(&f, 5, 60);
+    ayatsuri_go(&f, 0, 0.1);
+    for (var i = 0; i < 6; i = i + 1) { ayatsuri_tick(&f, 1.0 / 60.0); }                 # a hair less than a tenth
+    ayatsuri_show(&f, &p);
+    ayatsuri_rest(&q);
+    assert_eq(alike(&p, &q), 3, "and one to rest ends at rest");
+
+    test_group("how it feels");
+    # An arm that swings by 120 degrees a second goes over to one that hangs still at 0. At first it swings on, then it
+    # turns back, and never goes beyond 0.
+    ayatsuri_drop(&r);
+    ayatsuri_bone(&r, "arm", 0, 0.0, 0.0, 0.0);
+    var arm = ayatsuri_clip(&r, "swing", 1.0);
+    ayatsuri_key_turn(arm, 1, 1.0, AYATSURI_X, 120.0);
+    var still = ayatsuri_clip(&r, "still", 1.0);
+    ayatsuri_play_drop(&f);
+    ayatsuri_play(&f, &r);
+    ayatsuri_pose_drop(&p);
+    ayatsuri_pose(&p, &r);
+    ayatsuri_go(&f, arm, 0.0);
+    ayatsuri_tick(&f, 0.25);
+    ayatsuri_go(&f, still, 0.3);
+    ayatsuri_tick(&f, 0.0001);
+    ayatsuri_show(&f, &p);
+    var speed: f64 = (about_x(&p, 1) - 30.0) / 0.0001;
+    told("an arm that swung by 120 degrees a second goes on with", speed);
+    assert(f64_abs(speed - 120.0) < 0.5, "it goes on as it was moving");
+    ayatsuri_go(&f, arm, 0.0);
+    ayatsuri_speed(&f, 2.0);
+    ayatsuri_tick(&f, 0.125);
+    ayatsuri_go(&f, still, 0.3);
+    ayatsuri_tick(&f, 0.0001);
+    ayatsuri_show(&f, &p);
+    assert(f64_abs((about_x(&p, 1) - 30.0) / 0.0001 - 240.0) < 1.0, "and one that plays twice as fast, twice as fast");
+    ayatsuri_go(&f, arm, 0.0);
+    ayatsuri_tick(&f, 0.25);
+    ayatsuri_go(&f, still, 0.3);
+    ayatsuri_tick(&f, 0.0001);
+    ayatsuri_show(&f, &p);
+    var most: f64 = 0.0;
+    var least: f64 = 90.0;
+    var step: f64 = 0.0;
+    var before: f64 = 30.0;
+    for (var i = 1; i < 3000; i = i + 1) {
+        ayatsuri_tick(&f, 0.0001);
+        ayatsuri_show(&f, &p);
+        var is: f64 = about_x(&p, 1);
+        if (is > most) { most = is; }
+        if (is < least) { least = is; }
+        step = worse(step, is - before);
+        before = is;
+    }
+    told("it swings up to, from 30 degrees", most);
+    told("and comes back to", least);
+    told("never faster than, in degrees a second", step / 0.0001);
+    # In the 0.3 s of the fade it would go 36 degrees farther at that speed. Of that it does a part.
+    assert(most > 33.0 && most < 40.0, "it swings on for a while");
+    assert(least > -0.0000001 && f64_abs(before) < 0.0001, "and comes to rest without going beyond");
+    assert(step / 0.0001 < 250.0, "and without a jerk");
+    # One that swings the other way, fast: it would be through long before the fade ends.
+    most = 0.0;
+    var fast = ayatsuri_clip(&r, "fast", 0.2);
+    ayatsuri_key_turn(fast, 1, 0.1, AYATSURI_X, 100.0);
+    least = 360.0;
+    ayatsuri_go(&f, fast, 0.0);
+    ayatsuri_tick(&f, 0.15);                         # at 50 degrees, and coming back by 1000 in a second
+    ayatsuri_go(&f, still, 0.5);
+    for (var i = 0; i < 500; i = i + 1) {
+        ayatsuri_tick(&f, 0.001);
+        ayatsuri_show(&f, &p);
+        if (about_x(&p, 1) < least) { least = about_x(&p, 1); }
+        if (about_x(&p, 1) > most) { most = about_x(&p, 1); }
+    }
+    assert(least > -0.0000001 && most < 50.0, "one on its way back never comes out on the other side");
+    # Away from it as fast: no farther than a good third more.
+    ayatsuri_go(&f, fast, 0.0);
+    ayatsuri_tick(&f, 0.05);
+    ayatsuri_go(&f, still, 0.5);
+    most = 0.0;
+    for (var i = 0; i < 500; i = i + 1) {
+        ayatsuri_tick(&f, 0.001);
+        ayatsuri_show(&f, &p);
+        if (about_x(&p, 1) > most) { most = about_x(&p, 1); }
+    }
+    told("an arm at 50 degrees that swings by 1000 a second goes up to", most);
+    assert(most > 60.0 && most < 68.5, "and one on its way out goes 1.37 times as far at most");
+
+    test_group("more than half a turn");
+    # A wheel that turns goes over to one that stands: the difference passes half a turn while it is measured.
+    var wheel = ayatsuri_clip(&r, "wheel", 1.0);
+    for (var i = 1; i < 5; i = i + 1) {
+        ayatsuri_key_turn(wheel, 1, 0.25 * f64_from(i), AYATSURI_X, 90.0 * f64_from(i));
+    }
+    ayatsuri_go(&f, wheel, 0.0);
+    ayatsuri_tick(&f, 0.499);
+    ayatsuri_go(&f, still, 0.3);
+    ayatsuri_tick(&f, 0.0001);
+    ayatsuri_show(&f, &p);
+    var turned: f64 = about_x(&p, 1);
+    if (turned < 0.0) { turned = turned + 360.0; }
+    assert(f64_abs((turned - 0.499 * 360.0) / 0.0001 - 360.0) < 4.0, "it goes on turning the same way");
+
+    ayatsuri_play_drop(&f);
+    ayatsuri_play_drop(&alone);
+    ayatsuri_pose_drop(&p);
+    ayatsuri_pose_drop(&q);
+    ayatsuri_pose_drop(&s);
+    ayatsuri_drop(&r);
+    return verdict();
+}
+
+var r = main();
+sys_exit_group(r);

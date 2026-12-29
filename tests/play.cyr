@@ -1,0 +1,155 @@
+# play.cyr — a person who walks, then runs, does half of each, and stands still, and waves meanwhile. It writes the
+# movements as play.glb into the folder it is started in, and what is shown in every fifth tick as play.txt, for
+# tests/reference/play.py, which plays the file a second time. The gate runs it on every target and compares the bytes.
+#
+# The text has a line for each thing, with f64s as their bits:
+#   mark <tick> <name in hexadecimal digits>
+#   at <tick> <x> <y> <z> <degrees>, and then for each bone  b <way: 3> <turn: 4> <size: 3>
+
+include "lib/assert.cyr"
+include "tests/model.cyr"
+
+# What is written: the text so far.
+struct Told { g: AyatsuriGlb; text: AyatsuriBuf; }
+
+# The text of t.
+fn text_of(t: *Told): *AyatsuriBuf { var p = t; return p + offsetof(Told, text); }
+
+# Where t notes that memory was refused.
+fn glb_of(t: *Told): *AyatsuriGlb { var p = t; return p; }
+
+# Adds a word.
+fn word(t: *Told, s: cstring): i64 { return _ayatsuri_say(glb_of(t), text_of(t), s); }
+
+# Adds a blank and a whole number.
+fn number(t: *Told, n): i64 { return _ayatsuri_say_int(glb_of(t), text_of(t), " ", n); }
+
+# Adds the bits of `n` f64.
+fn numbers(t: *Told, x, n) {
+    for (var k = 0; k < n; k = k + 1) { number(t, load64(x + 8 * k)); }
+    return 0;
+}
+
+# An arm of three bones on the chest: the number of its upper bone.
+fn arm(r: *AyatsuriRig, chest, side: f64, upper: cstring, fore: cstring, hand: cstring): i64 {
+    var a = ayatsuri_bone(r, upper, chest, 0.2 * side, 1.45, 0.0);
+    var b = ayatsuri_bone(r, fore, a, 0.22 * side, 1.15, 0.0);
+    ayatsuri_bone(r, hand, b, 0.23 * side, 0.9, 0.0);
+    return a;
+}
+
+# A gait of the person, with arms that swing against the legs: the movement.
+fn gait(r: *AyatsuriRig, name: cstring, kind, legs, pelvis, left, right, swing: f64): *AyatsuriClip {
+    var g: AyatsuriGait;
+    ayatsuri_gait(&g, kind, 0.9);
+    var c: *AyatsuriClip = ayatsuri_clip(r, name, g.seconds);
+    lowered(c, pelvis, ayatsuri_gait_low(&g, legs, 2, 15.0));
+    ayatsuri_ease(c, AYATSURI_SOFT);
+    for (var i = 0; i < 5; i = i + 2) {              # the left arm is back when the left foot is in front
+        var by: f64 = swing;
+        if (i == 2) { by = -swing; }
+        ayatsuri_key_turn(c, left, g.seconds * f64_from(i) / 4.0, AYATSURI_X, by);
+        ayatsuri_key_turn(c, right, g.seconds * f64_from(i) / 4.0, AYATSURI_X, -by);
+        ayatsuri_key_turn(c, left + 1, g.seconds * f64_from(i) / 4.0, AYATSURI_X, -swing);
+        ayatsuri_key_turn(c, right + 1, g.seconds * f64_from(i) / 4.0, AYATSURI_X, -swing);
+    }
+    ayatsuri_steps(c, &g, legs, 2);
+    return c;
+}
+
+# Runs it.
+fn main() {
+    alloc_init();
+    var r: AyatsuriRig;
+    var m: KatachiMesh;
+    var s: AyatsuriSkin;
+    var legs: u8[256];
+    ayatsuri_init(&r);
+    katachi_init(&m);
+    var pelvis = ayatsuri_body(&r, AYATSURI_TWO_LEGS, 70.0, 0.9, &legs);
+    var chest = ayatsuri_find(&r, "spine 4");
+    var left = arm(&r, chest, 1.0, "left upper arm", "left forearm", "left hand");
+    var right = arm(&r, chest, -1.0, "right upper arm", "right forearm", "right hand");
+    var walk: *AyatsuriClip = gait(&r, "walk", AYATSURI_WALK, &legs, pelvis, left, right, 20.0);
+    var run: *AyatsuriClip = gait(&r, "run", AYATSURI_RUN, &legs, pelvis, left, right, 45.0);
+    var wave: *AyatsuriClip = ayatsuri_clip(&r, "wave", 0.8);
+    for (var i = 0; i < 5; i = i + 1) {
+        ayatsuri_key_turn(wave, right, 0.2 * f64_from(i), AYATSURI_Z, -150.0);
+        ayatsuri_key_turn(wave, right + 1, 0.2 * f64_from(i), AYATSURI_Z, 25.0 * f64_from((i % 2) * (2 - i)));
+    }
+    var body = katachi_box(&m, "body", 0.3, 0.5, 0.2);
+    ayatsuri_skin(&s, &r, &m);
+    ayatsuri_bind(&s, body, pelvis);
+    ayatsuri_save(&s, "play.glb");
+    if (ayatsuri_error(&r) != AYATSURI_ERR_NONE || ayatsuri_skin_error(&s) != AYATSURI_ERR_NONE) { return 1; }
+
+    var f: AyatsuriPlay;
+    var hand: AyatsuriPlay;
+    var p: AyatsuriPose;
+    var q: AyatsuriPose;
+    var t: Told;
+    memset(&t, 0, sizeof(Told));
+    ayatsuri_play(&f, &r);
+    ayatsuri_play(&hand, &r);
+    ayatsuri_pose(&p, &r);
+    ayatsuri_pose(&q, &r);
+    var both: i64[2];
+    var w: f64[2];
+    both[0] = walk;
+    both[1] = run;
+    w[0] = 0.5;
+    w[1] = 0.5;
+    ayatsuri_go(&f, walk, 0.0);
+    ayatsuri_stand(&f, 1.0, 0.0, 2.0, 30.0);
+    ayatsuri_go(&hand, wave, 0.0);
+    var waves: f64 = 0.0;                            # how much of the arm waves
+    for (var i = 1; i <= 360; i = i + 1) {
+        ayatsuri_ticks(&f, 1, 60);
+        ayatsuri_ticks(&hand, 1, 60);
+        var name = ayatsuri_passed(&f);
+        while (name != 0) {
+            word(&t, "mark");
+            number(&t, i);
+            word(&t, " ");
+            for (var k = 0; load8(name + k) != 0; k = k + 1) {
+                var two: u8[4];
+                store8(&two, load8("0123456789abcdef" + (load8(name + k) >> 4)));
+                store8(&two + 1, load8("0123456789abcdef" + (load8(name + k) & 15)));
+                store8(&two + 2, 0);
+                word(&t, &two);
+            }
+            word(&t, "\n");
+            name = ayatsuri_passed(&f);
+        }
+        waves = 0.0;                                 # the arm comes up from tick 60 on, and goes down from 240 on
+        if (i > 60) { waves = f64_from(i - 60) / 20.0; }
+        if (i > 80) { waves = 1.0; }
+        if (i > 240) { waves = f64_from(260 - i) / 20.0; }
+        if (i > 260) { waves = 0.0; }
+        if (i % 5 == 0) {
+            var at: f64[4];
+            ayatsuri_show(&f, &p);
+            ayatsuri_show(&hand, &q);
+            if (ayatsuri_over(&p, &q, right, waves) != AYATSURI_ERR_NONE) { return 2; }
+            ayatsuri_led(&f, &at);
+            word(&t, "at");
+            number(&t, i);
+            numbers(&t, &at, 4);
+            for (var id = 1; id <= ayatsuri_bones(&r); id = id + 1) {
+                word(&t, "\nb");
+                numbers(&t, _ayatsuri_change_at(&p, id), 10);
+            }
+            word(&t, "\n");
+        }
+        if (i == 96) { ayatsuri_go_in_step(&f, run, 0.4); }              # it begins to run,
+        if (i == 190) { ayatsuri_go_together(&f, &both, &w, 2, 0.3); }   # does half of each,
+        if (i == 200) { ayatsuri_go_in_step(&f, run, 0.2); }             # runs again in the middle of that,
+        if (i == 300) { ayatsuri_go(&f, 0, 0.5); }                       # and stands still
+    }
+    var b: *AyatsuriBuf = text_of(&t);
+    if (file_write_atomic("play.txt", b.ptr, b.len) != 0) { return 3; }
+    return 0;
+}
+
+var r = main();
+sys_exit_group(r);

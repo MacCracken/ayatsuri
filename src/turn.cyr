@@ -55,6 +55,15 @@ fn _ayatsuri_then(a: *f64, b: *f64, out: *f64): i64 {
     return _ayatsuri_fit(out);
 }
 
+# The turn that undoes q, of any length, at `out`, which may be q.
+fn _ayatsuri_back(q: *f64, out: *f64): i64 {
+    out[0] = 0.0 - q[0];
+    out[1] = 0.0 - q[1];
+    out[2] = 0.0 - q[2];
+    out[3] = q[3];
+    return 0;
+}
+
 # The turn q as a matrix of 3 rows with 3 numbers each at `out`.
 fn _ayatsuri_turn_matrix(q: *f64, out: *f64): i64 {
     var x: f64 = q[0];

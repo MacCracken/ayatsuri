@@ -1,0 +1,255 @@
+# lead.tcyr — where movements take a figure: a million strides, straight ahead and around a curve, and from one movement
+# into another. A curve is an arc of a circle, whose places are known.
+
+include "src/lib.cyr"
+include "tests/tell.cyr"
+
+# How many steps of f64 lie from a to b.
+fn steps64(a: f64, b: f64): i64 {
+    var x = load64(&a) & 0x7FFFFFFFFFFFFFFF;
+    var y = load64(&b) & 0x7FFFFFFFFFFFFFFF;
+    if (a < 0.0) { x = 0 - x; }
+    if (b < 0.0) { y = 0 - y; }
+    if (x > y) { return x - y; }
+    return y - x;
+}
+
+# How far (x, z) and a turn are from where `f` says that the figure is.
+fn off_by(f: *AyatsuriPlay, x: f64, z: f64, degrees: f64): f64 {
+    var is: f64[4];
+    ayatsuri_led(f, &is);
+    var turn: f64 = f64_abs(is[3] - degrees);
+    if (turn > 180.0) { turn = 360.0 - turn; }
+    return f64_abs(is[0] - x) + f64_abs(is[2] - z) + turn;
+}
+
+# What is left of an old movement after the part t of a fade: 1 - 10 t^3 + 15 t^4 - 6 t^5.
+fn part_left(t: f64): f64 { return 1.0 - t * t * t * (10.0 - 15.0 * t + 6.0 * t * t); }
+
+# Runs the suite.
+fn main() {
+    begin();
+    var r: AyatsuriRig;
+    var f: AyatsuriPlay;
+    var x: f64[4];
+    var y: f64[4];
+    ayatsuri_init(&r);
+    ayatsuri_bone(&r, "body", 0, 0.0, 1.0, 0.0);
+    var walk: *AyatsuriClip = ayatsuri_clip(&r, "walk", 1.0);
+    var run: *AyatsuriClip = ayatsuri_clip(&r, "run", 0.7);
+    var curve: *AyatsuriClip = ayatsuri_clip(&r, "curve", 1.0);
+    ayatsuri_lead(walk, 0.0, 0.0, 1.4, 0.0);
+    ayatsuri_lead(run, 0.0, 0.0, 2.5, 0.0);
+    ayatsuri_lead(curve, 0.0, 0.01, 1.4, 10.0);
+    ayatsuri_play(&f, &r);
+
+    test_group("a million strides");
+    ayatsuri_go(&f, walk, 0.0);
+    var worst = 0;
+    for (var i = 1; i <= 1000000; i = i + 1) {
+        ayatsuri_ticks(&f, 60, 60);
+        if (i % 1000 == 0) {
+            ayatsuri_led(&f, &x);
+            var due: f64 = 1.4 * f64_from(i);
+            if (steps64(x[2], due) > worst) { worst = steps64(x[2], due); }
+        }
+    }
+    told("a million strides of 1.4 m cover, in metres", x[2]);
+    told("and are off by, in steps of f64", f64_from(worst));
+    assert(x[0] == 0.0 && x[1] == 0.0 && x[3] == 0.0 && worst <= 1, "straight ahead, within 1 ulp");
+    ayatsuri_go(&f, run, 0.0);
+    ayatsuri_stand(&f, 0.0, 0.0, 0.0, 0.0);
+    for (var i = 1; i <= 100000; i = i + 1) { ayatsuri_tick(&f, ayatsuri_clip_length(run)); }
+    ayatsuri_led(&f, &x);
+    assert(steps64(x[2], 250000.0) <= 1, "and so do those of a run, whose length is no exact number");
+
+    test_group("a million strides around a curve");
+    # A circle: its radius is the stride over the turn, in radians. 36 strides are once around it.
+    var radius: f64 = 1.4 / (10.0 * 0.017453292519943295);
+    ayatsuri_go(&f, curve, 0.0);
+    ayatsuri_stand(&f, 0.0, 0.0, 0.0, 0.0);
+    var far: f64 = 0.0;
+    var joints = 0;
+    for (var i = 1; i <= 1000000; i = i + 1) {
+        ayatsuri_ticks(&f, 60, 60);
+        if (i % 1000 != 0 && i > 36) { continue; }
+        var degrees: f64 = f64_from((10 * i) % 360);
+        var s, c = _ayatsuri_sine_of(degrees);
+        ayatsuri_led(&f, &x);
+        far = worse(far, off_by(&f, radius * (1.0 - c), radius * s, degrees));
+        var off = steps32(f32_from(x[2] + 100.0), f32_from(radius * s + 100.0));
+        if (off > joints) { joints = off; }
+    }
+    told("the figure is beside the circle by", far);
+    assert(far < 0.00000000000005, "it stays on its circle");
+    assert_eq(joints, 0, "and is where a circle has it, in the numbers of a game");
+    assert(steps64(x[1], 10000.0) <= 1, "and goes up a screw by a centimetre in each stride");
+    # The same in ticks of every size.
+    ayatsuri_go(&f, curve, 0.0);
+    ayatsuri_stand(&f, 0.0, 0.0, 0.0, 0.0);
+    var units = 0;
+    far = 0.0;
+    for (var i = 0; i < 20000; i = i + 1) {
+        var by = below(34359738368);
+        units = units + by;
+        ayatsuri_tick(&f, f64_from(by) / 1099511627776.0);
+        if (i % 50 != 0) { continue; }
+        # Whole strides are turned back exactly: 36 of them are once around.
+        var cycles: f64 = f64_from(units % 39582418599936) / 1099511627776.0;
+        var s, c = _ayatsuri_sine_of(10.0 * cycles);
+        far = worse(far, off_by(&f, radius * (1.0 - c), radius * s, 10.0 * cycles));
+    }
+    told("in 20,000 random ticks it is beside it by", far);
+    assert(far < 0.0000000000005, "and it doesn't matter how long the ticks are");
+
+    test_group("where it stands");
+    ayatsuri_go(&f, walk, 0.0);
+    assert_eq(ayatsuri_stand(&f, 10.0, 2.0, -5.0, 90.0), 0, "somewhere, turned to the left");
+    ayatsuri_tick(&f, 2.0);
+    ayatsuri_led(&f, &x);
+    assert(x[0] == 12.8 && x[1] == 2.0 && x[2] == -5.0 && x[3] == 90.0, "two strides from there");
+    ayatsuri_stand(&f, 0.0, 0.0, 0.0, -45.0);
+    ayatsuri_tick(&f, 1.0);
+    ayatsuri_led(&f, &x);
+    var aslant: f64 = 0.7 * f64_sqrt(2.0);
+    assert(f64_abs(x[0] + aslant) + f64_abs(x[2] - aslant) < 0.000000000000001 && x[3] == 315.0,
+        "and one aslant, from the place where it is put in the middle of a stride");
+    ayatsuri_speed(&f, 3.0);
+    ayatsuri_stand(&f, 0.0, 0.0, 0.0, 0.0);
+    ayatsuri_tick(&f, 1.0);
+    ayatsuri_led(&f, &x);
+    assert(f64_abs(x[2] - 4.2) < 0.000000000000001, "three times as fast it gets three times as far");
+    ayatsuri_go_once(&f, walk, 0.0);
+    ayatsuri_stand(&f, 0.0, 0.0, 0.0, 0.0);
+    ayatsuri_tick(&f, 0.75);
+    ayatsuri_tick(&f, 5.0);
+    ayatsuri_led(&f, &x);
+    assert(x[2] == 1.4, "one that plays once leads once");
+
+    test_group("from one to the next");
+    # A walk of 1.4 m/s goes over to a run of 2.5 m in 0.7 s: in the 0.3 s that takes, half of the one and half of the
+    # other, and with all that comes before and after the ways of both.
+    var fast: f64 = 2.5 / ayatsuri_clip_length(run);
+    for (var way = 0; way < 3; way = way + 1) {
+        ayatsuri_go(&f, walk, 0.0);
+        ayatsuri_stand(&f, 0.0, 0.0, 0.0, 0.0);
+        ayatsuri_ticks(&f, 90, 60);
+        ayatsuri_go(&f, run, 0.3);
+        var n = 30;
+        var rate = 60;
+        if (way == 1) { n = 5000; rate = 10000; }
+        if (way == 2) { n = 1; rate = 2; }
+        for (var i = 0; i < n; i = i + 1) { ayatsuri_ticks(&f, 1, rate); }
+        ayatsuri_led(&f, &x);
+        var due: f64 = 1.5 * 1.4 + 0.15 * 1.4 + 0.15 * fast + 0.2 * fast;
+        assert(f64_abs(x[2] - due) < 0.000000000000005, "the way in between, whatever the ticks");
+    }
+    # And at every moment between them it goes at a speed between theirs.
+    ayatsuri_go(&f, walk, 0.0);
+    ayatsuri_go(&f, run, 0.3);
+    var before: f64 = x[2];
+    ayatsuri_led(&f, &x);
+    before = x[2];
+    var speed: f64 = 1.4;
+    var wrong = 0;
+    for (var i = 0; i < 300; i = i + 1) {
+        ayatsuri_ticks(&f, 1, 1000);
+        ayatsuri_led(&f, &x);
+        var is: f64 = (x[2] - before) * 1000.0;
+        if (!(is >= speed - 0.0000001 && is <= fast + 0.0000001)) { wrong = wrong + 1; }
+        speed = is;
+        before = x[2];
+    }
+    assert_eq(wrong, 0, "faster and faster, and never faster than the run");
+    # Within another fade, from its speed then.
+    ayatsuri_go(&f, walk, 0.0);
+    ayatsuri_go(&f, run, 0.3);
+    ayatsuri_ticks(&f, 150, 1000);
+    ayatsuri_led(&f, &x);
+    ayatsuri_go(&f, 0, 0.2);
+    ayatsuri_ticks(&f, 1, 1000);
+    ayatsuri_led(&f, &y);
+    assert(f64_abs((y[2] - x[2]) * 1000.0 - (1.4 + fast) / 2.0) < 0.01, "in the middle it was at the mean of both");
+    ayatsuri_ticks(&f, 500, 1000);
+    ayatsuri_led(&f, &y);
+    assert(f64_abs(y[2] - x[2] - 0.1 * (1.4 + fast) / 2.0) < 0.00000000000001, "and to stand still takes half of it");
+
+    test_group("into a curve, and out of it");
+    # From straight ahead into a curve it goes tick by tick, and the same way back. Here its way is added up in 200,000
+    # parts: 1.4 m/s all the time, and a turn by 10 degrees a second of which there is more and more.
+    for (var way = 0; way < 2; way = way + 1) {
+        var first: *AyatsuriClip = walk;
+        var second: *AyatsuriClip = curve;
+        if (way == 1) { first = curve; second = walk; }
+        ayatsuri_go(&f, first, 0.0);
+        ayatsuri_stand(&f, 0.0, 0.0, 0.0, 0.0);
+        ayatsuri_go(&f, second, 0.5);
+        for (var i = 0; i < 60; i = i + 1) { ayatsuri_ticks(&f, 1, 60); }
+        ayatsuri_led(&f, &x);
+        y[0] = 0.0;
+        y[2] = 0.0;
+        y[3] = 0.0;
+        for (var i = 0; i < 200000; i = i + 1) {
+            var t: f64 = (f64_from(i) + 0.5) / 200000.0;
+            var part: f64 = 1.0;
+            if (t < 0.5) { part = 1.0 - part_left(2.0 * t); }
+            if (way == 1) { part = 1.0 - part; }
+            var s, c = _ayatsuri_sine_of(y[3] + 10.0 * part / 400000.0);
+            y[0] = y[0] + 1.4 * s / 200000.0;
+            y[2] = y[2] + 1.4 * c / 200000.0;
+            y[3] = y[3] + 10.0 * part / 200000.0;
+        }
+        told("in ticks of a sixtieth its way is off by, in metres", f64_abs(x[0] - y[0]) + f64_abs(x[2] - y[2]));
+        assert(f64_abs(x[0] - y[0]) + f64_abs(x[2] - y[2]) < 0.00001, "a hundredth of a millimetre at most");
+        # It turns by half of what it would in the fade.
+        assert(f64_abs(x[3] - 7.5 + 5.0 * f64_from(way)) < 0.000000000001, "and it is turned as far as it should");
+    }
+    ayatsuri_go_once(&f, walk, 0.0);
+    ayatsuri_stand(&f, 0.0, 0.0, 0.0, 0.0);
+    for (var i = 0; i < 90; i = i + 1) { ayatsuri_tick(&f, 1.0 / 60.0); }
+    ayatsuri_led(&f, &x);
+    ayatsuri_go(&f, 0, 0.3);
+    ayatsuri_tick(&f, 0.2);
+    ayatsuri_led(&f, &y);
+    assert(x[2] == 1.4 && y[2] == 1.4, "one that has ended leads nowhere, and what comes after it begins there");
+
+    test_group("several at the same time");
+    var clips: i64[2];
+    var w: f64[2];
+    clips[0] = walk;
+    clips[1] = run;
+    w[0] = 1.0;
+    w[1] = 3.0;
+    ayatsuri_go_together(&f, &clips, &w, 2, 0.0);
+    ayatsuri_stand(&f, 0.0, 0.0, 0.0, 0.0);
+    # A cycle takes (1 + 3 * 0.7) / 4 s and leads by (1.4 + 3 * 2.5) / 4 m.
+    var long: f64 = (1.0 + 3.0 * ayatsuri_clip_length(run)) / 4.0;
+    ayatsuri_tick(&f, long * 8.0);
+    ayatsuri_led(&f, &x);
+    assert(f64_abs(x[2] - 8.0 * 2.225) < 0.00000000000001, "lead by the mean of what they do, in the mean time");
+    w[1] = 0.0;
+    ayatsuri_weigh(&f, &w);
+    ayatsuri_tick(&f, 1.0);
+    ayatsuri_led(&f, &y);
+    assert(f64_abs(y[2] - x[2] - 1.4) < 0.00000000000001, "and with other weights from there");
+
+    test_group("what can't be done");
+    var none: f64 = 0.0;
+    none = none / none;
+    assert_eq(ayatsuri_stand(&f, none, 0.0, 0.0, 0.0) + ayatsuri_stand(&f, 0.0, 0.0, 0.0, none),
+        AYATSURI_ERR_PLACE + AYATSURI_ERR_TURN, "no place, and no turn");
+    ayatsuri_led(&f, &x);
+    assert(x[2] == y[2], "and the figure stays where it is");
+    assert_eq(ayatsuri_lead(walk, 0.0, 0.0, none, 0.0), AYATSURI_ERR_PLACE, "a lead to nowhere");
+    fl_free(r.within);
+    r.within = 0;
+    r.error = AYATSURI_ERR_NONE;
+    assert_eq(ayatsuri_lead(walk, 0.0, 0.0, 1.0, none), AYATSURI_ERR_TURN, "or a turn by nothing");
+
+    ayatsuri_play_drop(&f);
+    ayatsuri_drop(&r);
+    return verdict();
+}
+
+var r = main();
+sys_exit_group(r);

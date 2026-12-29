@@ -1,0 +1,117 @@
+# mark.cyr — what a movement says beside its keys: moments with a name, and where it leads.
+#
+#     ayatsuri_mark(walk, "left foot", 0.0);           # the left foot comes down, and at 0.5 s the right one
+#     ayatsuri_mark(walk, "right foot", 0.5);
+#     ayatsuri_lead(walk, 0.0, 0.0, 1.4, 0.0);         # one cycle is 1.4 m ahead
+#
+# A game asks what was passed since it last did (src/go.cyr), for the sound of a step or the moment of a blow. Movements
+# with marks of the same names can go in step. ayatsuri_steps makes both by itself. A glTF file has no place for them.
+
+# A moment: its name, and the time in seconds, exact in f32.
+struct AyatsuriMark { name; time: f64; }
+
+fn _ayatsuri_marks(c: *AyatsuriClip): *AyatsuriBuf { var p = c; return p + offsetof(AyatsuriClip, marks); }
+fn _ayatsuri_lead_at(c: *AyatsuriClip): *f64 { var p = c; return p + offsetof(AyatsuriClip, lead); }
+
+# Mark `i` of the movement, from 0 and there.
+fn _ayatsuri_mark_at(c: *AyatsuriClip, i): *AyatsuriMark {
+    var b: *AyatsuriBuf = _ayatsuri_marks(c);
+    return b.ptr + i * sizeof(AyatsuriMark);
+}
+
+# How many marks the movement has.
+#must_use
+fn ayatsuri_marks(c: *AyatsuriClip): i64 {
+    var b: *AyatsuriBuf = _ayatsuri_marks(c);
+    return b.len;
+}
+
+# The name of mark `i` of the movement, from 1 in the order of their times, or 0.
+#must_use
+fn ayatsuri_mark_name(c: *AyatsuriClip, i): cstring {
+    if (i < 1 || i > ayatsuri_marks(c)) { return 0; }
+    var m: *AyatsuriMark = _ayatsuri_mark_at(c, i - 1);
+    return m.name;
+}
+
+# The time of mark `i` in seconds, exact in f32, or below 0 when there is none.
+#must_use
+fn ayatsuri_mark_time(c: *AyatsuriClip, i): f64 {
+    if (i < 1 || i > ayatsuri_marks(c)) { return -1.0; }
+    var m: *AyatsuriMark = _ayatsuri_mark_at(c, i - 1);
+    return m.time;
+}
+
+# Marks the time `seconds` of the movement with a name. Names may come more than once. An error code, which the rig
+# keeps.
+fn ayatsuri_mark(c: *AyatsuriClip, name: cstring, seconds: f64): i64 {
+    if (c == 0) { return AYATSURI_ERR_RIG; }
+    var r: *AyatsuriRig = c.rig;
+    if (r.error != AYATSURI_ERR_NONE) { return r.error; }
+    if (_ayatsuri_utf8(name) == 0) { return _ayatsuri_blame(r, AYATSURI_ERR_NAME, c.name, 0); }
+    var time: f64 = f32_to(f32_from(seconds + 0.0));
+    if (!(time >= 0.0 && time <= c.length)) { return _ayatsuri_blame(r, AYATSURI_ERR_TIME, c.name, 0); }
+    var copy = _ayatsuri_copy_text(name);
+    if (copy == 0) { return _ayatsuri_blame(r, AYATSURI_ERR_MEMORY, c.name, 0); }
+    var b: *AyatsuriBuf = _ayatsuri_marks(c);
+    if (_ayatsuri_buf_add(b, 1, sizeof(AyatsuriMark)) == 0) {
+        fl_free(copy);
+        return _ayatsuri_blame(r, AYATSURI_ERR_MEMORY, c.name, 0);
+    }
+    var at = b.len - 1;
+    while (at > 0) {                                 # behind those of the same time
+        var before: *AyatsuriMark = _ayatsuri_mark_at(c, at - 1);
+        if (before.time <= time) { break; }
+        memcpy(_ayatsuri_mark_at(c, at), before, sizeof(AyatsuriMark));
+        at = at - 1;
+    }
+    var m: *AyatsuriMark = _ayatsuri_mark_at(c, at);
+    m.name = copy;
+    m.time = time;
+    return AYATSURI_ERR_NONE;
+}
+
+# Takes every mark with this name from the movement.
+fn _ayatsuri_unmark(c: *AyatsuriClip, name: cstring): i64 {
+    var b: *AyatsuriBuf = _ayatsuri_marks(c);
+    var kept = 0;
+    for (var i = 0; i < b.len; i = i + 1) {
+        var m: *AyatsuriMark = _ayatsuri_mark_at(c, i);
+        if (streq(m.name, name) == 1) {
+            fl_free(m.name);
+            continue;
+        }
+        memcpy(_ayatsuri_mark_at(c, kept), m, sizeof(AyatsuriMark));
+        kept = kept + 1;
+    }
+    b.len = kept;
+    return 0;
+}
+
+# Frees the marks of the movement.
+fn _ayatsuri_marks_drop(c: *AyatsuriClip): i64 {
+    for (var i = 0; i < ayatsuri_marks(c); i = i + 1) {
+        var m: *AyatsuriMark = _ayatsuri_mark_at(c, i);
+        fl_free(m.name);
+    }
+    return _ayatsuri_buf_drop(_ayatsuri_marks(c));
+}
+
+# Says where the movement leads: once through it the figure is (x, y, z) metres farther, in its own directions, and
+# turned by `degrees` about Y, evenly all the way. A figure that walks on the spot goes ahead by that in a game
+# (ayatsuri_led). An error code, which the rig keeps.
+fn ayatsuri_lead(c: *AyatsuriClip, x: f64, y: f64, z: f64, degrees: f64): i64 {
+    if (c == 0) { return AYATSURI_ERR_RIG; }
+    var r: *AyatsuriRig = c.rig;
+    if (r.error != AYATSURI_ERR_NONE) { return r.error; }
+    if (_ayatsuri_near(x) == 0 || _ayatsuri_near(y) == 0 || _ayatsuri_near(z) == 0) {
+        return _ayatsuri_blame(r, AYATSURI_ERR_PLACE, c.name, 0);
+    }
+    if (!(f64_abs(degrees) <= 360000.0)) { return _ayatsuri_blame(r, AYATSURI_ERR_TURN, c.name, 0); }
+    var lead: *f64 = _ayatsuri_lead_at(c);
+    lead[0] = x + 0.0;
+    lead[1] = y + 0.0;
+    lead[2] = z + 0.0;
+    lead[3] = degrees + 0.0;
+    return AYATSURI_ERR_NONE;
+}

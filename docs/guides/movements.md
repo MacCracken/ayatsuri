@@ -43,6 +43,6 @@ ayatsuri_at(duck, seconds, &p);                                       # the pose
 ayatsuri_joints(&p, &joints);                                         # and soorat draws it
 ```
 
-Before its beginning and after its end a movement is as at its beginning and its end. Which movements play, how often and how much of each is phase 5 of the [roadmap](../development/roadmap.md). From picture to picture nothing is allocated.
+Before its beginning and after its end a movement is as at its beginning and its end. Which movements play, how often and how much of each is in [several movements in a game](mixing.md). From picture to picture nothing is allocated.
 
 A game that has soorat's player can use it as well: `ayatsuri_clip_for_soorat(duck)` is an `SrAnimationClip`, and gives the same joints, bit for bit. [duck.cyr](../examples/duck.cyr) is a whole program.

@@ -1,0 +1,163 @@
+# person.cyr — a person walks, breaks into a run, waves meanwhile and stands still: twelve pictures of what a game would
+# show, as models, and the person with the three movements as a file.
+#
+#     cyrius build --features rig docs/examples/models/person.cyr build/person
+#     mkdir stroll && cd stroll && ../build/person     # 01.glb to 12.glb, for katachi-view, and person.glb
+#
+# The skeleton and the steps are sharira's, with arms added. Which movement plays, and what lies over it, is done as in
+# a game, tick by tick (docs/guides/mixing.md). docs/examples/stroll.cyr is the same without a model.
+
+include "dist/ayatsuri-rig.cyr"
+
+# A piece of a limb from where the bone `id` begins to `long` below it: its part.
+fn piece(m: *KatachiMesh, r: *AyatsuriRig, id, long: f64, above: f64, below: f64, paint): i64 {
+    var at: f64[3];
+    ayatsuri_bone_place(r, id, &at);
+    var part = katachi_cone(m, ayatsuri_bone_name(r, id), below, above, long, 10);
+    katachi_move(m, part, at[0], at[1] - long / 2.0, at[2]);
+    katachi_paint(m, part, paint);
+    return part;
+}
+
+# A ball around (0, y, 0), so far to the side, up and ahead: its part.
+fn ball(m: *KatachiMesh, name: cstring, y: f64, wide: f64, high: f64, long: f64, paint): i64 {
+    var part = katachi_sphere(m, name, 1.0, 14, 9);
+    katachi_scale(m, part, wide, high, long);
+    katachi_move(m, part, 0.0, y, 0.0);
+    katachi_paint(m, part, paint);
+    return part;
+}
+
+# An arm on the chest: the number of its first bone. Two more follow it.
+fn arm(r: *AyatsuriRig, side: f64, upper: cstring, fore: cstring, hand: cstring): i64 {
+    var a = ayatsuri_bone(r, upper, ayatsuri_find(r, "spine 4"), 0.2 * side, 1.42, 0.0);
+    var b = ayatsuri_bone(r, fore, a, 0.22 * side, 1.14, 0.0);
+    ayatsuri_bone(r, hand, b, 0.23 * side, 0.9, 0.0);
+    return a;
+}
+
+# A gait with arms that swing against the legs. The trunk goes down as far as the legs need for their steps.
+fn gait(r: *AyatsuriRig, name: cstring, kind, legs, left, right, swing: f64, bent: f64): *AyatsuriClip {
+    var g: AyatsuriGait;
+    ayatsuri_gait(&g, kind, 0.9);
+    g.stride = 0.85 * g.stride;
+    var c: *AyatsuriClip = ayatsuri_clip(r, name, g.seconds);
+    var low: f64 = ayatsuri_gait_low(&g, legs, 2, 12.0);
+    ayatsuri_ease(c, AYATSURI_SOFT);
+    for (var i = 0; i < 3; i = i + 1) {
+        var when: f64 = g.seconds * f64_from(i) / 2.0;
+        var by: f64 = swing;
+        if (i == 1) { by = -swing; }
+        ayatsuri_key_move(c, ayatsuri_find(r, "pelvis"), when, 0.0, -low, 0.0);
+        ayatsuri_key_turn(c, left, when, AYATSURI_X, by);
+        ayatsuri_key_turn(c, right, when, AYATSURI_X, -by);
+        ayatsuri_key_turn(c, left + 1, when, AYATSURI_X, -bent);
+        ayatsuri_key_turn(c, right + 1, when, AYATSURI_X, -bent);
+    }
+    ayatsuri_steps(c, &g, legs, 2);                  # marks for the feet and the way ahead come with it
+    return c;
+}
+
+# Makes the person, its movements and its pictures.
+fn main() {
+    alloc_init();
+    var r: AyatsuriRig;
+    var m: KatachiMesh;
+    var s: AyatsuriSkin;
+    var legs: u8[256];                               # room for two AyatsuriLimb
+    ayatsuri_init(&r);
+    katachi_init(&m);
+    var pelvis = ayatsuri_body(&r, AYATSURI_TWO_LEGS, 70.0, 0.9, &legs);
+    var left = arm(&r, 1.0, "left upper arm", "left forearm", "left hand");
+    var right = arm(&r, -1.0, "right upper arm", "right forearm", "right hand");
+    var thigh = ayatsuri_find(&r, "left thigh");
+    var walk: *AyatsuriClip = gait(&r, "walk", AYATSURI_WALK, &legs, left, right, 22.0, 15.0);
+    var run: *AyatsuriClip = gait(&r, "run", AYATSURI_RUN, &legs, left, right, 45.0, 80.0);
+    var wave: *AyatsuriClip = ayatsuri_clip(&r, "wave", 0.6);
+    for (var i = 0; i < 3; i = i + 1) {
+        ayatsuri_key_turn(wave, right, 0.3 * f64_from(i), AYATSURI_Z, -135.0);
+        ayatsuri_key_turn(wave, right + 1, 0.3 * f64_from(i), AYATSURI_Z, -60.0 + 45.0 * f64_from(i % 2));
+    }
+
+    var shirt = katachi_material(&m, "shirt", 0x3F6E8C, 0.0, 0.8);
+    var skin = katachi_material(&m, "skin", 0xC98F6B, 0.0, 0.7);
+    var cloth = katachi_material(&m, "trousers", 0x4A4A55, 0.0, 0.8);
+    var shade = katachi_material(&m, "trousers on the right", 0x33333B, 0.0, 0.8);
+    var hips = ball(&m, "hips", 0.93, 0.33, 0.13, 0.12, cloth);
+    var trunk = ball(&m, "trunk", 1.22, 0.19, 0.29, 0.12, shirt);
+    var head = ball(&m, "head", 1.63, 0.09, 0.12, 0.1, skin);
+    for (var i = 0; i < 2; i = i + 1) {              # a thigh, a shin and a foot, and an arm, left and right
+        var paint = cloth;
+        if (i == 1) { paint = shade; }
+        piece(&m, &r, thigh + 3 * i, 0.42, 0.085, 0.055, paint);
+        piece(&m, &r, thigh + 3 * i + 1, 0.37, 0.055, 0.04, paint);
+        piece(&m, &r, thigh + 3 * i + 2, 0.135, 0.04, 0.07, skin);
+        piece(&m, &r, left + 3 * i, 0.29, 0.05, 0.04, shirt);
+        piece(&m, &r, left + 3 * i + 1, 0.25, 0.04, 0.03, skin);
+        piece(&m, &r, left + 3 * i + 2, 0.12, 0.03, 0.035, skin);
+    }
+    ayatsuri_skin(&s, &r, &m);
+    ayatsuri_bind(&s, hips, pelvis);
+    ayatsuri_bind(&s, trunk, pelvis);
+    ayatsuri_bind(&s, head, ayatsuri_find(&r, "head"));
+    for (var i = 0; i < 12; i = i + 1) {
+        var bone = thigh + 3 * (i / 6) + i % 6;
+        if (i % 6 > 2) { bone = left + 3 * (i / 6) + i % 6 - 3; }
+        ayatsuri_bind(&s, head + 1 + i, bone);
+    }
+    if (ayatsuri_save(&s, "person.glb") != AYATSURI_ERR_NONE) {
+        println(ayatsuri_error_text(ayatsuri_skin_error(&s)));
+        return 1;
+    }
+
+    # The game: four seconds of it, and a picture in every twentieth tick.
+    var f: AyatsuriPlay;
+    var hand: AyatsuriPlay;
+    var p: AyatsuriPose;
+    var q: AyatsuriPose;
+    ayatsuri_play(&f, &r);
+    ayatsuri_play(&hand, &r);
+    ayatsuri_pose(&p, &r);
+    ayatsuri_pose(&q, &r);
+    ayatsuri_go(&f, walk, 0.0);
+    ayatsuri_go(&hand, wave, 0.0);
+    for (var tick = 1; tick <= 240; tick = tick + 1) {
+        ayatsuri_ticks(&f, 1, 60);
+        ayatsuri_ticks(&hand, 1, 60);
+        if (tick == 70) { ayatsuri_go_in_step(&f, run, 0.4); }
+        if (tick == 210) { ayatsuri_go(&f, 0, 0.3); }
+        if (tick % 20 != 0) { continue; }
+        var waves: f64 = 0.0;
+        if (tick > 100 && tick < 200) { waves = 1.0; }
+        if (tick == 100 || tick == 200) { waves = 0.5; }
+        ayatsuri_show(&f, &p);
+        ayatsuri_show(&hand, &q);
+        ayatsuri_over(&p, &q, right, waves);
+        ayatsuri_bend(&s, AYATSURI_ALL, &p);
+        var path: u8[16];
+        memcpy(&path, "00.glb", 7);
+        store8(&path, 48 + tick / 200);
+        store8(&path + 1, 48 + tick / 20 % 10);
+        if (katachi_save(&m, &path, 0) != 0) {
+            println(katachi_error_text(katachi_error(&m)));
+            return 1;
+        }
+        var place: f64[4];
+        ayatsuri_led(&f, &place);
+        print(&path, 6);
+        print(": ", 2);
+        fmt_float(place[2], 2);
+        println(" m from where it began");
+    }
+    ayatsuri_play_drop(&f);
+    ayatsuri_play_drop(&hand);
+    ayatsuri_pose_drop(&p);
+    ayatsuri_pose_drop(&q);
+    ayatsuri_skin_drop(&s);
+    katachi_drop(&m);
+    ayatsuri_drop(&r);
+    return 0;
+}
+
+var r = main();
+sys_exit_group(r);

@@ -346,6 +346,68 @@ fn main() {
     var fast: f64 = 2.0 * ganita_f64_acos_cr(early.qw);
     assert(slow < 0.2 * fast, "and gets there softly");             # a quarter of the way: 5/32 of the turn
 
+    test_group("in a game");
+    # Every gait, played in random ticks and led through the world, around a corner and from somewhere: a foot that is
+    # down stays in its place there, from the tick in which its mark comes by.
+    for (var kind = AYATSURI_WALK_ON_FOUR; kind <= AYATSURI_GALLOP; kind = kind + 1) {
+        ayatsuri_drop(&r);
+        body = legs_of(&r, &legs, 4, 1.2, 0.0);
+        ayatsuri_gait(&g, kind, 1.2);
+        c = ayatsuri_clip(&r, gait_name(kind), g.seconds);
+        lowered(c, body, ayatsuri_gait_low(&g, &legs, 4, 15.0));
+        ayatsuri_steps(c, &g, &legs, 4);
+        ayatsuri_steps(c, &g, &legs, 4);             # a second time in place of the first
+        assert_eq(ayatsuri_marks(c), 4, "a mark for every foot");
+        var f: AyatsuriPlay;
+        ayatsuri_play(&f, &r);
+        ayatsuri_pose_drop(&p);
+        ayatsuri_pose(&p, &r);
+        ayatsuri_go(&f, c, 0.0);
+        ayatsuri_stand(&f, 3.0, 0.0, -2.0, 30.0);
+        var put: f64[12];                            # where each foot was put down, and since when it is
+        var since: f64[4];
+        for (var i = 0; i < 4; i = i + 1) { since[i] = -1.0; }
+        var moves: f64 = 0.0;
+        var downs = 0;
+        for (var i = 0; i < 3000; i = i + 1) {
+            var by: f64 = 0.001 + f64_abs(within(0.02));
+            ayatsuri_tick(&f, by);
+            for (var j = 0; j < 4; j = j + 1) { if (since[j] >= 0.0) { since[j] = since[j] + by; } }
+            var fresh: i64[4];                       # put down in this tick, and perhaps right at its beginning
+            memset(&fresh, 0, 32);
+            var name = ayatsuri_passed(&f);
+            while (name != 0) {
+                for (var j = 0; j < 4; j = j + 1) {
+                    var one: *AyatsuriLimb = _ayatsuri_leg_at(&legs, j);
+                    if (streq(name, ayatsuri_bone_name(&r, one.tip)) == 1) { fresh[j] = 1; downs = downs + 1; }
+                }
+                name = ayatsuri_passed(&f);
+            }
+            var at: f64[4];
+            ayatsuri_show(&f, &p);
+            ayatsuri_led(&f, &at);
+            for (var j = 0; j < 4; j = j + 1) {
+                var foot: *AyatsuriLimb = _ayatsuri_leg_at(&legs, j);
+                var here: f64[3];
+                var there: f64[3];
+                if (fresh[j] == 1) { since[j] = by; }
+                if (since[j] < 0.0 || since[j] > g.down * g.seconds) { continue; }
+                ayatsuri_where(&p, foot.tip, &here);
+                # Turned about Y by 30 degrees, and moved.
+                there[0] = at[0] + here[0] * f64_sqrt(3.0) / 2.0 + here[2] / 2.0;
+                there[1] = here[1];
+                there[2] = at[2] + here[2] * f64_sqrt(3.0) / 2.0 - here[0] / 2.0;
+                if (fresh[j] == 1) { memcpy(&put + 24 * j, &there, 24); }
+                for (var k = 0; k < 3; k = k + 1) { there[k] = there[k] - put[3 * j + k]; }
+                moves = worse(moves, f64_sqrt(_ayatsuri_dot3(&there, &there)));
+            }
+        }
+        told("a foot that is down moves in the world by, in millimetres", moves * 1000.0);
+        assert(moves < 0.0011, "by a millimetre at most, from anywhere to anywhere");
+        assert(downs > 90, "and all of them are put down again and again");
+        ayatsuri_play_drop(&f);
+    }
+
     test_group("what can't be done");
     ayatsuri_drop(&r);
     body = legs_of(&r, &legs, 4, 1.2, 0.0);

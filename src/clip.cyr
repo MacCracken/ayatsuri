@@ -32,10 +32,11 @@ struct AyatsuriKey { time; ease; x: f64; y: f64; z: f64; w: f64; }
 struct AyatsuriTrack { bone; part; keys: AyatsuriBuf; times; values; count; mode; }
 
 # length: in seconds, exact in f32. ease: that of the keys to come. ready: 1 while what soorat plays is up to date, for
-# `bones` bones. channels: soorat's channels, `count` of them, and clip: its record of the movement.
+# `bones` bones. channels: soorat's channels, `count` of them, and clip: its record of the movement. marks and lead: see
+# src/mark.cyr.
 struct AyatsuriClip {
     rig: *AyatsuriRig; name; length: f64; ease; tracks: AyatsuriBuf;
-    ready; bones; channels; count; clip: SrAnimationClip;
+    ready; bones; channels; count; clip: SrAnimationClip; marks: AyatsuriBuf; lead: f64[4];
 }
 
 const _AYATSURI_LONGEST = 100000.0;                  # seconds: more than a day
@@ -175,6 +176,7 @@ fn _ayatsuri_clips_drop(r: *AyatsuriRig): i64 {
         var b: *AyatsuriBuf = _ayatsuri_tracks(c);
         for (var k = 0; k < b.len; k = k + 1) { _ayatsuri_buf_drop(_ayatsuri_keys(_ayatsuri_track_at(c, k))); }
         _ayatsuri_buf_drop(b);
+        _ayatsuri_marks_drop(c);
         fl_free(c.name);
         fl_free(c);
     }

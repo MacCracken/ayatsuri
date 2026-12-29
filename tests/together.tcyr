@@ -1,0 +1,344 @@
+# together.tcyr — movements that go in step: at every weight their marks come in the same tick, their weights change
+# without a jump, and one begins where the other is.
+
+include "src/lib.cyr"
+include "tests/tell.cyr"
+
+# A leg that swings: the movement `name` of `seconds`, in which it goes by `far` degrees, with a mark for each of the
+# `n` names at `names` at the parts `parts` of a cycle.
+fn swing(r: *AyatsuriRig, name: cstring, seconds: f64, far: f64, names: *i64, parts: *f64, n): *AyatsuriClip {
+    var c: *AyatsuriClip = ayatsuri_clip(r, name, seconds);
+    ayatsuri_key_turn(c, 1, seconds * 0.25, AYATSURI_X, far);
+    ayatsuri_key_turn(c, 1, seconds * 0.75, AYATSURI_X, -far);
+    for (var i = 0; i < n; i = i + 1) { ayatsuri_mark(c, names[i], seconds * parts[i]); }
+    return c;
+}
+
+# 1 when a movement of `long` seconds was at the time `at` within the last tick, in which it went from `before` to
+# `after`: a millionth of a second more or less, and through its end or not.
+fn was_at(before: f64, after: f64, at: f64, long: f64): i64 {
+    var soon: f64 = 0.000002;
+    if (at >= before - soon && at <= after + soon) { return 1; }
+    if (after < before) { return at >= before - soon || at <= after + soon; }
+    return (at < soon && after > long - soon) || (at > long - soon && before < soon);
+}
+
+# Every weight from 0 to 1 for two movements: how often one of them was not at a mark in the tick in which it came by,
+# and how far a cycle was from the mean of theirs.
+fn weights(r: *AyatsuriRig, a: *AyatsuriClip, b: *AyatsuriClip, off: *f64): i64 {
+    var f: AyatsuriPlay;
+    var clips: i64[2];
+    var w: f64[2];
+    var apart = 0;
+    clips[0] = a;
+    clips[1] = b;
+    ayatsuri_play(&f, r);
+    off[0] = 0.0;
+    for (var k = 0; k <= 20; k = k + 1) {
+        w[1] = f64_from(k) / 20.0;
+        w[0] = 1.0 - w[1];
+        ayatsuri_go_together(&f, &clips, &w, 2, 0.0);
+        var s: *AyatsuriSource = _ayatsuri_playing(&f);
+        var many = 0;
+        var time: f64 = 0.0;
+        for (var i = 0; i < 1500; i = i + 1) {
+            var was: f64[2];
+            var is: f64[2];
+            for (var j = 0; j < 2; j = j + 1) { was[j] = _ayatsuri_source_time(s, j); }
+            var by: f64 = 0.002 + f64_abs(within(0.03));
+            time = time + by;
+            ayatsuri_tick(&f, by);
+            for (var j = 0; j < 2; j = j + 1) { is[j] = _ayatsuri_source_time(s, j); }
+            var name = ayatsuri_passed(&f);
+            while (name != 0) {
+                var x: *AyatsuriMark = _ayatsuri_mark_at(a, _ayatsuri_only_mark(a, name));
+                var y: *AyatsuriMark = _ayatsuri_mark_at(b, _ayatsuri_only_mark(b, name));
+                if (was_at(was[0], is[0], x.time, a.length) == 0) { apart = apart + 1; }
+                if (was_at(was[1], is[1], y.time, b.length) == 0) { apart = apart + 1; }
+                many = many + 1;
+                name = ayatsuri_passed(&f);
+            }
+        }
+        # As many marks as cycles times marks, and a cycle as long as the mean.
+        var cycles: f64 = time / (w[0] * a.length + w[1] * b.length);
+        off[0] = worse(off[0], f64_from(many) / f64_from(ayatsuri_marks(a)) - cycles);
+    }
+    ayatsuri_play_drop(&f);
+    return apart;
+}
+
+# The turn of the leg about X in degrees.
+fn leg_turn(f: *AyatsuriPlay, p: *AyatsuriPose): f64 {
+    ayatsuri_show(f, p);
+    var c: *AyatsuriChange = _ayatsuri_change_at(p, 1);
+    return 2.0 * ganita_f64_atan2_cr(c.qx, c.qw) / 0.017453292519943295;
+}
+
+# A movement without marks, of two seconds.
+fn plain_of(r: *AyatsuriRig): *AyatsuriClip {
+    if (ayatsuri_clip_find(r, "without marks") != 0) { return ayatsuri_clip_find(r, "without marks"); }
+    return ayatsuri_clip(r, "without marks", 2.0);
+}
+
+# Runs the suite.
+fn main() {
+    begin();
+    var r: AyatsuriRig;
+    var f: AyatsuriPlay;
+    var p: AyatsuriPose;
+    var off: f64[1];
+    var clips: i64[4];
+    var w: f64[4];
+    var two: i64[2];
+    var half: f64[2];
+    ayatsuri_init(&r);
+    ayatsuri_bone(&r, "leg", 0, 0.0, 1.0, 0.0);
+    ayatsuri_pose(&p, &r);
+    ayatsuri_play(&f, &r);
+    two[0] = "left";
+    two[1] = "right";
+    half[0] = 0.0;
+    half[1] = 0.5;
+    var walk: *AyatsuriClip = swing(&r, "walk", 1.0, 20.0, &two, &half, 2);
+    var run: *AyatsuriClip = swing(&r, "run", 0.7, 40.0, &two, &half, 2);
+
+    test_group("a walk of 1.0 s and a run of 0.7 s");
+    assert_eq(weights(&r, walk, run, &off), 0, "at 21 weights the feet of both come down in the same tick");
+    told("cycles in a run of ticks, against the mean of how long they take, are off by", off[0]);
+    assert(off[0] < 1.01, "and a cycle takes as long as the mean of theirs");
+    half[0] = 0.3;                                   # one that begins in another part of its cycle, with another gap
+    half[1] = 0.9;
+    var limp: *AyatsuriClip = swing(&r, "limp", 1.3, 30.0, &two, &half, 2);
+    assert_eq(weights(&r, walk, limp, &off), 0, "also when one limps and begins elsewhere");
+    assert_eq(weights(&r, limp, run, &off), 0, "whichever is named first");
+
+    test_group("four feet");
+    # When each foot is put down in sharira's gaits: a walk, in which they come one by one, and a trot, in which two and
+    # two come together.
+    var feet: i64[4];
+    var parts: f64[4];
+    feet[0] = "left in front";
+    feet[1] = "right in front";
+    feet[2] = "left behind";
+    feet[3] = "right behind";
+    parts[0] = 0.0;
+    parts[1] = 0.5;
+    parts[2] = 0.75;
+    parts[3] = 0.25;
+    var slow: *AyatsuriClip = swing(&r, "slow", 1.2, 20.0, &feet, &parts, 4);
+    parts[2] = 0.5;
+    parts[3] = 0.0;
+    var trot: *AyatsuriClip = swing(&r, "trot", 0.8, 30.0, &feet, &parts, 4);
+    parts[0] = 0.2;
+    parts[1] = 0.4;
+    parts[2] = 0.0;
+    parts[3] = 0.2;
+    var canter: *AyatsuriClip = swing(&r, "canter", 0.6, 40.0, &feet, &parts, 4);
+    parts[0] = 0.42;
+    parts[1] = 0.32;
+    parts[2] = 0.12;
+    parts[3] = 0.0;
+    var gallop: *AyatsuriClip = swing(&r, "gallop", 0.45, 50.0, &feet, &parts, 4);
+    assert_eq(weights(&r, slow, trot, &off), 0, "a walk and a trot: two feet that come together in one of them");
+    assert_eq(weights(&r, trot, slow, &off) + weights(&r, trot, canter, &off) + weights(&r, canter, slow, &off), 0,
+        "a trot and a canter, and a canter and a walk");
+    clips[0] = canter;
+    clips[1] = gallop;
+    w[0] = 1.0;
+    w[1] = 1.0;
+    ayatsuri_go(&f, walk, 0.0);
+    assert_eq(ayatsuri_go_together(&f, &clips, &w, 2, 0.0), AYATSURI_ERR_STEP,
+        "but not a canter and a gallop: their feet come in another order");
+    assert(ayatsuri_playing(&f) == walk, "and then all goes on as before");
+    clips[0] = slow;
+    clips[1] = trot;
+    clips[2] = canter;
+    assert_eq(ayatsuri_go_together(&f, &clips, &w, 2, 0.0), 0, "two of them");
+    w[2] = 1.0;
+    assert_eq(ayatsuri_go_together(&f, &clips, &w, 3, 0.0), 0, "or three at the same time");
+
+    test_group("how marks are matched");
+    # The feet of a trot noted in another order, two of which come together.
+    var others: i64[4];
+    others[0] = feet[2];
+    others[1] = feet[3];
+    others[2] = feet[1];
+    others[3] = feet[0];
+    parts[0] = 0.5;
+    parts[1] = 0.0;
+    parts[2] = 0.5;
+    parts[3] = 0.0;
+    var again: *AyatsuriClip = swing(&r, "trot again", 0.8, 30.0, &others, &parts, 4);
+    assert_eq(weights(&r, again, slow, &off) + weights(&r, slow, again, &off), 0, "the order in which they are noted");
+    # A mark at the same time as the first in one, and just before it in the other: it is the last one of the cycle
+    # then, and not the second.
+    two[0] = "first";
+    two[1] = "last";
+    half[0] = 0.0;
+    half[1] = 0.0;
+    var tied: *AyatsuriClip = swing(&r, "tied", 1.0, 20.0, &two, &half, 2);
+    half[1] = 0.9;
+    var loose: *AyatsuriClip = swing(&r, "loose", 1.0, 20.0, &two, &half, 2);
+    clips[0] = tied;
+    clips[1] = loose;
+    w[0] = 1.0;
+    w[1] = 1.0;
+    ayatsuri_go_together(&f, &clips, &w, 2, 0.0);
+    ayatsuri_tick(&f, 0.5);
+    var src: *AyatsuriSource = _ayatsuri_playing(&f);
+    assert(f64_abs(_ayatsuri_source_time(src, 0) - 0.5 / 0.95) < 0.000001, "so both of them go on");
+    assert(f64_abs(_ayatsuri_steps_at(src, 0, 1.0) - 1.0) < 0.000001, "and a step of no length has a place");
+    # A name that comes twice doesn't say which one is meant.
+    var plenty: *AyatsuriClip = swing(&r, "plenty", 2.0, 20.0, &two, &half, 2);
+    ayatsuri_mark(plenty, "first", 1.0);
+    clips[0] = loose;
+    clips[1] = plenty;
+    ayatsuri_go_together(&f, &clips, &w, 2, 0.0);
+    assert_eq(src.steps, 1, "so it divides nothing");
+    assert_streq(src.names[0], "last", "but the other one does");
+    # Just before the end of a thousand cycles it isn't the end.
+    var by: f64[2];
+    ayatsuri_go(&f, walk, 0.0);
+    by[0] = 1000.0;
+    by[1] = -0.0000000000000000001;
+    _ayatsuri_pass(src, &by);
+    assert_eq(src.turns, 999, "and nothing is counted before it is over");
+    by[0] = 1.0;
+    by[1] = 0.0;
+    var less: f64[2];
+    less[0] = 1.0;
+    less[1] = -0.00000000000000000001;
+    assert_eq(_ayatsuri_less2(&less, &by) + 2 * _ayatsuri_less2(&by, &less), 1, "less is less in the second half, too");
+
+    test_group("one alone");
+    # With the whole weight on one it plays as if it were alone.
+    var alone: AyatsuriPlay;
+    ayatsuri_play(&alone, &r);
+    clips[0] = walk;
+    clips[1] = run;
+    w[0] = 0.0;
+    w[1] = 1.0;
+    ayatsuri_go(&f, 0, 0.0);
+    ayatsuri_go_together(&f, &clips, &w, 2, 0.0);
+    ayatsuri_go(&alone, run, 0.0);
+    var other = 0;
+    var q: AyatsuriPose;
+    ayatsuri_pose(&q, &r);
+    for (var i = 0; i < 500; i = i + 1) {
+        ayatsuri_ticks(&f, 1, 60);
+        ayatsuri_ticks(&alone, 1, 60);
+        ayatsuri_show(&f, &p);
+        ayatsuri_show(&alone, &q);
+        if (memeq(_ayatsuri_change_at(&p, 1), _ayatsuri_change_at(&q, 1), sizeof(AyatsuriChange)) == 0) {
+            other = other + 1;
+        }
+        var a = ayatsuri_passed(&f);
+        var b = ayatsuri_passed(&alone);
+        if ((a == 0) != (b == 0)) { other = other + 1; }
+    }
+    assert_eq(other, 0, "to the last bit, and with the same marks in the same ticks");
+    ayatsuri_play_drop(&alone);
+    ayatsuri_pose_drop(&q);
+
+    test_group("weights that change");
+    # In every tick, from all walking to all running and back. In the same moment, before and after they change, the leg
+    # is where it was but for the change itself.
+    ayatsuri_go_together(&f, &clips, &w, 2, 0.0);
+    var jump: f64 = 0.0;
+    var came = 0;
+    for (var i = 0; i < 2000; i = i + 1) {
+        ayatsuri_ticks(&f, 1, 60);
+        while (ayatsuri_passed(&f) != 0) { came = came + 1; }
+        var was: f64 = leg_turn(&f, &p);
+        w[0] = 0.5 + 0.5 * f64_from(below(1001) - 500) / 500.0;
+        w[1] = 1.0 - w[0];
+        # What it has to be: the mean of both, each at its own time.
+        if (ayatsuri_weigh(&f, &w) != AYATSURI_ERR_NONE) { jump = 1000.0; }
+        var s: *AyatsuriSource = _ayatsuri_playing(&f);
+        var due: f64 = 0.0;
+        for (var j = 0; j < 2; j = j + 1) {
+            var c: *AyatsuriClip = _ayatsuri_clip_of(s, j);
+            ayatsuri_at(c, _ayatsuri_source_time(s, j), &p);
+            var x: *AyatsuriChange = _ayatsuri_change_at(&p, 1);
+            due = due + w[j] * 2.0 * ganita_f64_atan2_cr(x.qx, x.qw) / 0.017453292519943295;
+        }
+        jump = worse(jump, leg_turn(&f, &p) - due);
+        # Both are in the same part of their swing, so no weight takes the leg out of what they do.
+        if (f64_abs(was) > 40.001) { jump = 1000.0; }
+    }
+    told("a leg between walking and running is off by, in degrees", jump);
+    assert(jump < 0.0000000001, "the leg is where both of them have it, by the new weights");
+    assert(came > 60 && came < 100, "and in 33 s the feet came down as often as they should");
+    w[0] = 1.0;
+    w[1] = -1.0;
+    assert_eq(ayatsuri_weigh(&f, &w), AYATSURI_ERR_WEIGHT, "a weight below 0");
+    w[0] = 0.0;
+    w[1] = 0.0;
+    assert_eq(ayatsuri_weigh(&f, &w), AYATSURI_ERR_WEIGHT, "or nothing at all is refused");
+    assert_eq(ayatsuri_go_together(&f, &clips, &w, 2, 0.0) + ayatsuri_go_together(&f, &clips, &w, 5, 0.0),
+        2 * AYATSURI_ERR_WEIGHT, "at the beginning, too");
+
+    test_group("from one into the other");
+    var late = 0;
+    for (var i = 0; i < 200; i = i + 1) {
+        ayatsuri_go(&f, walk, 0.0);
+        ayatsuri_tick(&f, f64_from(i) * 0.013);
+        while (ayatsuri_passed(&f) != 0) { }
+        var part: f64 = ayatsuri_seconds(&f);
+        ayatsuri_go_in_step(&f, run, 0.2);
+        # The run begins at the same part of its cycle, as both have a foot at 0 and at a half.
+        if (f64_abs(ayatsuri_seconds(&f) - part * run.length) > 0.0000001) { late = late + 1; }
+        # And the foot that comes next is the one that would have come.
+        var n = 0;
+        var name = ayatsuri_passed(&f);
+        while (name == 0 && n < 100) {
+            ayatsuri_ticks(&f, 1, 100);
+            name = ayatsuri_passed(&f);
+            n = n + 1;
+        }
+        var want = "right";
+        if (part >= 0.4999989) { want = "left"; }
+        if (part >= 0.999999) { want = "right"; }
+        if (name == 0 || streq(name, want) == 0) { late = late + 1; }
+    }
+    assert_eq(late, 0, "a run begins where the walk is, and no foot comes twice");
+    # Into both at the same time, too, from the walk and from the run.
+    clips[0] = run;
+    clips[1] = walk;
+    w[0] = 1.0;
+    w[1] = 1.0;
+    ayatsuri_go(&f, walk, 0.0);
+    ayatsuri_tick(&f, 0.3);
+    while (ayatsuri_passed(&f) != 0) { }
+    ayatsuri_go_together(&f, &clips, &w, 2, 0.2);
+    assert(f64_abs(_ayatsuri_source_time(src, 1) - 0.3) + f64_abs(_ayatsuri_source_time(src, 0) - 0.21) < 0.0000001,
+        "half of each begins where the walk is");
+    ayatsuri_tick(&f, 0.0);
+    assert_eq(ayatsuri_passed(&f), 0, "and no foot comes twice");
+    ayatsuri_go(&f, plain_of(&r), 0.0);
+    ayatsuri_tick(&f, 0.3);
+    ayatsuri_go_together(&f, &clips, &w, 2, 0.2);
+    assert(_ayatsuri_source_time(src, 0) == 0.0, "after one without marks it begins at the beginning");
+    ayatsuri_go(&f, slow, 0.0);
+    ayatsuri_tick(&f, 0.75);                         # half way from the right one in front to the left one behind
+    assert_eq(ayatsuri_go_in_step(&f, trot, 0.0), 0, "a trot");
+    assert(f64_abs(ayatsuri_seconds(&f) - 0.4) < 0.0000001, "has both on the ground there");
+    ayatsuri_go(&f, canter, 0.0);
+    ayatsuri_tick(&f, 0.1);
+    assert_eq(ayatsuri_go_in_step(&f, gallop, 0.2), AYATSURI_ERR_STEP, "a gallop is no canter");
+    assert(ayatsuri_playing(&f) == canter, "and the canter goes on");
+    var plain: *AyatsuriClip = plain_of(&r);
+    assert_eq(ayatsuri_go_in_step(&f, plain, 0.0), 0, "without marks that both have");
+    assert(f64_abs(ayatsuri_seconds(&f) - 0.1 / 0.6 * 2.0) < 0.000001, "it begins at the same part of its time");
+    ayatsuri_go(&f, 0, 0.0);
+    assert_eq(ayatsuri_go_in_step(&f, walk, 0.0), 0, "from rest");
+    assert(ayatsuri_seconds(&f) == 0.0, "it begins at its beginning");
+
+    ayatsuri_play_drop(&f);
+    ayatsuri_pose_drop(&p);
+    ayatsuri_drop(&r);
+    return verdict();
+}
+
+var r = main();
+sys_exit_group(r);

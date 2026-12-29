@@ -72,7 +72,8 @@ Its own size is hips at 0.9 m on two legs and at 1.2 m on four. For others the s
 
 ## In the game
 
-The figure steps on the spot, and the game moves it. A foot that is down stays in its place when the figure goes ahead by `ayatsuri_steps_speed(c, &g)` metres a second. The file doesn't hold that number, so write it down where the movement is made. For the time in the cycle take the time since the movement began, less the whole
+`ayatsuri_steps` gives the movement a mark for every foot and says how far it leads, so a [play](mixing.md) moves the figure by itself (`ayatsuri_led`). Without one, or with a file in another program, it is up to the game: the figure steps on the spot, and a foot that is down stays in its place when the figure goes ahead by
+`ayatsuri_steps_speed(c, &g)` metres a second. The file doesn't hold that number, so write it down where the movement is made. For the time in the cycle take the time since the movement began, less the whole
 cycles in it. Count the time in ticks and don't sum it up in f32: after ten hours that is off by 15 mm ([note 004](../architecture/004-what-keeps-a-foot-still.md)).
 
 ```cyrius

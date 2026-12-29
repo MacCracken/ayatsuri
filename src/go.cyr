@@ -1,0 +1,1006 @@
+# go.cyr — a figure's movements in a game: which one plays, since when, how it goes over into the next, and where that
+# takes the figure.
+#
+#     var f: AyatsuriPlay;
+#     ayatsuri_play(&f, &r);                           # once for every figure
+#     ayatsuri_go(&f, walk, 0.0);                      # it walks from now on,
+#     ayatsuri_go_in_step(&f, run, 0.3);               # and here it begins to run, and is at it after 0.3 s
+#
+#     ayatsuri_tick(&f, seconds);                      # in every tick of the game: time passes,
+#     ayatsuri_show(&f, &p);                           # this is the pose now,
+#     ayatsuri_led(&f, &place);                        # and here the figure is
+#     while ((name = ayatsuri_passed(&f)) != 0) { ... }                # and these marks came by
+#
+# **Time doesn't drift.** It is a running sum in numbers twice as long as f64, so that after a million ticks it is the
+# nearest f64 to the exact sum. What happens at a time happens in the tick that gets there. A microsecond before is
+# there: a tick of a sixtieth of a second is no exact number, and six of them have to be a tenth.
+#
+# **In step.** The marks that two movements share divide both into the same steps, and where a figure is, is said in
+# steps: "a third of the way from the left foot to the right one". So both put the same foot down in the same tick, and
+# how much of each there is can change at any time, without a jump.
+#
+# **A fade** plays the new movement only. What was shown differed from it, and that difference dies out: it goes on at
+# first as it was changing, and comes to rest at the end. So a fade may begin within another, and costs no second
+# movement (ADR 0024, after Bollo, "Inertialization", 2018).
+#
+# Nothing here asks for memory once a play is made.
+
+const AYATSURI_MOST_TOGETHER = 4;                    # movements in step
+const _AYATSURI_MOST_STEPS = 16;                     # marks that they share
+const _AYATSURI_SOON = 0.000001;                     # seconds: what is so near is there
+const _AYATSURI_MOMENT = 0.016666666666666666;       # seconds: how far ahead a fade looks for where things are going
+const _AYATSURI_SWAY = 2.5;                          # the most that a difference may go on, by its own size: see below
+
+# What plays: `n` movements in step, by their weights. once: 1 when it stops at its end. steps: into how many steps
+# their marks divide a cycle, 1 when they share none, and names: the mark at the beginning of each, or 0. times: for
+# each movement 17 numbers, when each step begins in it, going on beyond its end, and when the first one begins again.
+# step and part: in which step it is, from 0, and how far in it, twice as long as f64. turns: whole cycles so far.
+# done: 1 at the end of a movement that plays once.
+struct AyatsuriSource {
+    n;
+    clips: i64[4];
+    weights: f64[4];
+    once;
+    steps;
+    names: i64[16];
+    times: f64[68];
+    step;
+    part: f64[2];
+    turns;
+    done;
+}
+
+# A figure's movements. bones: how many its rig had. speed: how many times as fast. fading: 1 while a fade lasts, which
+# takes `fade` seconds, `gone` of them by now. offsets: 15 f64 for every bone, by how much it differed when the fade
+# began and how that went on. room: eight poses: the one that the fade began with, and seven to work in. from, to and
+# turns: between which steps the last tick went, counted from the cycle in which it began, and how many ended; told_*:
+# the mark in it that was told last. place: where the figure was when `base`, x, y, z and a turn about Y, was how far
+# it had been led. since: how many seconds of the movement have passed since that was 0. slip: by how much more it was
+# led each second when the fade began.
+struct AyatsuriPlay {
+    rig: *AyatsuriRig;
+    bones;
+    now: AyatsuriSource;
+    speed: f64;
+    fading;
+    fade: f64;
+    gone: f64[2];
+    offsets;
+    room: AyatsuriBuf;
+    from: f64;
+    to: f64;
+    turns;
+    told_turn;
+    told_at: f64;
+    told_mark;
+    place: f64[4];
+    base: f64[4];
+    since: f64[2];
+    slip: f64[4];
+}
+
+# ── numbers twice as long, once more ────────────────────────────────────────────────────────────────────────────────
+
+# a + b, at `out`, which may be either.
+fn _ayatsuri_sum22(a: *f64, b: *f64, out: *f64): i64 {
+    var s, e = _ayatsuri_sum2(a[0], b[0]);
+    var h, l = _ayatsuri_sum2(s, e + (a[1] + b[1]));
+    out[0] = h;
+    out[1] = l;
+    return 0;
+}
+
+# a * b, at `out`, which may be either.
+fn _ayatsuri_product22(a: *f64, b: *f64, out: *f64): i64 {
+    var p, e = _ayatsuri_product2(a[0], b[0]);
+    var h, l = _ayatsuri_sum2(p, e + (a[0] * b[1] + a[1] * b[0]));
+    out[0] = h;
+    out[1] = l;
+    return 0;
+}
+
+# 1 when a is less than b.
+fn _ayatsuri_less2(a: *f64, b: *f64): i64 { return a[0] < b[0] || (a[0] == b[0] && a[1] < b[1]); }
+
+# ── what plays ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# When step `k` begins in movement `i`, from 0 and up to s.steps.
+fn _ayatsuri_step_time(s: *AyatsuriSource, i, k): f64 { return s.times[17 * i + k]; }
+
+# How long step `k` takes, or for k below 0 the whole cycle: the mean of what it takes in each movement, by their
+# weights. At `out`, twice as long as f64.
+fn _ayatsuri_span(s: *AyatsuriSource, k, out: *f64): i64 {
+    var all: f64[2];
+    var sum: f64[2];
+    var one: f64 = 1.0;
+    memset(&all, 0, 16);
+    memset(&sum, 0, 16);
+    for (var i = 0; i < s.n; i = i + 1) {
+        var long: f64 = _ayatsuri_step_time(s, i, s.steps) - _ayatsuri_step_time(s, i, 0);
+        if (k >= 0) { long = _ayatsuri_step_time(s, i, k + 1) - _ayatsuri_step_time(s, i, k); }
+        _ayatsuri_gather(&sum, s.weights[i], long);
+        _ayatsuri_gather(&all, s.weights[i], one);
+    }
+    var h, l = _ayatsuri_quotient2(&sum, &all);
+    out[0] = h;
+    out[1] = l;
+    return 0;
+}
+
+# Lets `by` seconds pass in what plays, twice as long as f64 and not below 0. What a movement that plays once has no
+# more use for stays in `by`, and when it ended a little early, what it lacks.
+fn _ayatsuri_pass(s: *AyatsuriSource, by: *f64): i64 {
+    if (s.n == 0 || s.done == 1) { return 0; }
+    var part: *f64 = _ayatsuri_part_at(s);
+    var span: f64[2];
+    var x: f64[2];
+    _ayatsuri_span(s, -1, &span);
+    if (s.once == 0 && by[0] >= span[0]) {           # whole cycles
+        var h, l = _ayatsuri_quotient2(by, &span);
+        var many: f64 = f64_floor(h);
+        if (many == h && l < 0.0) { many = many - 1.0; }
+        x[0] = -many;
+        x[1] = 0.0;
+        _ayatsuri_product22(&span, &x, &x);
+        _ayatsuri_sum22(by, &x, by);
+        s.turns = s.turns + f64_to(many);
+    }
+    while (1 == 1) {
+        _ayatsuri_span(s, s.step, &span);
+        x[0] = 1.0;                                  # what is left of this step
+        x[1] = 0.0;
+        var less: f64[2];
+        less[0] = -part[0];
+        less[1] = -part[1];
+        _ayatsuri_sum22(&x, &less, &x);
+        _ayatsuri_product22(&x, &span, &x);
+        if (s.once == 1 && x[0] - by[0] <= _AYATSURI_SOON) {
+            part[0] = 1.0;
+            part[1] = 0.0;
+            x[0] = -x[0];
+            x[1] = -x[1];
+            _ayatsuri_sum22(by, &x, by);
+            s.done = 1;
+            return 0;
+        }
+        if (_ayatsuri_less2(by, &x) == 1) {
+            var h, l = _ayatsuri_quotient2(by, &span);
+            x[0] = h;
+            x[1] = l;
+            _ayatsuri_sum22(part, &x, part);
+            by[0] = 0.0;
+            by[1] = 0.0;
+            return 0;
+        }
+        x[0] = -x[0];
+        x[1] = -x[1];
+        _ayatsuri_sum22(by, &x, by);
+        part[0] = 0.0;
+        part[1] = 0.0;
+        s.step = s.step + 1;
+        if (s.step == s.steps) {
+            s.step = 0;
+            s.turns = s.turns + 1;
+        }
+    }
+    return 0;
+}
+
+# The address of how far it is in its step.
+fn _ayatsuri_part_at(s: *AyatsuriSource): *f64 { var a = s; return a + offsetof(AyatsuriSource, part); }
+
+# Movement `i` of what plays, from 0 and there.
+fn _ayatsuri_clip_of(s: *AyatsuriSource, i): *AyatsuriClip { return s.clips[i]; }
+
+# At which second movement `i` is.
+fn _ayatsuri_source_time(s: *AyatsuriSource, i): f64 {
+    var c: *AyatsuriClip = _ayatsuri_clip_of(s, i);
+    var from: f64 = _ayatsuri_step_time(s, i, s.step);
+    var long: f64 = _ayatsuri_step_time(s, i, s.step + 1) - from;
+    var p, e = _ayatsuri_product2(long, s.part[0]);
+    if (from + p >= c.length && s.once == 0) { from = from - c.length; }
+    var h, l = _ayatsuri_sum2(from, p);
+    return h + (l + (e + long * s.part[1]));
+}
+
+# The movement with the largest weight, from 0; of the same weight the first.
+fn _ayatsuri_heaviest(s: *AyatsuriSource): i64 {
+    var best = 0;
+    for (var i = 1; i < s.n; i = i + 1) { if (s.weights[i] > s.weights[best]) { best = i; } }
+    return best;
+}
+
+# The mark called `name` in the movement, when there is just one: its number from 0, or -1.
+fn _ayatsuri_only_mark(c: *AyatsuriClip, name: cstring): i64 {
+    var found = -1;
+    for (var i = 0; i < ayatsuri_marks(c); i = i + 1) {
+        var m: *AyatsuriMark = _ayatsuri_mark_at(c, i);
+        if (streq(m.name, name) == 0) { continue; }
+        if (found >= 0) { return -1; }
+        found = i;
+    }
+    return found;
+}
+
+# Finds the marks that all movements of `s` share and divides them into steps. An error code: AYATSURI_ERR_STEP when
+# they come in another order in one than in another.
+fn _ayatsuri_match(s: *AyatsuriSource): i64 {
+    var first: *AyatsuriClip = _ayatsuri_clip_of(s, 0);
+    var after: f64[64];                              # for each movement how long after the first of them a mark comes
+    var sum: f64[16];                                # and the sum of that, as parts of its length
+    var k = 0;
+    if (s.n > 1) {
+        for (var i = 0; i < ayatsuri_marks(first) && k < _AYATSURI_MOST_STEPS; i = i + 1) {
+            var m: *AyatsuriMark = _ayatsuri_mark_at(first, i);
+            var all = 1;
+            for (var j = 0; j < s.n; j = j + 1) { if (_ayatsuri_only_mark(s.clips[j], m.name) < 0) { all = 0; } }
+            if (all == 0) { continue; }
+            s.names[k] = m.name;
+            k = k + 1;
+        }
+    }
+    s.steps = k;
+    if (k == 0) {                                    # all begin together
+        s.steps = 1;
+        s.names[0] = 0;
+        for (var i = 0; i < s.n; i = i + 1) {
+            var c: *AyatsuriClip = _ayatsuri_clip_of(s, i);
+            s.times[17 * i] = 0.0;
+            s.times[17 * i + 1] = c.length;
+        }
+        return AYATSURI_ERR_NONE;
+    }
+    var begins: f64[4];
+    for (var j = 0; j < k; j = j + 1) {
+        var most: f64 = 0.0;
+        sum[j] = 0.0;
+        for (var i = 0; i < s.n; i = i + 1) {
+            var c: *AyatsuriClip = _ayatsuri_clip_of(s, i);
+            var m: *AyatsuriMark = _ayatsuri_mark_at(c, _ayatsuri_only_mark(c, s.names[j]));
+            if (j == 0) { begins[i] = m.time; }
+            var x: f64 = m.time - begins[i];
+            if (x < 0.0) { x = x + c.length; }
+            after[4 * j + i] = x;
+            if (x / c.length > most) { most = x / c.length; }
+        }
+        # One at the same time as the first may as well be the last of the cycle before.
+        for (var i = 0; i < s.n; i = i + 1) {
+            var c: *AyatsuriClip = _ayatsuri_clip_of(s, i);
+            if (j > 0 && after[4 * j + i] == 0.0 && most > 0.5) { after[4 * j + i] = c.length; }
+            sum[j] = sum[j] + after[4 * j + i] / c.length;
+        }
+    }
+    for (var j = 1; j < k; j = j + 1) {              # by that sum: if there is an order for all, it is this one
+        for (var at = j; at > 1 && sum[at] < sum[at - 1]; at = at - 1) {
+            var x: f64 = sum[at];
+            sum[at] = sum[at - 1];
+            sum[at - 1] = x;
+            var name = s.names[at];
+            s.names[at] = s.names[at - 1];
+            s.names[at - 1] = name;
+            for (var i = 0; i < s.n; i = i + 1) {
+                x = after[4 * at + i];
+                after[4 * at + i] = after[4 * (at - 1) + i];
+                after[4 * (at - 1) + i] = x;
+            }
+        }
+    }
+    for (var i = 0; i < s.n; i = i + 1) {
+        var c: *AyatsuriClip = _ayatsuri_clip_of(s, i);
+        for (var j = 0; j < k; j = j + 1) {
+            if (j > 0 && after[4 * j + i] < after[4 * (j - 1) + i]) { return AYATSURI_ERR_STEP; }
+            s.times[17 * i + j] = begins[i] + after[4 * j + i];
+        }
+        s.times[17 * i + k] = begins[i] + c.length;
+    }
+    return AYATSURI_ERR_NONE;
+}
+
+# In which step the second `time` of movement `i` lies, and how far in it: the sum of both.
+fn _ayatsuri_steps_at(s: *AyatsuriSource, i, time: f64): f64 {
+    var c: *AyatsuriClip = _ayatsuri_clip_of(s, i);
+    var x: f64 = time;
+    if (x < _ayatsuri_step_time(s, i, 0)) { x = x + c.length; }
+    var k = s.steps - 1;
+    while (k > 0 && _ayatsuri_step_time(s, i, k) > x) { k = k - 1; }
+    var from: f64 = _ayatsuri_step_time(s, i, k);
+    var long: f64 = _ayatsuri_step_time(s, i, k + 1) - from;
+    if (long <= 0.0) { return f64_from(k); }
+    return f64_from(k) + (x - from) / long;
+}
+
+# Puts what plays to `at` steps.
+fn _ayatsuri_put_at(s: *AyatsuriSource, at: f64): i64 {
+    var k = f64_to(f64_floor(at));
+    if (k >= s.steps) { k = 0; }
+    s.step = k;
+    s.part[0] = 0.0;
+    if (at < f64_from(s.steps)) { s.part[0] = at - f64_from(k); }
+    s.part[1] = 0.0;
+    return 0;
+}
+
+# Makes `s` the `n` movements at `clips` by the weights at `weights`, at their beginning. An error code.
+fn _ayatsuri_source(s: *AyatsuriSource, r: *AyatsuriRig, clips: *i64, weights: *f64, n, once): i64 {
+    memset(s, 0, sizeof(AyatsuriSource));
+    if (n < 1 || n > AYATSURI_MOST_TOGETHER) { return AYATSURI_ERR_WEIGHT; }
+    for (var i = 0; i < n; i = i + 1) {
+        if (clips[i] == 0) { return AYATSURI_ERR_RIG; }
+        s.clips[i] = clips[i];
+        var c: *AyatsuriClip = _ayatsuri_clip_of(s, i);
+        if (c.rig != r) { return AYATSURI_ERR_RIG; }
+        var bad = _ayatsuri_ready(c);                # so that no tick has to
+        if (bad != AYATSURI_ERR_NONE) { return bad; }
+    }
+    s.n = n;
+    s.once = once;
+    if (_ayatsuri_weights(s, weights) == 0) { return AYATSURI_ERR_WEIGHT; }
+    var bad = _ayatsuri_match(s);
+    if (bad != AYATSURI_ERR_NONE) { return bad; }
+    _ayatsuri_put_at(s, _ayatsuri_steps_at(s, 0, 0.0));
+    return AYATSURI_ERR_NONE;
+}
+
+# Gives what plays its weights: 1, or 0 when they can't be, and then it has the ones it had.
+fn _ayatsuri_weights(s: *AyatsuriSource, weights: *f64): i64 {
+    var sum: f64 = 0.0;
+    for (var i = 0; i < s.n; i = i + 1) {
+        if (!(weights[i] >= 0.0 && weights[i] <= 1000000000.0)) { return 0; }
+        sum = sum + weights[i];
+    }
+    if (sum < 0.000000001) { return 0; }
+    for (var i = 0; i < s.n; i = i + 1) { s.weights[i] = weights[i]; }
+    return 1;
+}
+
+# ── a play ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+fn _ayatsuri_room(f: *AyatsuriPlay): *AyatsuriBuf { var a = f; return a + offsetof(AyatsuriPlay, room); }
+fn _ayatsuri_playing(f: *AyatsuriPlay): *AyatsuriSource { var a = f; return a + offsetof(AyatsuriPlay, now); }
+
+# Pose number `i` of the play's eight, from 0. The first is the one that the fade began with, the next three are for
+# making a fade, and the last four for movements in step.
+fn _ayatsuri_spare(f: *AyatsuriPlay, i): *AyatsuriPose {
+    var b: *AyatsuriBuf = _ayatsuri_room(f);
+    return b.ptr + i * sizeof(AyatsuriPose);
+}
+
+# Frees what the play holds. The rig and its movements stay.
+fn ayatsuri_play_drop(f: *AyatsuriPlay): i64 {
+    var b: *AyatsuriBuf = _ayatsuri_room(f);
+    for (var i = 0; i < b.len; i = i + 1) { ayatsuri_pose_drop(_ayatsuri_spare(f, i)); }
+    _ayatsuri_buf_drop(b);
+    if (f.offsets != 0) { fl_free(f.offsets); }
+    return memset(f, 0, sizeof(AyatsuriPlay));
+}
+
+# Makes `f` a play of the finished rig `r`, in which nothing moves yet: the figure is at rest, at (0, 0, 0). Call it on
+# a new record. It lives no longer than the rig, and all the memory that it needs it takes here. An error code.
+fn ayatsuri_play(f: *AyatsuriPlay, r: *AyatsuriRig): i64 {
+    memset(f, 0, sizeof(AyatsuriPlay));
+    f.rig = r;
+    f.speed = 1.0;
+    if (r.error != AYATSURI_ERR_NONE || ayatsuri_bones(r) == 0) { return AYATSURI_ERR_RIG; }
+    f.bones = ayatsuri_bones(r);
+    f.offsets = fl_alloc(120 * f.bones);
+    var ok = f.offsets != 0;
+    for (var i = 0; i < 8 && ok == 1; i = i + 1) {
+        if (_ayatsuri_buf_add(_ayatsuri_room(f), 1, sizeof(AyatsuriPose)) == 0) { ok = 0; }
+        elif (ayatsuri_pose(_ayatsuri_spare(f, i), r) != AYATSURI_ERR_NONE) { ok = 0; }
+    }
+    if (ok == 0) {
+        ayatsuri_play_drop(f);
+        return AYATSURI_ERR_MEMORY;
+    }
+    return AYATSURI_ERR_NONE;
+}
+
+# 1 when `f` is a play whose rig is as it was.
+fn _ayatsuri_plays(f: *AyatsuriPlay): i64 {
+    if (f.offsets == 0) { return 0; }
+    return f.bones == ayatsuri_bones(f.rig);
+}
+
+# The pose of what plays `s`, without a fade, at `p`. An error code.
+fn _ayatsuri_source_pose(f: *AyatsuriPlay, s: *AyatsuriSource, p: *AyatsuriPose): i64 {
+    if (s.n == 0) { return ayatsuri_rest(p); }
+    if (s.n == 1) { return ayatsuri_at(s.clips[0], _ayatsuri_source_time(s, 0), p); }
+    var poses: i64[4];
+    for (var i = 0; i < s.n; i = i + 1) {
+        poses[i] = _ayatsuri_spare(f, 4 + i);
+        if (s.weights[i] < 0.000000001) { continue; }
+        var bad = ayatsuri_at(s.clips[i], _ayatsuri_source_time(s, i), poses[i]);
+        if (bad != AYATSURI_ERR_NONE) { return _ayatsuri_refuse(p, bad, 0); }
+    }
+    ayatsuri_rest(p);
+    var a = s;
+    return ayatsuri_mix(p, &poses, a + offsetof(AyatsuriSource, weights), s.n);
+}
+
+# How much is left of a difference after the part `t` of a fade, and how much of its going on: both are 0 at the end,
+# and so are their first two slopes. At the beginning the first is 1 and flat, and the second goes up by 1.
+fn _ayatsuri_dying(t: f64): (f64, f64) {
+    var cube: f64 = t * t * t;
+    var left: f64 = 1.0 - cube * (10.0 - 15.0 * t + 6.0 * t * t);
+    var on: f64 = t - cube * (6.0 - 8.0 * t + 3.0 * t * t);
+    return (left, on);
+}
+
+# Which part of its fade has gone, from 0 to 1.
+fn _ayatsuri_faded(f: *AyatsuriPlay): f64 {
+    if (f.fade <= 0.0) { return 1.0; }
+    var fade: f64[2];
+    fade[0] = f.fade;
+    fade[1] = 0.0;
+    var a = f;
+    var h, l = _ayatsuri_quotient2(_ayatsuri_f64s(a + offsetof(AyatsuriPlay, gone)), &fade);
+    if (h > 1.0) { return 1.0; }
+    return h;
+}
+
+# What the play shows now, at `p`. An error code.
+fn _ayatsuri_shown(f: *AyatsuriPlay, p: *AyatsuriPose): i64 {
+    var bad = _ayatsuri_source_pose(f, _ayatsuri_playing(f), p);
+    if (bad != AYATSURI_ERR_NONE || f.fading == 0) { return bad; }
+    if (f.gone[0] == 0.0) {                          # nothing has passed yet
+        var mine: *AyatsuriBuf = _ayatsuri_changes(p);
+        var old: *AyatsuriBuf = _ayatsuri_changes(_ayatsuri_spare(f, 0));
+        memcpy(mine.ptr, old.ptr, mine.len * sizeof(AyatsuriChange));
+        return AYATSURI_ERR_NONE;
+    }
+    return _ayatsuri_add_rest(f, p);
+}
+
+# Adds to the pose `p` of the new movement what is left of the differences to the old one.
+fn _ayatsuri_add_rest(f: *AyatsuriPlay, p: *AyatsuriPose): i64 {
+    var left, on = _ayatsuri_dying(_ayatsuri_faded(f));
+    for (var id = 1; id <= f.bones; id = id + 1) {
+        var d: *f64 = _ayatsuri_f64s(f.offsets + 120 * (id - 1));
+        var x: *f64 = _ayatsuri_f64s(_ayatsuri_change_at(p, id));
+        var arc: f64[3];
+        for (var k = 0; k < 3; k = k + 1) {
+            x[k] = x[k] + (left * d[k] + on * d[9 + k]);
+            x[7 + k] = x[7 + k] + left * d[6 + k];
+            arc[k] = left * d[3 + k] + on * d[12 + k];
+        }
+        if (arc[0] == 0.0 && arc[1] == 0.0 && arc[2] == 0.0) { continue; }
+        var turn: f64[4];
+        _ayatsuri_from_arc(&arc, 1.0, &turn);
+        _ayatsuri_then(x + 3, &turn, x + 3);
+    }
+    return AYATSURI_ERR_NONE;
+}
+
+# Puts the pose `p` of the same rig to what the figure shows now. An error code, and then the pose is as it was or at
+# rest.
+fn ayatsuri_show(f: *AyatsuriPlay, p: *AyatsuriPose): i64 {
+    if (_ayatsuri_plays(f) == 0 || p.rig != f.rig || _ayatsuri_fits(p) == 0) {
+        return _ayatsuri_refuse(p, AYATSURI_ERR_RIG, 0);
+    }
+    return _ayatsuri_shown(f, p);
+}
+
+# ── from one to the next ────────────────────────────────────────────────────────────────────────────────────────────
+
+# Shortens the three numbers at v to _AYATSURI_SWAY times the length of those at d. So a difference that is on its way
+# back never comes out on the other side: at the end of a fade it goes with 10 (1 - t)^3 and its going on with 4 of
+# them.
+fn _ayatsuri_calm(v: *f64, d: *f64): i64 {
+    var long: f64 = f64_sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+    var most: f64 = _AYATSURI_SWAY * f64_sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+    if (long <= most) { return 0; }
+    for (var k = 0; k < 3; k = k + 1) { v[k] = v[k] * (most / long); }
+    return 0;
+}
+
+# The turn that comes on top of a to make it b, as an axis times half its angle: at `out`.
+fn _ayatsuri_apart(a: *f64, b: *f64, out: *f64): i64 {
+    var back: f64[4];
+    var turn: f64[4];
+    if (memeq(a, b, 32) == 1) { return memset(out, 0, 24); }
+    _ayatsuri_back(a, &back);
+    _ayatsuri_then(&back, b, &turn);
+    return _ayatsuri_arc(&turn, out);
+}
+
+# Notes for every bone how what was shown differs from the new movement, and how that is changing: from the first four
+# of the play's poses, which are what was shown and the new movement at its beginning, and the same two a moment later.
+fn _ayatsuri_differ(f: *AyatsuriPlay, fade: f64): i64 {
+    var by: f64 = fade / _AYATSURI_MOMENT;
+    for (var id = 1; id <= f.bones; id = id + 1) {
+        var d: *f64 = _ayatsuri_f64s(f.offsets + 120 * (id - 1));
+        var was: *f64 = _ayatsuri_f64s(_ayatsuri_change_at(_ayatsuri_spare(f, 0), id));
+        var new: *f64 = _ayatsuri_f64s(_ayatsuri_change_at(_ayatsuri_spare(f, 1), id));
+        var was_on: *f64 = _ayatsuri_f64s(_ayatsuri_change_at(_ayatsuri_spare(f, 2), id));
+        var new_on: *f64 = _ayatsuri_f64s(_ayatsuri_change_at(_ayatsuri_spare(f, 3), id));
+        var later: f64[3];
+        for (var k = 0; k < 3; k = k + 1) {
+            d[k] = was[k] - new[k];
+            d[6 + k] = was[7 + k] - new[7 + k];
+            d[9 + k] = ((was_on[k] - new_on[k]) - d[k]) * by;
+        }
+        _ayatsuri_apart(new + 3, was + 3, d + 3);
+        _ayatsuri_apart(new_on + 3, was_on + 3, &later);
+        # An arc is told up to half a turn, and may have gone beyond: then it goes on counting there.
+        var long: f64 = f64_sqrt(_ayatsuri_square(&later));
+        if (long > 0.8) {
+            var on: f64[3];
+            var near: f64[3];
+            var far: f64[3];
+            for (var k = 0; k < 3; k = k + 1) {
+                on[k] = later[k] - later[k] * (3.141592653589793 / long);
+                near[k] = on[k] - d[3 + k];
+                far[k] = later[k] - d[3 + k];
+            }
+            if (_ayatsuri_square(&near) < _ayatsuri_square(&far)) { memcpy(&later, &on, 24); }
+        }
+        for (var k = 0; k < 3; k = k + 1) { d[12 + k] = (later[k] - d[3 + k]) * by; }
+        _ayatsuri_calm(d + 9, d);
+        _ayatsuri_calm(d + 12, d + 3);
+    }
+    return 0;
+}
+
+# The square of the length of three numbers.
+fn _ayatsuri_square(v: *f64): f64 { return v[0] * v[0] + v[1] * v[1] + v[2] * v[2]; }
+
+# Works out what a fade of `fade` seconds from what is shown now to `next` needs. An error code, and nothing of the play
+# has changed then that anybody sees.
+fn _ayatsuri_fade(f: *AyatsuriPlay, next: *AyatsuriSource, fade: f64): i64 {
+    var now: *AyatsuriSource = _ayatsuri_playing(f);
+    var gone: *f64 = _ayatsuri_gone(f);
+    var kept: AyatsuriSource;
+    var passed: f64[2];
+    var moment: f64[2];
+    var bad = _ayatsuri_shown(f, _ayatsuri_spare(f, 1));
+    if (bad != AYATSURI_ERR_NONE) { return bad; }
+    memcpy(&kept, now, sizeof(AyatsuriSource));
+    memcpy(&passed, gone, 16);
+    moment[0] = _AYATSURI_MOMENT;                    # as if it all went on
+    moment[1] = 0.0;
+    _ayatsuri_sum22(gone, &moment, gone);
+    moment[0] = _AYATSURI_MOMENT * f.speed;
+    moment[1] = 0.0;
+    _ayatsuri_pass(now, &moment);
+    bad = _ayatsuri_shown(f, _ayatsuri_spare(f, 2));
+    memcpy(now, &kept, sizeof(AyatsuriSource));
+    memcpy(gone, &passed, 16);
+    if (bad != AYATSURI_ERR_NONE) { return bad; }
+    var old: *AyatsuriBuf = _ayatsuri_changes(_ayatsuri_spare(f, 0));
+    var is: *AyatsuriBuf = _ayatsuri_changes(_ayatsuri_spare(f, 1));
+    memcpy(old.ptr, is.ptr, f.bones * sizeof(AyatsuriChange));
+    bad = _ayatsuri_source_pose(f, next, _ayatsuri_spare(f, 1));
+    memcpy(&kept, next, sizeof(AyatsuriSource));
+    moment[0] = _AYATSURI_MOMENT;
+    moment[1] = 0.0;
+    _ayatsuri_pass(&kept, &moment);
+    if (bad == AYATSURI_ERR_NONE) { bad = _ayatsuri_source_pose(f, &kept, _ayatsuri_spare(f, 3)); }
+    if (bad == AYATSURI_ERR_NONE) { _ayatsuri_differ(f, fade); }
+    return bad;
+}
+
+fn _ayatsuri_gone(f: *AyatsuriPlay): *f64 { var a = f; return a + offsetof(AyatsuriPlay, gone); }
+
+# Lets the figure go over to `next` within `fade` seconds. told: 1 when the marks where it begins are told already. An
+# error code, and then all goes on as before.
+fn _ayatsuri_over_to(f: *AyatsuriPlay, next: *AyatsuriSource, fade: f64, told): i64 {
+    if (!(fade >= 0.0 && fade <= _AYATSURI_LONGEST)) { return AYATSURI_ERR_TIME; }
+    var fades = fade > _AYATSURI_SOON;
+    var was: f64[4];
+    var is: f64[4];
+    _ayatsuri_rate(f, &was);
+    if (fades == 1) {
+        var bad = _ayatsuri_fade(f, next, fade);
+        if (bad != AYATSURI_ERR_NONE) { return bad; }
+    }
+    ayatsuri_led(f, _ayatsuri_place(f));             # from here on it is led by the new one
+    memcpy(_ayatsuri_playing(f), next, sizeof(AyatsuriSource));
+    f.speed = 1.0;
+    f.fading = 0;
+    f.fade = 0.0;
+    memset(_ayatsuri_gone(f), 0, 16);
+    _ayatsuri_rate(f, &is);
+    if (fades == 1) {
+        f.fading = 1;
+        f.fade = fade;
+        for (var k = 0; k < 4; k = k + 1) { f.slip[k] = was[k] - is[k]; }
+    }
+    _ayatsuri_from_here(f);
+    # Marks count from here, or from just before.
+    var span: f64[2];
+    f.to = f64_from(next.step) + next.part[0] - 0.000000000001;
+    if (told == 1 && next.n > 0) {
+        _ayatsuri_span(next, next.step, &span);
+        if (span[0] > 0.0) { f.to = f.to + _AYATSURI_SOON / span[0]; }
+    }
+    f.from = f.to;
+    f.turns = 0;
+    f.told_turn = 0;
+    f.told_at = -1.0;
+    f.told_mark = 0;
+    return AYATSURI_ERR_NONE;
+}
+
+# Lets the figure go over to the movement `c`, from its beginning and again and again, within `fade` seconds: at once
+# for 0. For c = 0 it goes back to rest. What it is in the middle of goes on at first as it was moving and dies out,
+# also when that is a fade itself. The speed is that of the movement again. Ask for the marks that were passed before
+# this. An error code, and then all goes on as before.
+fn ayatsuri_go(f: *AyatsuriPlay, c: *AyatsuriClip, fade: f64): i64 { return _ayatsuri_go_to(f, c, fade, 0); }
+
+# The same for a movement that plays once and stays at its end (see ayatsuri_done).
+fn ayatsuri_go_once(f: *AyatsuriPlay, c: *AyatsuriClip, fade: f64): i64 { return _ayatsuri_go_to(f, c, fade, 1); }
+
+# Both of them.
+fn _ayatsuri_go_to(f: *AyatsuriPlay, c: *AyatsuriClip, fade: f64, once): i64 {
+    var next: AyatsuriSource;
+    var clips: i64[1];
+    var one: f64[1];
+    if (_ayatsuri_plays(f) == 0) { return AYATSURI_ERR_RIG; }
+    if (c == 0) {
+        memset(&next, 0, sizeof(AyatsuriSource));
+        next.steps = 1;
+        return _ayatsuri_over_to(f, &next, fade, 0);
+    }
+    clips[0] = c;
+    one[0] = 1.0;
+    var bad = _ayatsuri_source(&next, f.rig, &clips, &one, 1, once);
+    if (bad != AYATSURI_ERR_NONE) { return bad; }
+    return _ayatsuri_over_to(f, &next, fade, 0);
+}
+
+# Puts `next` to where it is as far between two steps as what plays now, by the marks that both have, or without any to
+# the same part of its time. An error code: AYATSURI_ERR_STEP when the marks come in another order. common: 1 when there
+# are such marks.
+fn _ayatsuri_keep_step(f: *AyatsuriPlay, next: *AyatsuriSource, common: *i64): i64 {
+    var now: *AyatsuriSource = _ayatsuri_playing(f);
+    var both: AyatsuriSource;
+    var clips: i64[2];
+    var ones: f64[2];
+    var i = _ayatsuri_heaviest(now);
+    clips[0] = now.clips[i];
+    clips[1] = next.clips[0];
+    ones[0] = 1.0;
+    ones[1] = 1.0;
+    var bad = _ayatsuri_source(&both, f.rig, &clips, &ones, 2, 0);
+    if (bad != AYATSURI_ERR_NONE) { return bad; }
+    common[0] = both.names[0] != 0;
+    _ayatsuri_put_at(&both, _ayatsuri_steps_at(&both, 0, _ayatsuri_source_time(now, i)));
+    _ayatsuri_put_at(next, _ayatsuri_steps_at(next, 0, _ayatsuri_source_time(&both, 1)));
+    return AYATSURI_ERR_NONE;
+}
+
+# Lets the figure go over to `n` movements at the same time, 4 at most, by their weights: half walking and half running.
+# clips: their addresses. They go in step: marks that all of them have, each of them once, come in the same tick, and a
+# cycle takes as long as the mean of theirs. Without such marks they begin together and take the same part of their
+# time. ayatsuri_weigh changes the weights. When what plays now has marks that the first of them has, too, they begin
+# where it is, as with ayatsuri_go_in_step, and else at their beginning. An error code, and then all goes on as before:
+# AYATSURI_ERR_STEP when their marks come in another order in one than in another.
+fn ayatsuri_go_together(f: *AyatsuriPlay, clips: *i64, weights: *f64, n, fade: f64): i64 {
+    var next: AyatsuriSource;
+    var beside: AyatsuriSource;
+    if (_ayatsuri_plays(f) == 0) { return AYATSURI_ERR_RIG; }
+    var bad = _ayatsuri_source(&next, f.rig, clips, weights, n, 0);
+    if (bad != AYATSURI_ERR_NONE) { return bad; }
+    var common: i64[1];
+    common[0] = 0;
+    if (f.now.n > 0) {
+        memcpy(&beside, &next, sizeof(AyatsuriSource));
+        if (_ayatsuri_keep_step(f, &beside, &common) != AYATSURI_ERR_NONE) { common[0] = 0; }
+    }
+    if (common[0] == 1) { return _ayatsuri_over_to(f, &beside, fade, 1); }
+    return _ayatsuri_over_to(f, &next, fade, 0);
+}
+
+# Lets the figure go over to the movement `c`, but not from its beginning: from where it is as far between two steps as
+# what plays now, by the marks that both have. So a figure that walks begins to run with the foot that comes next. When
+# they share no mark, from the same part of its time. An error code, and then all goes on as before.
+fn ayatsuri_go_in_step(f: *AyatsuriPlay, c: *AyatsuriClip, fade: f64): i64 {
+    if (_ayatsuri_plays(f) == 0) { return AYATSURI_ERR_RIG; }
+    if (f.now.n == 0 || c == 0) { return _ayatsuri_go_to(f, c, fade, 0); }
+    var next: AyatsuriSource;
+    var clips: i64[1];
+    var one: f64[1];
+    var common: i64[1];
+    clips[0] = c;
+    one[0] = 1.0;
+    var bad = _ayatsuri_source(&next, f.rig, &clips, &one, 1, 0);
+    if (bad == AYATSURI_ERR_NONE) { bad = _ayatsuri_keep_step(f, &next, &common); }
+    if (bad != AYATSURI_ERR_NONE) { return bad; }
+    return _ayatsuri_over_to(f, &next, fade, 1);
+}
+
+# Gives the movements that go together other weights, from now on. An error code, and then they have those they had.
+fn ayatsuri_weigh(f: *AyatsuriPlay, weights: *f64): i64 {
+    if (_ayatsuri_plays(f) == 0) { return AYATSURI_ERR_RIG; }
+    ayatsuri_led(f, _ayatsuri_place(f));
+    var ok = _ayatsuri_weights(_ayatsuri_playing(f), weights);
+    _ayatsuri_from_here(f);
+    if (ok == 0) { return AYATSURI_ERR_WEIGHT; }
+    return AYATSURI_ERR_NONE;
+}
+
+# Lets the movement that plays go `times` as fast, from now on and until the next one: 0 stops it. A fade isn't changed
+# by that. An error code.
+fn ayatsuri_speed(f: *AyatsuriPlay, times: f64): i64 {
+    if (_ayatsuri_plays(f) == 0) { return AYATSURI_ERR_RIG; }
+    if (!(times >= 0.0 && times <= 1000.0)) { return AYATSURI_ERR_TIME; }
+    f.speed = times;
+    return AYATSURI_ERR_NONE;
+}
+
+# ── time ────────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# Lets `seconds` pass, 2 f64 and twice as long as one of them. An error code.
+fn _ayatsuri_ticked(f: *AyatsuriPlay, seconds: *f64): i64 {
+    if (_ayatsuri_plays(f) == 0) { return AYATSURI_ERR_RIG; }
+    var s: *AyatsuriSource = _ayatsuri_playing(f);
+    var a = f;
+    var since: *f64 = _ayatsuri_f64s(a + offsetof(AyatsuriPlay, since));
+    var gone: *f64 = _ayatsuri_gone(f);
+    var by: f64[2];
+    var left: f64[2];
+    by[0] = f.speed;
+    by[1] = 0.0;
+    _ayatsuri_product22(seconds, &by, &by);
+    memcpy(&left, &by, 16);
+    f.from = f.to - f64_from(f.turns * s.steps);     # counted from the cycle that it is in
+    var before = s.turns;
+    _ayatsuri_pass(s, &left);
+    left[0] = -left[0];
+    left[1] = -left[1];
+    _ayatsuri_sum22(&by, &left, &by);
+    _ayatsuri_sum22(since, &by, since);
+    f.turns = s.turns - before;
+    f.told_turn = 0;
+    f.told_at = -1.0;
+    f.told_mark = 0;
+    if (s.n > 0) {
+        var span: f64[2];
+        _ayatsuri_span(s, s.step, &span);
+        var to: f64 = f64_from(s.step) + s.part[0];
+        if (span[0] > 0.0) { to = to + _AYATSURI_SOON / span[0]; }
+        f.to = f64_from(f.turns * s.steps) + to;
+        if (f.to < f.from) { f.to = f.from; }
+    }
+    if (f.fading == 0) { return AYATSURI_ERR_NONE; }
+    _ayatsuri_sum22(gone, seconds, gone);
+    var over = f.fade - gone[0] <= _AYATSURI_SOON;
+    if (over == 1) {
+        gone[0] = f.fade;
+        gone[1] = 0.0;
+    }
+    # While a fade changes how the figure turns, its way is no arc, and it goes on tick by tick. It does so once more at
+    # the end of every fade, and from there it is led by the new movement alone.
+    if (over == 1 || f.slip[3] != 0.0 || _ayatsuri_turns(s) == 1) {
+        ayatsuri_led(f, _ayatsuri_place(f));
+        if (over == 1) { f.fading = 0; }
+        _ayatsuri_from_here(f);
+    }
+    return AYATSURI_ERR_NONE;
+}
+
+# Lets `seconds` pass, 0 or more, and no more than a day at once. An error code.
+fn ayatsuri_tick(f: *AyatsuriPlay, seconds: f64): i64 {
+    if (!(seconds >= 0.0 && seconds <= _AYATSURI_LONGEST)) { return AYATSURI_ERR_TIME; }
+    var by: f64[2];
+    by[0] = seconds;
+    by[1] = 0.0;
+    return _ayatsuri_ticked(f, &by);
+}
+
+# Lets `n` ticks pass, of which there are `rate` in a second: for games whose clock counts. 60 ticks of a sixtieth are a
+# second then, and not nearly one. An error code.
+fn ayatsuri_ticks(f: *AyatsuriPlay, n, rate): i64 {
+    if (n < 0 || n > 1000000000 || rate < 1 || rate > 1000000) { return AYATSURI_ERR_TIME; }
+    var by: f64[2];
+    var all: f64[2];
+    by[0] = f64_from(n);
+    by[1] = 0.0;
+    all[0] = f64_from(rate);
+    all[1] = 0.0;
+    var h, l = _ayatsuri_quotient2(&by, &all);
+    if (!(h <= _AYATSURI_LONGEST)) { return AYATSURI_ERR_TIME; }
+    by[0] = h;
+    by[1] = l;
+    return _ayatsuri_ticked(f, &by);
+}
+
+# 1 when a movement that plays once is at its end.
+#must_use
+fn ayatsuri_done(f: *AyatsuriPlay): i64 { return f.now.done; }
+
+# 1 while the figure goes over from one movement to the next.
+#must_use
+fn ayatsuri_fading(f: *AyatsuriPlay): i64 { return f.fading; }
+
+# The movement that plays, and of several the one with the largest weight, or 0 when the figure is at rest.
+#must_use
+fn ayatsuri_playing(f: *AyatsuriPlay): *AyatsuriClip {
+    var s: *AyatsuriSource = _ayatsuri_playing(f);
+    if (s.n == 0) { return 0; }
+    return s.clips[_ayatsuri_heaviest(s)];
+}
+
+# At which second this movement is.
+#must_use
+fn ayatsuri_seconds(f: *AyatsuriPlay): f64 {
+    var s: *AyatsuriSource = _ayatsuri_playing(f);
+    if (s.n == 0) { return 0.0; }
+    return _ayatsuri_source_time(s, _ayatsuri_heaviest(s));
+}
+
+# How many whole cycles of it have passed.
+#must_use
+fn ayatsuri_cycles(f: *AyatsuriPlay): i64 { return f.now.turns; }
+
+# ── marks ───────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# At which step mark `m` of movement `i` lies.
+fn _ayatsuri_mark_step(s: *AyatsuriSource, i, m: *AyatsuriMark): f64 {
+    if (s.names[0] != 0) {
+        for (var k = 0; k < s.steps; k = k + 1) { if (streq(s.names[k], m.name) == 1) { return f64_from(k); } }
+    }
+    return _ayatsuri_steps_at(s, i, m.time);
+}
+
+# The name of the next mark that was passed in the last tick, in the order in which they came by, or 0 when all of them
+# have been told. Every mark is passed once in every cycle, also when a tick takes several cycles, and one at the
+# beginning at once. Of several movements in step it is the marks of the one with the largest weight, and those that all
+# share come only once.
+fn ayatsuri_passed(f: *AyatsuriPlay): cstring {
+    var s: *AyatsuriSource = _ayatsuri_playing(f);
+    if (s.n == 0) { return 0; }
+    var i = _ayatsuri_heaviest(s);
+    var c: *AyatsuriClip = _ayatsuri_clip_of(s, i);
+    if (ayatsuri_marks(c) == 0) { return 0; }
+    while (f64_from(f.told_turn * s.steps) <= f.to) {
+        var from: f64 = f.from - f64_from(f.told_turn * s.steps);
+        var to: f64 = f.to - f64_from(f.told_turn * s.steps);
+        var best = -1;
+        var at: f64 = 0.0;
+        for (var k = 0; k < ayatsuri_marks(c); k = k + 1) {
+            var x: f64 = _ayatsuri_mark_step(s, i, _ayatsuri_mark_at(c, k));
+            if (!(x > from && x <= to)) { continue; }
+            if (x < f.told_at || (x == f.told_at && k < f.told_mark)) { continue; }              # told already
+            if (best < 0 || x < at) {
+                best = k;
+                at = x;
+            }
+        }
+        if (best >= 0) {
+            f.told_at = at;
+            f.told_mark = best + 1;
+            var m: *AyatsuriMark = _ayatsuri_mark_at(c, best);
+            return m.name;
+        }
+        f.told_turn = f.told_turn + 1;
+        f.told_at = -1.0;
+        f.told_mark = 0;
+    }
+    return 0;
+}
+
+# ── where it leads ──────────────────────────────────────────────────────────────────────────────────────────────────
+
+fn _ayatsuri_place(f: *AyatsuriPlay): *f64 { var a = f; return a + offsetof(AyatsuriPlay, place); }
+
+# 1 when one of the movements that play turns the figure.
+fn _ayatsuri_turns(s: *AyatsuriSource): i64 {
+    for (var i = 0; i < s.n; i = i + 1) {
+        var lead: *f64 = _ayatsuri_lead_at(s.clips[i]);
+        if (lead[3] != 0.0 && s.weights[i] > 0.0) { return 1; }
+    }
+    return 0;
+}
+
+# How far what plays leads in `seconds` of its own, 2 f64: x, y, z and the turn, 4 f64 at `out`. Of several it is the
+# mean of what they lead in a cycle, over the mean of how long one takes.
+fn _ayatsuri_leads(s: *AyatsuriSource, seconds: *f64, out: *f64): i64 {
+    var cycle: f64[2];
+    var many: f64[2];
+    memset(out, 0, 32);
+    if (s.n == 0) { return 0; }
+    _ayatsuri_span(s, -1, &cycle);
+    var h, l = _ayatsuri_quotient2(seconds, &cycle);
+    many[0] = h;
+    many[1] = l;
+    var one: f64 = 1.0;
+    for (var k = 0; k < 4; k = k + 1) {
+        var sum: f64[2];
+        var all: f64[2];
+        memset(&sum, 0, 16);
+        memset(&all, 0, 16);
+        for (var i = 0; i < s.n; i = i + 1) {
+            var lead: *f64 = _ayatsuri_lead_at(s.clips[i]);
+            _ayatsuri_gather(&sum, s.weights[i], lead[k]);
+            _ayatsuri_gather(&all, s.weights[i], one);
+        }
+        var x, y = _ayatsuri_quotient2(&sum, &all);
+        sum[0] = x;
+        sum[1] = y;
+        _ayatsuri_product22(&sum, &many, &sum);
+        out[k] = sum[0] + sum[1];
+    }
+    return 0;
+}
+
+# How far the figure has been led since `since` was 0, in the directions that it had there: 4 f64 at `out`. In a fade
+# the way of the old movement dies out with what is left of it, and all of a fade is half of the old way and half of
+# the new.
+fn _ayatsuri_way_so_far(f: *AyatsuriPlay, out: *f64): i64 {
+    var a = f;
+    _ayatsuri_leads(_ayatsuri_playing(f), _ayatsuri_f64s(a + offsetof(AyatsuriPlay, since)), out);
+    if (f.fading == 0) { return 0; }
+    var t: f64 = _ayatsuri_faded(f);
+    var fourth: f64 = t * t * t * t;                 # the sum of the first of _ayatsuri_dying from 0 to t
+    var part: f64 = f.fade * (t - fourth * (2.5 - 3.0 * t + t * t));
+    for (var k = 0; k < 4; k = k + 1) { out[k] = out[k] + f.slip[k] * part; }
+    return 0;
+}
+
+# How fast the figure is led now, in a second of the game: 4 f64 at `out`.
+fn _ayatsuri_rate(f: *AyatsuriPlay, out: *f64): i64 {
+    var second: f64[2];
+    var s: *AyatsuriSource = _ayatsuri_playing(f);
+    second[0] = f.speed;
+    second[1] = 0.0;
+    if (s.done == 1) { second[0] = 0.0; }
+    _ayatsuri_leads(s, &second, out);
+    if (f.fading == 0) { return 0; }
+    var left, on = _ayatsuri_dying(_ayatsuri_faded(f));
+    for (var k = 0; k < 4; k = k + 1) { out[k] = out[k] + left * f.slip[k]; }
+    return 0;
+}
+
+# Says that the figure is at `place` now, and is led on from there.
+fn _ayatsuri_from_here(f: *AyatsuriPlay): i64 {
+    var a = f;
+    memset(a + offsetof(AyatsuriPlay, since), 0, 16);
+    return _ayatsuri_way_so_far(f, _ayatsuri_f64s(a + offsetof(AyatsuriPlay, base)));
+}
+
+# The sine and the cosine of an angle in degrees, exact for right angles.
+fn _ayatsuri_sine_of(degrees: f64): (f64, f64) {
+    var quarters: f64 = f64_round_ties_away(degrees / 90.0);
+    var s, c = ganita_f64_sincos_cr((degrees - 90.0 * quarters) * _AYATSURI_TO_HALF * 2.0);
+    var k = f64_to(quarters) & 3;
+    if (k == 1) { return (c, -s); }
+    if (k == 2) { return (-s, -c); }
+    if (k == 3) { return (-c, s); }
+    return (s, c);
+}
+
+# Where the figure is now in the world: x, y, z in metres, and by how many degrees it is turned about Y, from 0 up to
+# but without 360: 4 f64 at `out`. It began where ayatsuri_stand put it, and the movements led it from there
+# (ayatsuri_lead). Without a turn its way is straight, and with one it is an arc.
+fn ayatsuri_led(f: *AyatsuriPlay, out: *f64): i64 {
+    var way: f64[4];
+    var from: f64[4];
+    memcpy(&from, _ayatsuri_place(f), 32);
+    _ayatsuri_way_so_far(f, &way);
+    for (var k = 0; k < 4; k = k + 1) { way[k] = way[k] - f.base[k]; }
+    var chord: f64 = 1.0;                            # how much shorter the straight way is than the arc
+    if (f64_abs(way[3]) > 0.000001) {
+        var s, c = _ayatsuri_sine_of(way[3] / 2.0);
+        chord = s / (way[3] * _AYATSURI_TO_HALF);
+    }
+    var s, c = _ayatsuri_sine_of(from[3] + way[3] / 2.0);
+    out[0] = from[0] + chord * (way[0] * c + way[2] * s) + 0.0;
+    out[1] = from[1] + way[1] + 0.0;
+    out[2] = from[2] + chord * (way[2] * c - way[0] * s) + 0.0;
+    var turned: f64 = from[3] + way[3];
+    out[3] = turned - 360.0 * f64_floor(turned / 360.0) + 0.0;
+    return 0;
+}
+
+# Puts the figure to (x, y, z) in the world, turned by `degrees` about Y. Its movement goes on. An error code.
+fn ayatsuri_stand(f: *AyatsuriPlay, x: f64, y: f64, z: f64, degrees: f64): i64 {
+    if (_ayatsuri_near(x) == 0 || _ayatsuri_near(y) == 0 || _ayatsuri_near(z) == 0) { return AYATSURI_ERR_PLACE; }
+    if (_ayatsuri_near(degrees) == 0) { return AYATSURI_ERR_TURN; }
+    f.place[0] = x;
+    f.place[1] = y;
+    f.place[2] = z;
+    f.place[3] = degrees;
+    _ayatsuri_from_here(f);
+    return AYATSURI_ERR_NONE;
+}

@@ -38,7 +38,7 @@ part_hygiene() {
     diff <(included src/lib.cyr; included src/rig.cyr | grep -v '^src/lib.cyr$') <(listed 'lib\.rig') \
         || bad "src/rig.cyr and [lib.rig] differ"
     # The tables of expected values are what their scripts write.
-    for f in pose clip bind reach mix; do
+    for f in pose clip bind reach mix fade; do
         python3 "tests/reference/$f.py" --check > "$OUT/reference.log" || { cat "$OUT/reference.log"; bad "a table of expected values"; }
     done
     # The examples print what is written beside them.
@@ -151,6 +151,12 @@ samples() {
     commands "$dir" "$how" "$@" || return 1
     arm "$dir" "$how" "$@" || return 1
     horse "$dir" "$how" "$@" || return 1
+    cyrius build --features rig "$@" tests/play.cyr "$dir.play.exe" > "$dir.log" 2>&1 || { tail -5 "$dir.log"; return 1; }
+    ! grep 'warning:' "$dir.log" || return 1
+    person "$dir" "$how" "$@" || return 1
+    mkdir -p "$dir/play"
+    # shellcheck disable=SC2086 # nothing, or a command
+    (cd "$dir/play" && $how "../../$(basename "$dir").play.exe") > "$dir.said" 2>&1 || { cat "$dir.said"; echo "the person who walks"; return 1; }
     (cd "$dir" && find . -type f -exec sha256sum -- {} + | sort -k 2) > "$dir.sums"
 }
 # The commands of a model, by way of the cart with its rider: into the folder "$dir/cart".
@@ -198,6 +204,11 @@ horse() {
     local ORDERS=("check" "build horse.glb" "pose gallop 0.2 gallop.glb" "build pony.glb --set hip=0.9")
     sample "$1" "$2" horse "${@:3}"
 }
+# The person who walks, runs and waves: one command line without a word.
+person() {
+    local ORDERS=("")
+    sample "$1" "$2" person "${@:3}"
+}
 # What these files have to be, and what the commands refuse.
 commands_right() { # commands_right <dir>, on this machine
     local dir=$1 i one exe
@@ -207,6 +218,7 @@ commands_right() { # commands_right <dir>, on this machine
     for i in 002 003 004 005; do ! cmp -s "$dir/cart/film/$i.glb" "$dir/cart/plain.glb" || { echo "picture $i is at rest"; return 1; }; done
     diff docs/examples/models/arm.out "$dir/arm.out" || { echo "what the arm says"; return 1; }
     diff docs/examples/models/horse.out "$dir/horse.out" || { echo "what the horse says"; return 1; }
+    diff docs/examples/models/person.out "$dir/person.out" || { echo "what the person says"; return 1; }
     diff tests/broken.out "$dir/broken.out" || { echo "what check says about a broken rig"; return 1; }
     # katachi's own cart, as it is in its release, has the rider twice: the two ends of the movement have to be those.
     grep -v '^include "src/lib.cyr"' "${CYRIUS_HOME:-$HOME/.cyrius}/deps/katachi/$(sed -n '/^\[deps.katachi\]/,/^$/s/^tag = "\(.*\)"/\1/p' cyrius.cyml)/examples/cart.cyr" \
@@ -236,7 +248,7 @@ part_files() {
     if have qemu-aarch64; then samples aarch64 qemu-aarch64 --aarch64 & jobs+=($!); names+=(aarch64); else skip qemu-aarch64; fi
     if have wine; then wine_ready files; samples pe wine --win & jobs+=($!); names+=(pe); else skip wine; fi
     for t in "${jobs[@]}"; do wait "$t" || bad "the sample models"; done
-    n=$(find "$OUT/files/elf" -name '*.txt' | wc -l)
+    n=$(find "$OUT/files/elf" -maxdepth 1 -name '*.txt' | wc -l)
     for t in "${names[@]}"; do diff "$OUT/files/elf.sums" "$OUT/files/$t.sums" || bad "the bytes of the sample models on $t"; done
     echo "$n models with bones, the same bytes on: ${names[*]}"
     commands_right "$OUT/files/elf" || bad "the commands of a model"
@@ -244,13 +256,14 @@ part_files() {
     OPENBLAS_NUM_THREADS=${OPENBLAS_NUM_THREADS:-4} python3 tests/reference/warm.py "$OUT/files/elf" 2> "$OUT/files/warm.log" \
         || { cat "$OUT/files/warm.log"; bad "the weights from the shape"; }
     python3 tests/reference/steps.py "$OUT/files/elf/horse/horse.glb" 2> "$OUT/files/steps.log" || { cat "$OUT/files/steps.log"; bad "the feet of the horse"; }
+    python3 tests/reference/play.py "$OUT/files/elf/play" 2> "$OUT/files/play.log" || { cat "$OUT/files/play.log"; bad "the person who walks, played a second time"; }
     # soorat's loader is in a bundle that has its core in it as well, so its reader is a program with a manifest of its own.
     (cd tests/soorat && { cyrius deps --verify || cyrius deps; } && cyrius build src/read.cyr build/read) > "$OUT/files/read.log" 2>&1 \
         || { tail -5 "$OUT/files/read.log"; bad "building the reader with soorat"; }
     ! grep 'warning:' "$OUT/files/read.log" || bad "warnings in the reader with soorat"
     (cd "$OUT/files/elf" && for t in *.txt; do echo "${t%.txt}"; done | xargs ../../../../tests/soorat/build/read) || bad "what soorat reads"
     if [ -z "$validator" ]; then skip gltf_validator; return; fi
-    for t in "$OUT"/files/elf/*.glb "$OUT"/files/elf/cart/*.glb "$OUT"/files/elf/cart/film/*.glb "$OUT"/files/elf/arm/*.glb "$OUT"/files/elf/horse/*.glb; do
+    for t in "$OUT"/files/elf/*.glb "$OUT"/files/elf/cart/*.glb "$OUT"/files/elf/cart/film/*.glb "$OUT"/files/elf/arm/*.glb "$OUT"/files/elf/horse/*.glb "$OUT"/files/elf/play/*.glb "$OUT"/files/elf/person/*.glb; do
         "$validator" -o "$t" > "$t.json" 2> /dev/null || bad "Khronos's validator on $t"
         grep -q '"numErrors": 0' "$t.json" && grep -q '"numWarnings": 0' "$t.json" || bad "Khronos's validator on $t"
     done

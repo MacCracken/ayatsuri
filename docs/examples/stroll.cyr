@@ -1,0 +1,100 @@
+# stroll.cyr — a figure walks, breaks into a run, waves and stands still, as a game has it: what the game asks for in
+# every tick, and what it gets.
+#
+#     cyrius build docs/examples/stroll.cyr build/stroll && build/stroll
+
+include "dist/ayatsuri.cyr"
+
+# A gait for two legs without knees: they swing by `far` degrees, the arms against them, and the left foot is in front
+# at the beginning. A whole model has its steps made for it (docs/examples/models/person.cyr).
+fn gait(r: *AyatsuriRig, name: cstring, seconds: f64, far: f64, stride: f64): *AyatsuriClip {
+    var c: *AyatsuriClip = ayatsuri_clip(r, name, seconds);
+    ayatsuri_ease(c, AYATSURI_SOFT);
+    for (var i = 0; i < 3; i = i + 1) {
+        var by: f64 = far;
+        if (i == 1) { by = -far; }
+        ayatsuri_key_turn(c, ayatsuri_find(r, "left leg"), seconds * f64_from(i) / 2.0, AYATSURI_X, -by);
+        ayatsuri_key_turn(c, ayatsuri_find(r, "right leg"), seconds * f64_from(i) / 2.0, AYATSURI_X, by);
+        ayatsuri_key_turn(c, ayatsuri_find(r, "left arm"), seconds * f64_from(i) / 2.0, AYATSURI_X, by);
+        ayatsuri_key_turn(c, ayatsuri_find(r, "right arm"), seconds * f64_from(i) / 2.0, AYATSURI_X, -by);
+    }
+    ayatsuri_mark(c, "left foot", 0.0);              # so that both gaits can go in step, and for the sound
+    ayatsuri_mark(c, "right foot", seconds / 2.0);
+    ayatsuri_lead(c, 0.0, 0.0, stride, 0.0);         # and once through it is so many metres
+    return c;
+}
+
+# Prints a number with two digits behind the point, and what comes before it.
+fn say(before: cstring, x: f64) {
+    print(before, strlen(before));
+    fmt_float(x, 2);
+    return 0;
+}
+
+# Six seconds of a game at 60 ticks a second. It tells of each foot that comes down, and where the figure is then.
+fn main() {
+    alloc_init();
+    var r: AyatsuriRig;
+    ayatsuri_init(&r);
+    var hips = ayatsuri_bone(&r, "hips", 0, 0.0, 0.9, 0.0);
+    ayatsuri_bone(&r, "left leg", hips, 0.1, 0.9, 0.0);
+    ayatsuri_bone(&r, "right leg", hips, -0.1, 0.9, 0.0);
+    var chest = ayatsuri_bone(&r, "chest", hips, 0.0, 1.2, 0.0);
+    ayatsuri_bone(&r, "left arm", chest, 0.2, 1.45, 0.0);
+    var arm = ayatsuri_bone(&r, "right arm", chest, -0.2, 1.45, 0.0);
+    var walk: *AyatsuriClip = gait(&r, "walk", 1.0, 20.0, 1.4);
+    var run: *AyatsuriClip = gait(&r, "run", 0.7, 40.0, 2.5);
+    var wave: *AyatsuriClip = ayatsuri_clip(&r, "wave", 0.6);
+    ayatsuri_key_turn(wave, arm, 0.0, AYATSURI_Z, -140.0);
+    ayatsuri_key_turn(wave, arm, 0.3, AYATSURI_Z, -170.0);
+    ayatsuri_key_turn(wave, arm, 0.6, AYATSURI_Z, -140.0);
+
+    var legs: AyatsuriPlay;                          # what the figure does, and what its arm does beside that
+    var hand: AyatsuriPlay;
+    var p: AyatsuriPose;
+    var q: AyatsuriPose;
+    if (ayatsuri_play(&legs, &r) + ayatsuri_play(&hand, &r) + ayatsuri_pose(&p, &r) + ayatsuri_pose(&q, &r) != 0) {
+        println(ayatsuri_error_text(ayatsuri_error(&r)));
+        return 1;
+    }
+    ayatsuri_go(&legs, walk, 0.0);
+    ayatsuri_go(&hand, wave, 0.0);
+    for (var tick = 1; tick <= 360; tick = tick + 1) {
+        ayatsuri_ticks(&legs, 1, 60);                # time passes
+        ayatsuri_ticks(&hand, 1, 60);
+
+        ayatsuri_show(&legs, &p);                    # the pose, and over it the arm that waves, from 2 s to 4 s
+        ayatsuri_show(&hand, &q);
+        var waves: f64 = 0.0;
+        if (tick > 120 && tick <= 240) { waves = 1.0; }
+        if (tick > 120 && tick <= 140) { waves = f64_from(tick - 120) / 20.0; }
+        if (tick > 240 && tick <= 260) { waves = f64_from(260 - tick) / 20.0; }
+        ayatsuri_over(&p, &q, arm, waves);           # and here a game draws it: ayatsuri_joints(&p, &joints)
+
+        var place: f64[4];
+        ayatsuri_led(&legs, &place);                 # where the figure is in the world
+        var name = ayatsuri_passed(&legs);
+        while (name != 0) {                          # a step to be heard
+            var hand_at: f64[3];
+            ayatsuri_follow(&p, arm, -0.2, 0.85, 0.0, &hand_at);
+            say("", f64_from(tick) / 60.0);
+            print(" s  ", 4);
+            print(name, strlen(name));
+            say("  the figure is at ", place[2]);
+            say(" m, its right hand ", hand_at[1]);
+            println(" m high");
+            name = ayatsuri_passed(&legs);
+        }
+        if (tick == 100) { ayatsuri_go_in_step(&legs, run, 0.4); }       # it runs, beginning with the foot that is next
+        if (tick == 300) { ayatsuri_go(&legs, 0, 0.3); }                 # and stands still
+    }
+    ayatsuri_play_drop(&legs);
+    ayatsuri_play_drop(&hand);
+    ayatsuri_pose_drop(&p);
+    ayatsuri_pose_drop(&q);
+    ayatsuri_drop(&r);
+    return 0;
+}
+
+var r = main();
+sys_exit_group(r);
