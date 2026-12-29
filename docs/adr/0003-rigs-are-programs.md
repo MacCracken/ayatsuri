@@ -1,6 +1,6 @@
 # 0003 — Rigs and movements are part of the model's program
 
-**Status**: Accepted
+**Status**: Accepted. For what a window makes, [0026](0026-programs-and-lists.md) has another form beside it, a list of steps
 **Date**: 2026-12-28
 
 ## Context
@@ -16,7 +16,7 @@ A rig is a few more calls in the same program, and so are its movements. ayatsur
 - **Positive** — A wider cart moves its rider's bones along.
 - **Positive** — Nothing to parse, and no second language to learn.
 - **Negative** — A change means compiling, about two seconds.
-- **Neutral** — A window with a timeline may need rigs as data. That is decided at the beginning of 0.5.0, together with katachi's and hada's same question ([roadmap](../development/roadmap.md), phase 6.1).
+- **Neutral** — A window with a timeline needs rigs as data. That was decided on 2026-12-29, together with katachi's and hada's same question ([ADR 0026](0026-programs-and-lists.md)).
 
 ## Alternatives considered
 

@@ -28,13 +28,13 @@ What a phase waits for that isn't in our hands. None of it is worked on from her
 | **W2** ✅ Move one vertex (R2) | katachi, its phase 4.1 | — | open since 2026-12-29, with W1: `katachi_vertex_to` |
 | **W3** The bend for angles under 1.41 mrad, and knees that bend one way (R6) | sharira, its 2.3 | nothing any more: 4.1 found a way to ask that keeps clear of it | planned there |
 | **W4** Feet that don't slide in every gait (R6) | sharira, its 2.4 | nothing any more: 4.2 found out what to tell it | planned there |
-| **W5** Is a model from the window a program, a list of edits, or both? | katachi, its phase 7.2, and hada, its 7.4 | 6.1 | open; one answer for all three |
-| **W6** The frontend's first window | a repository of its own | the end of 0.5.0 | not begun |
+| **W5** ✅ Is a model from the window a program, a list of edits, or both? | katachi, its phase 7.2, and hada, its 7.4 | — | both, since 2026-12-29, for all three: what is written is a program, and what the window makes is a list of steps ([ADR 0026](../adr/0026-programs-and-lists.md)) |
+| **W6** The frontend's first window | a repository of its own | nothing here: a program without a window stands in for it | not begun |
 | **W7** kiran in Cyrius | kiran's port | 0.6.0 | begun on 2026-12-29 |
 | **W8** Draw a bent model (R4) | soorat | 7.2 | not planned there |
 | **W9** ✅ A writer that carries numbers for each vertex (R3) | katachi 0.1.1 | — | open since 2026-12-29: katachi 0.1.2 has it, too |
 
-**What needs what here.** 0.5.0 waits for a decision (W5), and 0.6.0 for kiran's port (W7). It needs 0.4.0 and not 0.5.0.
+**What needs what here.** 0.5.0 waits for nothing, and 0.6.0 for kiran's port (W7).
 
 ## 0.1.0 — A rig, and movements in a file
 
@@ -120,21 +120,18 @@ For games, so all of it is in the first bundle, which has no katachi in it.
 
 The window is the first step of the frontend, in a repository of its own. katachi and hada have their halves of the same release. This is ayatsuri's.
 
-*Done when* the frontend turns a bone with the mouse, and the surface follows.
+*Done when* the frontend turns a bone with the mouse, and the surface follows. The frontend isn't begun (**W6**). Until it is, a program without a window stands in for it, as in hada: it gets what a mouse would tell it.
 
-- [ ] **6.1 A decision: rigs as data?** The window can't edit a program ([ADR 0003](../adr/0003-rigs-are-programs.md)). katachi and hada ask the same about models and textures, and there should be one answer.
-  - *Done when* the ADR is accepted.
-  - *Waits for* **W5**.
-- [ ] **6.2 One change, one call, and back.** A bone, a key and a weight, each changed by one call with numbers, which does nothing when it fails and can be taken back.
-  - *Done when* 10,000 random changes, all taken back in turn, leave the rig that was there, bit for bit; and changing a vertex's weight keeps its sum at 1.
-  - *Waits for* 6.1.
+- [x] **6.1 A decision: rigs as data?** (2026-12-29, [ADR 0026](../adr/0026-programs-and-lists.md)) What is written is a program, and what is made in the window is a list of steps, saved as CYML or TOML. That is hada's answer, too, and katachi's.
+- [ ] **6.2 One change, one call, and back.** Bones, movements, keys, marks and weights, each changed by one call with numbers, which does nothing when it fails and can be taken back. So does taking out, giving another name, and hanging a bone on another.
+  - *Done when* 10,000 random changes, all taken back in turn, leave at every step the rig that was there, bit for bit; and changing a vertex's weight keeps its sum at 1.
 - [ ] **6.3 A pose in memory within a frame**, without a file and without a command line.
   - *Done when* a mesh of 10,000 vertices is bent in less than 1/60 s on one core of the reference machine, with the bits of 1.3.
-  - *Waits for* 1.3.
-- [ ] **6.4 Handles.** One thing to pull that moves several bones: a hand that takes its arm along, a back that bends as one.
+- [ ] **6.4 Handles.** One thing to pull that moves several bones: a hand that takes its arm along, a back that bends as one, and a point of the surface that the mouse holds.
   - *Done when* each handle has a movement by keys that does the same, bit for bit, so that nothing which was made with a handle needs one to be played.
-  - *Waits for* 4.1 and 6.2.
-- [ ] **Release 0.5.0**, with **W6**
+- [ ] **6.5 The list as a file**: saved, read, and written out as a program.
+  - *Done when* the rig from the saved list is the one in the window, bit for bit, and so is the one from the written program; the same bytes come out on three targets; and a fuzzer has found no file that harms.
+- [ ] **Release 0.5.0**. After it ayatsuri waits for kiran's port, by the maintainer's word of 2026-12-29.
 
 ## 0.6.0 — In the engine
 

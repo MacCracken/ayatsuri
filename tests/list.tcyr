@@ -1,0 +1,80 @@
+# list.tcyr — what is changed by the list is taken back and done again, bit for bit.
+
+include "tests/model.cyr"
+include "tests/state.cyr"
+
+# 10,000 random changes to a rig and a surface, taken back one after the other, done again, and taken back once more.
+fn there_and_back() {
+    var r: AyatsuriRig;
+    var m: KatachiMesh;
+    var s: AyatsuriSkin;
+    var e: AyatsuriEdits;
+    ayatsuri_init(&r);
+    chain(&r, 3);
+    ayatsuri_mark(ayatsuri_clip(&r, "nod", 1.0), "k", 0.5);
+    katachi_init(&m);
+    tube(&m, 5, 6);
+    katachi_box(&m, "box", 1.0, 2.0, 0.5);
+    ayatsuri_skin(&s, &r, &m);
+    ayatsuri_bind(&s, AYATSURI_ALL, 1);
+    var first: AyatsuriBuf;
+    var now: AyatsuriBuf;
+    memset(&first, 0, sizeof(AyatsuriBuf));
+    memset(&now, 0, sizeof(AyatsuriBuf));
+    state(&r, &s, &first);
+    var steps = 10000;
+    var sums: *i64 = _ayatsuri_i64s(fl_alloc(16 * (steps + 1)));
+    state_sums(&first, sums);
+    ayatsuri_edits(&e, &r, &s);
+    var refused = 0;
+    var left = 0;
+    while (e.done < steps) {
+        var done = e.done;
+        var code = change(&e, &m);
+        state(&r, &s, &now);
+        if (code == AYATSURI_ERR_NONE) {
+            if (e.done == done + 1) { state_sums(&now, sums + 2 * e.done); }
+            continue;
+        }
+        refused = refused + 1;                       # then it is what it was
+        var is: i64[2];
+        state_sums(&now, &is);
+        if (is[0] != sums[2 * done] || is[1] != sums[2 * done + 1] || e.done != done) { left = left + 1; }
+    }
+    assert(refused > 300, "some are refused");
+    assert_eq(left, 0, "a change that is refused changes nothing");
+    var sum: f64 = 0.0;
+    assert_eq(wrong_holds(&s, &m, &sum), 0, "every vertex follows bones as it has to");
+    var wrong = 0;
+    for (var way = 0; way < 3; way = way + 1) {
+        for (var i = 0; i < steps; i = i + 1) {
+            if (way == 1) { wrong = wrong + (ayatsuri_edit_again(&e) != 0); }
+            else { wrong = wrong + (ayatsuri_edit_back(&e) != 0); }
+            var is: i64[2];
+            state(&r, &s, &now);
+            state_sums(&now, &is);
+            if (is[0] != sums[2 * e.done] || is[1] != sums[2 * e.done + 1]) { wrong = wrong + 1; }
+        }
+    }
+    assert_eq(e.done, 0, "all of them are taken back");
+    assert_eq(wrong, 0, "after each it is the rig that was there");
+    assert_eq(state_same(&now, &first), 1, "and in the end the first one, byte for byte");
+    ayatsuri_edits_drop(&e);
+    _ayatsuri_buf_drop(&first);
+    _ayatsuri_buf_drop(&now);
+    fl_free(sums);
+    ayatsuri_skin_drop(&s);
+    katachi_drop(&m);
+    ayatsuri_drop(&r);
+    return 0;
+}
+
+# Runs them.
+fn main() {
+    begin();
+    there_and_back();
+    return verdict();
+}
+
+var r = main();
+sys_exit_group(r);

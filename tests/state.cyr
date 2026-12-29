@@ -1,0 +1,208 @@
+# state.cyr — all that a rig, its movements and its skin say, as bytes: two of them are the same when these are. And
+# random changes by way of the list.
+
+# Adds n bytes from p.
+fn state_bytes(b: *AyatsuriBuf, p, n) {
+    if (n > 0) { memcpy(_ayatsuri_buf_add(b, n, 1), p, n); }
+    return 0;
+}
+
+# Adds a word.
+fn state_word(b: *AyatsuriBuf, x) {
+    store64(_ayatsuri_buf_add(b, 8, 1), x);
+    return 0;
+}
+
+# Adds a text with its end.
+fn state_text(b: *AyatsuriBuf, s: cstring) { return state_bytes(b, s, strlen(s) + 1); }
+
+# Adds a movement: its name, length, tracks with their keys, marks, and where it leads. The order of the tracks counts,
+# as it is that of a file.
+fn state_clip(b: *AyatsuriBuf, c: *AyatsuriClip) {
+    state_text(b, c.name);
+    var long: f64 = c.length;
+    state_bytes(b, &long, 8);
+    state_word(b, c.ease);
+    state_bytes(b, _ayatsuri_lead_at(c), 32);
+    var tracks: *AyatsuriBuf = _ayatsuri_tracks(c);
+    state_word(b, tracks.len);
+    for (var i = 0; i < tracks.len; i = i + 1) {
+        var t: *AyatsuriTrack = _ayatsuri_track_at(c, i);
+        var keys: *AyatsuriBuf = _ayatsuri_keys(t);
+        state_word(b, t.bone);
+        state_word(b, t.part);
+        state_word(b, keys.len);
+        state_bytes(b, keys.ptr, keys.len * sizeof(AyatsuriKey));
+    }
+    state_word(b, ayatsuri_marks(c));
+    for (var i = 1; i <= ayatsuri_marks(c); i = i + 1) {
+        var time: f64 = ayatsuri_mark_time(c, i);
+        state_text(b, ayatsuri_mark_name(c, i));
+        state_bytes(b, &time, 8);
+    }
+    return 0;
+}
+
+# All of it at `b`, which is emptied first. s: the skin, or 0.
+fn state(r: *AyatsuriRig, s: *AyatsuriSkin, b: *AyatsuriBuf) {
+    b.len = 0;
+    state_word(b, r.error);
+    state_word(b, ayatsuri_bones(r));
+    for (var k = 0; k < 3; k = k + 1) {
+        var wide: f64 = r.widest[k];
+        state_bytes(b, &wide, 8);
+    }
+    for (var id = 1; id <= ayatsuri_bones(r); id = id + 1) {
+        state_text(b, ayatsuri_bone_name(r, id));
+        state_word(b, ayatsuri_bone_parent(r, id));
+        state_bytes(b, _ayatsuri_given(r, id), 24);
+    }
+    state_word(b, ayatsuri_clips(r));
+    for (var i = 1; i <= ayatsuri_clips(r); i = i + 1) { state_clip(b, ayatsuri_clip_at(r, i)); }
+    if (s == 0) { return 0; }
+    state_word(b, s.error);
+    var holds: *AyatsuriBuf = _ayatsuri_holds(s);
+    var ends: *AyatsuriBuf = _ayatsuri_ends(s);
+    state_bytes(b, holds.ptr, holds.len * sizeof(AyatsuriHold));
+    state_word(b, ends.len);
+    return state_bytes(b, ends.ptr, ends.len * sizeof(AyatsuriEnd));
+}
+
+# Two sums over it that depend on every byte and its place, at `out`: FNV-1a with two primes.
+fn state_sums(b: *AyatsuriBuf, out: *i64) {
+    var x = 0xCBF29CE484222325;
+    var y = 0x9E3779B97F4A7C15;
+    for (var i = 0; i < b.len; i = i + 1) {
+        x = (x ^ load8(b.ptr + i)) * 0x100000001B3;
+        y = (y ^ load8(b.ptr + i)) * 0x5851F42D4C957F2D;
+        y = y ^ ((y >> 29) & 0x7FFFFFFFF);
+    }
+    out[0] = x;
+    out[1] = y;
+    return 0;
+}
+
+# 1 when the two are the same.
+fn state_same(a: *AyatsuriBuf, b: *AyatsuriBuf): i64 {
+    if (a.len != b.len) { return 0; }
+    return memeq(a.ptr, b.ptr, a.len) == 1;
+}
+
+var made_names = 0;
+
+# A name at `out`, 32 bytes: mostly a new one, sometimes one of a few.
+fn some_name(out, first) {
+    store8(out, first);
+    made_names = made_names + 1;
+    var n = made_names;
+    if (below(12) == 0) { n = below(6); }
+    fmt_int_buf(n, out + 1);
+    if (below(30) == 0) { memcpy(out, "\"a\\b\" \xC3\xA4\n#", 13); }
+    return 0;
+}
+
+# A time in the movement: often one of a few, so that keys meet.
+fn some_time(c: *AyatsuriClip): f64 {
+    if (below(30) == 0) { return odd(); }
+    if (below(2) == 0) { return c.length * f64_from(below(5)) / 4.0; }
+    return c.length * (within(0.5) + 0.5);
+}
+
+# One random change to the list: its error code. Mostly one that can be done.
+fn change(e: *AyatsuriEdits, m: *KatachiMesh): i64 {
+    var r: *AyatsuriRig = e.rig;
+    var name: u8[32];
+    var bones = ayatsuri_bones(r);
+    var id = 1 + below(bones + 1 - (bones > 0));
+    var next = 1 + below(bones + 1 - (bones > 0));
+    if (below(50) == 0) { id = below(bones + 3) - 1; }
+    if (below(9) == 0) { next = 0; }
+    var part = 1 + below(katachi_parts(m));
+    if (below(40) == 0) { part = below(katachi_parts(m) + 3) - 1; }
+    var c: *AyatsuriClip = ayatsuri_clip_at(r, 1 + below(ayatsuri_clips(r) + 1));
+    var k = below(100);
+    if (k < 8 || bones < 3) {
+        if (bones > 60) { return ayatsuri_edit_bone_remove(e, id); }
+        some_name(&name, 98);
+        return ayatsuri_edit_bone(e, &name, next * (bones > 0), within(2.0), within(2.0), odd());
+    }
+    if (k < 14) { return ayatsuri_edit_bone_to(e, id, within(2.0), within(2.0), odd()); }
+    if (k < 18) {
+        some_name(&name, 98);
+        return ayatsuri_edit_bone_rename(e, id, &name);
+    }
+    if (k < 22) { return ayatsuri_edit_bone_hang(e, id, next); }
+    if (k < 26) { return ayatsuri_edit_bone_remove(e, id); }
+    if (k < 29 || c == 0) {
+        some_name(&name, 109);
+        return ayatsuri_edit_clip(e, &name, 0.2 + f64_abs(within(2.0)));
+    }
+    if (k < 31) {
+        some_name(&name, 109);
+        return ayatsuri_edit_clip_rename(e, c, &name);
+    }
+    if (k < 33) { return ayatsuri_edit_clip_lasts(e, c, 0.2 + f64_abs(within(2.0))); }
+    if (k < 35) { return ayatsuri_edit_clip_remove(e, c); }
+    var of = below(3);
+    var time: f64 = some_time(c);
+    if (k < 52) {
+        var x: f64 = within(1.0);
+        var y: f64 = within(1.0);
+        var z: f64 = odd();
+        if (of == AYATSURI_SIZE) { x = 0.5 + f64_abs(x); y = 0.5 + f64_abs(y); z = 0.5 + f64_abs(z); }
+        return ayatsuri_edit_key(e, c, id, time, of, x, y, z, within(360.0), below(5));
+    }
+    if (k < 68) {                                    # at a key that is there, when there is one
+        var tracks: *AyatsuriBuf = _ayatsuri_tracks(c);
+        if (tracks.len > 0) {
+            var t: *AyatsuriTrack = _ayatsuri_track_at(c, below(tracks.len));
+            var keys: *AyatsuriBuf = _ayatsuri_keys(t);
+            var key: *AyatsuriKey = _ayatsuri_key_at(t, below(keys.len));
+            id = t.bone;
+            of = t.part;
+            time = f32_to(key.time);
+        }
+        if (k < 58) { return ayatsuri_edit_key_when(e, c, id, time, of, some_time(c)); }
+        if (k < 62) { return ayatsuri_edit_key_ease(e, c, id, time, of, below(5)); }
+        return ayatsuri_edit_key_remove(e, c, id, time, of);
+    }
+    if (k < 72) {
+        some_name(&name, 107);
+        store64(&name + 1, 0);                       # few names, so that some come twice
+        store8(&name, 107 + below(3));
+        return ayatsuri_edit_mark(e, c, &name, time);
+    }
+    if (k < 75) {
+        var i = 1 + below(ayatsuri_marks(c) + 1);
+        if (ayatsuri_mark_name(c, i) == 0) { return ayatsuri_edit_mark_remove(e, c, "none", time); }
+        return ayatsuri_edit_mark_remove(e, c, ayatsuri_mark_name(c, i), ayatsuri_mark_time(c, i));
+    }
+    if (k < 77) { return ayatsuri_edit_lead(e, c, within(2.0), 0.0, odd(), within(90.0)); }
+    if (k < 80) {
+        if (below(3) == 0) { part = AYATSURI_ALL; }
+        return ayatsuri_edit_bind(e, part, id);
+    }
+    var from: f64[4];
+    var to: f64[3];
+    put(&from, within(1.0), within(1.0), within(1.0));
+    put(&to, within(1.0), within(1.0), within(1.0));
+    if (k < 88) { return ayatsuri_edit_run(e, part, id, next, &from, &to); }
+    var vertices: i64[8];
+    var weights: f64[8];
+    var many = katachi_part_vertices(m, part);
+    if (many < 1) { many = 1; }                      # there is no such part
+    for (var i = 0; i < 8; i = i + 1) {
+        vertices[i] = below(many + (below(60) == 0));
+        weights[i] = f64_abs(within(1.0));
+        if (below(8) == 0) { weights[i] = f64_from(below(2)); }
+        if (below(200) == 0) { weights[i] = odd(); }
+    }
+    if (k < 95) { return ayatsuri_edit_weights(e, part, id, 1 + below(8), &vertices, &weights); }
+    if (k < 98) {
+        var ids: i64[8];
+        for (var i = 0; i < 8; i = i + 1) { ids[i] = 1 + (id + i) % bones; }
+        return ayatsuri_edit_vertex(e, part, vertices[0], 1 + below(4), &ids, &weights);
+    }
+    if (k < 99) { return ayatsuri_edit_bone_end(e, id, within(2.0), within(2.0), within(2.0)); }
+    return ayatsuri_edit_bone_cold(e, id);
+}

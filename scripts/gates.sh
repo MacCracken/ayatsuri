@@ -195,6 +195,8 @@ samples() {
     cyrius build --features rig "$@" tests/play.cyr "$dir.play.exe" > "$dir.log" 2>&1 || { tail -5 "$dir.log"; return 1; }
     ! grep 'warning:' "$dir.log" || return 1
     person "$dir" "$how" "$@" || return 1
+    window "$dir" "$how" "$@" || return 1
+    lists "$dir" "$how" "$@" || return 1
     mkdir -p "$dir/play"
     # shellcheck disable=SC2086 # nothing, or a command
     (cd "$dir/play" && $how "../../$(basename "$dir").play.exe") > "$dir.said" 2>&1 || { cat "$dir.said"; echo "the person who walks"; return 1; }
@@ -250,6 +252,34 @@ person() {
     local ORDERS=("")
     sample "$1" "$2" person "${@:3}"
 }
+# What stands in for a window: the same.
+window() {
+    local ORDERS=("")
+    sample "$1" "$2" window "${@:3}"
+}
+# What a window saves: a list of random changes as CYML, as TOML and as a program. The first two are read again here.
+lists() { # lists <dir> <how to run> [flags...]
+    local dir=$1 how=$2 one
+    shift 2
+    mkdir -p "$dir/lists"
+    cyrius build --features rig "$@" tests/lists.cyr "$dir.lists.exe" > "$dir.log" 2>&1 || { tail -5 "$dir.log"; return 1; }
+    ! grep 'warning:' "$dir.log" || return 1
+    for one in "" "random.cyml cyml.state" "random.toml toml.state"; do
+        # shellcheck disable=SC2086 # the options are words
+        (cd "$dir/lists" && $how "../../$(basename "$dir").lists.exe" $one) > "$dir.said" 2>&1 || { cat "$dir.said"; echo "lists $one"; return 1; }
+    done
+    for one in cyml toml; do cmp "$dir/lists/random.state" "$dir/lists/$one.state" || { echo "random.$one makes another rig"; return 1; }; done
+}
+# The third is compiled here, on this machine, and makes the same rig.
+written() { # written <dir>
+    local dir=$1 made=$OUT/files/written
+    cyrius fmt --check "$dir/lists/random.cyr" > /dev/null 2>&1 || { echo "format of random.cyr"; return 1; }
+    sed -e "/^fn written(/{r $dir/lists/random.cyr" -e 'd}' tests/lists.cyr > "$made.cyr"
+    cyrius build --features rig "$made.cyr" "$made" > "$dir.log" 2>&1 || { tail -5 "$dir.log"; return 1; }
+    ! grep 'warning:' "$dir.log" || return 1
+    "$made" - "$made.state" && cmp "$dir/lists/random.state" "$made.state" || { echo "random.cyr makes another rig"; return 1; }
+    echo "a list of $(grep -c '^\[\[entries\]\]$' "$dir/lists/random.cyml") random changes makes the same rig as CYML, as TOML and as a program"
+}
 # What these files have to be, and what the commands refuse.
 commands_right() { # commands_right <dir>, on this machine
     local dir=$1 i one exe
@@ -260,6 +290,8 @@ commands_right() { # commands_right <dir>, on this machine
     diff docs/examples/models/arm.out "$dir/arm.out" || { echo "what the arm says"; return 1; }
     diff docs/examples/models/horse.out "$dir/horse.out" || { echo "what the horse says"; return 1; }
     diff docs/examples/models/person.out "$dir/person.out" || { echo "what the person says"; return 1; }
+    diff docs/examples/models/window.out "$dir/window.out" || { echo "what the window says"; return 1; }
+    written "$dir" || return 1
     diff tests/broken.out "$dir/broken.out" || { echo "what check says about a broken rig"; return 1; }
     # katachi's own cart, as it is in its release, has the rider twice: the two ends of the movement have to be those.
     grep -v '^include "src/lib.cyr"' "${CYRIUS_HOME:-$HOME/.cyrius}/deps/katachi/$(sed -n '/^\[deps.katachi\]/,/^$/s/^tag = "\(.*\)"/\1/p' cyrius.cyml)/examples/cart.cyr" \
@@ -309,7 +341,7 @@ part_files() {
     ! grep 'warning:' "$OUT/files/read.log" || bad "warnings in the reader with soorat"
     (cd "$OUT/files/elf" && for t in *.txt; do echo "${t%.txt}"; done | xargs ../../../../tests/soorat/build/read) || bad "what soorat reads"
     if [ -z "$validator" ]; then skip gltf_validator; return; fi
-    for t in "$OUT"/files/elf/*.glb "$OUT"/files/elf/cart/*.glb "$OUT"/files/elf/cart/film/*.glb "$OUT"/files/elf/arm/*.glb "$OUT"/files/elf/horse/*.glb "$OUT"/files/elf/play/*.glb "$OUT"/files/elf/person/*.glb; do
+    for t in "$OUT"/files/elf/*.glb "$OUT"/files/elf/cart/*.glb "$OUT"/files/elf/cart/film/*.glb "$OUT"/files/elf/arm/*.glb "$OUT"/files/elf/horse/*.glb "$OUT"/files/elf/play/*.glb "$OUT"/files/elf/person/*.glb "$OUT"/files/elf/window/*.glb; do
         "$validator" -o "$t" > "$t.json" 2> /dev/null || bad "Khronos's validator on $t"
         grep -q '"numErrors": 0' "$t.json" && grep -q '"numWarnings": 0' "$t.json" || bad "Khronos's validator on $t"
     done

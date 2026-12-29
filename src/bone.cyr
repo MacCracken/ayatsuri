@@ -90,6 +90,22 @@ fn _ayatsuri_near(x: f64): i64 {
     return x >= -far && x <= far;
 }
 
+# Makes the grid of the rig wide enough for bone `id`, which is there: for its place and for the way from its parent.
+fn _ayatsuri_wide(r: *AyatsuriRig, id): i64 {
+    var parent = ayatsuri_bone_parent(r, id);
+    var at: *f64 = _ayatsuri_given(r, id);
+    for (var k = 0; k < 3; k = k + 1) {
+        var way: f64 = 0.0;
+        if (parent != 0) {
+            var from: *f64 = _ayatsuri_given(r, parent);
+            way = f64_abs(at[k] - from[k]);
+        }
+        if (f64_abs(at[k]) > way) { way = f64_abs(at[k]); }
+        if (way > r.widest[k]) { r.widest[k] = way; }
+    }
+    return 0;
+}
+
 # Adds a bone called `name` that begins at (x, y, z) and hangs on the bone `parent`, or on none when that is 0: its
 # number, or 0 when it is refused.
 fn ayatsuri_bone(r: *AyatsuriRig, name: cstring, parent, x: f64, y: f64, z: f64): i64 {
@@ -114,16 +130,7 @@ fn ayatsuri_bone(r: *AyatsuriRig, name: cstring, parent, x: f64, y: f64, z: f64)
     a.x = x;
     a.y = y;
     a.z = z;
-    var at: *f64 = _ayatsuri_given(r, ayatsuri_bones(r));
-    for (var k = 0; k < 3; k = k + 1) {
-        var way: f64 = 0.0;
-        if (parent != 0) {
-            var from: *f64 = _ayatsuri_given(r, parent);
-            way = f64_abs(at[k] - from[k]);
-        }
-        if (f64_abs(at[k]) > way) { way = f64_abs(at[k]); }
-        if (way > r.widest[k]) { r.widest[k] = way; }
-    }
+    _ayatsuri_wide(r, ayatsuri_bones(r));
     return ayatsuri_bones(r);
 }
 

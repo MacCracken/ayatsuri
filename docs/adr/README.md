@@ -46,3 +46,4 @@ Decisions about ayatsuri — what we chose, the context, and the consequences we
 | [0023](0023-the-middle-of-turns-is-even.md) | The middle of several turns is the even one | — |
 | [0024](0024-a-fade-plays-one-movement.md) | A fade plays one movement, and what differs dies out | — |
 | [0025](0025-time-is-a-long-sum-and-steps-lie-between-marks.md) | Time is a long sum, and a figure is somewhere between two marks | D9 |
+| [0026](0026-programs-and-lists.md) | A rig is written as a program, or made in a window as a list | D4 |

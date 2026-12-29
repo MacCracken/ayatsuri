@@ -1,0 +1,379 @@
+# program.cyr — the list of steps as a program in Cyrius, to go on with by hand (ADR 0026). There is no way back.
+#
+#     ayatsuri_edits_program(&e, "arm_rig.cyr", "arm_rig");
+#
+# writes a function arm_rig(r, s), which a model calls when its parts are made. Each step is the call that it stands
+# for, with the same numbers to the last bit, so the rig is the one that was in the window. Handles have left keys, and
+# aren't in it.
+
+# What is being written: the text so far. known: which of the names below hold, as bits, and `said` which were declared
+# in this function already. names: what they stand for.
+struct AyatsuriProgram { g: AyatsuriGlb; b: AyatsuriBuf; known; said; names: i64[4]; }
+
+fn _ayatsuri_program_g(w: *AyatsuriProgram): *AyatsuriGlb { return w; }
+fn _ayatsuri_program_b(w: *AyatsuriProgram): *AyatsuriBuf { var p = w; return p + offsetof(AyatsuriProgram, b); }
+
+# Adds a text.
+fn _ayatsuri_code(w: *AyatsuriProgram, s: cstring): i64 {
+    return _ayatsuri_say(_ayatsuri_program_g(w), _ayatsuri_program_b(w), s);
+}
+
+# Adds a whole number.
+fn _ayatsuri_code_int(w: *AyatsuriProgram, n): i64 {
+    return _ayatsuri_say_int(_ayatsuri_program_g(w), _ayatsuri_program_b(w), "", n);
+}
+
+# Adds a number with all its digits and a point, and `after` behind it: a literal of Cyrius has no exponent.
+fn _ayatsuri_code_number(w: *AyatsuriProgram, x: f64, after: cstring): i64 {
+    var t: u8[2048];                                 # the smallest one has 1,077 digits at most, and here fewer
+    var n = fmt_float_display_buf(x, &t);
+    _ayatsuri_put_bytes(_ayatsuri_program_g(w), _ayatsuri_program_b(w), &t, n);
+    var point = 0;
+    for (var i = 0; i < n; i = i + 1) { point = point + (load8(&t + i) == 46); }
+    if (point == 0) { _ayatsuri_code(w, ".0"); }
+    return _ayatsuri_code(w, after);
+}
+
+# Adds the `n` numbers at x, with a comma after each.
+fn _ayatsuri_code_numbers(w: *AyatsuriProgram, x: *f64, n): i64 {
+    for (var i = 0; i < n; i = i + 1) { _ayatsuri_code_number(w, x[i], ", "); }
+    return 0;
+}
+
+# Adds a text in quotes, as Cyrius has it.
+fn _ayatsuri_code_text(w: *AyatsuriProgram, s: cstring): i64 {
+    var t: u8[8];
+    _ayatsuri_code(w, "\"");
+    for (var i = 0; load8(s + i) != 0; i = i + 1) {
+        var c = load8(s + i);
+        memset(&t, 0, 8);
+        store8(&t, c);
+        if (c == 34 || c == 92) {
+            store8(&t, 92);
+            store8(&t + 1, c);
+        }
+        if (c < 32 || c == 127) {
+            store8(&t, 92);
+            store8(&t + 1, 120);
+            store8(&t + 2, load8("0123456789abcdef" + (c >> 4)));
+            store8(&t + 3, load8("0123456789abcdef" + (c & 15)));
+        }
+        _ayatsuri_code(w, &t);
+    }
+    return _ayatsuri_code(w, "\"");
+}
+
+# Which of the names of the written function is what: a bone, another bone, a movement, a part, and another part.
+enum AyatsuriProgramName {
+    _AYATSURI_SAYS_ID = 0;
+    _AYATSURI_SAYS_TO = 1;
+    _AYATSURI_SAYS_C = 2;
+    _AYATSURI_SAYS_PART = 3;
+}
+
+# Lets the variable `which` stand for what is called `name`, unless it does already.
+fn _ayatsuri_code_let(w: *AyatsuriProgram, which, name: cstring): i64 {
+    var bit = 1 << which;
+    if ((w.known & bit) != 0 && w.names[which] != 0) { if (streq(w.names[which], name) == 1) { return 0; } }
+    w.known = w.known | bit;
+    w.names[which] = name;
+    _ayatsuri_code(w, "    ");
+    if ((w.said & bit) == 0) { _ayatsuri_code(w, "var "); }
+    if (which == _AYATSURI_SAYS_ID) { _ayatsuri_code(w, "id"); }
+    if (which == _AYATSURI_SAYS_TO) { _ayatsuri_code(w, "to"); }
+    if (which == _AYATSURI_SAYS_C) { _ayatsuri_code(w, "c"); }
+    if (which == _AYATSURI_SAYS_PART) { _ayatsuri_code(w, "part"); }
+    if ((w.said & bit) == 0 && which == _AYATSURI_SAYS_C) { _ayatsuri_code(w, ": *AyatsuriClip"); }
+    w.said = w.said | bit;
+    if (which == _AYATSURI_SAYS_C) { _ayatsuri_code(w, " = ayatsuri_clip_find(r, "); }
+    elif (which == _AYATSURI_SAYS_PART) { _ayatsuri_code(w, " = katachi_part_find(s.mesh, "); }
+    else { _ayatsuri_code(w, " = ayatsuri_find(r, "); }
+    _ayatsuri_code_text(w, name);
+    return _ayatsuri_code(w, ");\n");
+}
+
+# What names the part of a step in a call: the variable, or its number.
+fn _ayatsuri_code_part(w: *AyatsuriProgram, t: *AyatsuriStep): i64 {
+    if (t.texts[_AYATSURI_PART_] != 0) { return _ayatsuri_code(w, "part"); }
+    if (t.part == AYATSURI_ALL) { return _ayatsuri_code(w, "AYATSURI_ALL"); }
+    return _ayatsuri_code_int(w, t.part);
+}
+
+# Adds the constant for a part of a bone.
+fn _ayatsuri_code_what(w: *AyatsuriProgram, what, after: cstring): i64 {
+    if (what == AYATSURI_MOVE) { _ayatsuri_code(w, "AYATSURI_MOVE"); }
+    if (what == AYATSURI_TURN) { _ayatsuri_code(w, "AYATSURI_TURN"); }
+    if (what == AYATSURI_SIZE) { _ayatsuri_code(w, "AYATSURI_SIZE"); }
+    return _ayatsuri_code(w, after);
+}
+
+# Adds the constant for an easing, and the end of the call.
+fn _ayatsuri_code_ease(w: *AyatsuriProgram, ease): i64 {
+    if (ease == AYATSURI_EVEN) { _ayatsuri_code(w, "AYATSURI_EVEN"); }
+    if (ease == AYATSURI_SOFT) { _ayatsuri_code(w, "AYATSURI_SOFT"); }
+    if (ease == AYATSURI_SOFT_START) { _ayatsuri_code(w, "AYATSURI_SOFT_START"); }
+    if (ease == AYATSURI_SOFT_END) { _ayatsuri_code(w, "AYATSURI_SOFT_END"); }
+    if (ease == AYATSURI_HOLD) { _ayatsuri_code(w, "AYATSURI_HOLD"); }
+    return _ayatsuri_code(w, ");\n");
+}
+
+# Adds a step about a bone itself.
+fn _ayatsuri_code_bone(w: *AyatsuriProgram, t: *AyatsuriStep): i64 {
+    var x: *f64 = _ayatsuri_step_x(t);
+    var other = t.texts[_AYATSURI_OTHER];
+    if (other != 0) { _ayatsuri_code_let(w, _AYATSURI_SAYS_TO, other); }
+    if (t.kind == AYATSURI_STEP_BONE) {
+        _ayatsuri_code(w, "    ayatsuri_bone(r, ");
+        _ayatsuri_code_text(w, t.texts[_AYATSURI_NAME_]);
+        if (other != 0) { _ayatsuri_code(w, ", to, "); } else { _ayatsuri_code(w, ", 0, "); }
+    } else { _ayatsuri_code_let(w, _AYATSURI_SAYS_ID, t.texts[_AYATSURI_BONE_]); }
+    if (t.kind == AYATSURI_STEP_BONE_TO) { _ayatsuri_code(w, "    ayatsuri_bone_to(r, id, "); }
+    if (t.kind == AYATSURI_STEP_END) { _ayatsuri_code(w, "    ayatsuri_end(s, id, "); }
+    if (t.kind == AYATSURI_STEP_BONE || t.kind == AYATSURI_STEP_BONE_TO || t.kind == AYATSURI_STEP_END) {
+        _ayatsuri_code_numbers(w, x, 2);
+        return _ayatsuri_code_number(w, x[2], ");\n");
+    }
+    if (t.kind == AYATSURI_STEP_COLD) { return _ayatsuri_code(w, "    ayatsuri_cold(s, id);\n"); }
+    if (t.kind == AYATSURI_STEP_BONE_NAME) {
+        _ayatsuri_code(w, "    ayatsuri_bone_rename(r, id, ");
+        _ayatsuri_code_text(w, t.texts[_AYATSURI_NAME_]);
+        _ayatsuri_code(w, ");\n");
+    }
+    if (t.kind == AYATSURI_STEP_BONE_REMOVE) { _ayatsuri_code(w, "    ayatsuri_bone_remove(r, s, id);\n"); }
+    if (t.kind == AYATSURI_STEP_BONE_PARENT) {
+        _ayatsuri_code(w, "    ayatsuri_bone_hang(r, s, id, ");
+        if (other != 0) { _ayatsuri_code(w, "to);\n"); } else { _ayatsuri_code(w, "0);\n"); }
+    }
+    w.known = w.known & 12;                          # bones have other numbers or names now
+    return 0;
+}
+
+# Adds a step about a movement as a whole, its marks, or where it leads.
+fn _ayatsuri_code_clip(w: *AyatsuriProgram, t: *AyatsuriStep): i64 {
+    var x: *f64 = _ayatsuri_step_x(t);
+    if (t.kind == AYATSURI_STEP_MOVEMENT) {
+        _ayatsuri_code(w, "    ayatsuri_clip(r, ");
+        _ayatsuri_code_text(w, t.texts[_AYATSURI_NAME_]);
+        _ayatsuri_code(w, ", ");
+        return _ayatsuri_code_number(w, x[0], ");\n");
+    }
+    _ayatsuri_code_let(w, _AYATSURI_SAYS_C, t.texts[_AYATSURI_CLIP_]);
+    if (t.kind == AYATSURI_STEP_MOVEMENT_LASTS) {
+        _ayatsuri_code(w, "    ayatsuri_clip_lasts(c, ");
+        return _ayatsuri_code_number(w, x[0], ");\n");
+    }
+    if (t.kind == AYATSURI_STEP_LEAD) {
+        _ayatsuri_code(w, "    ayatsuri_lead(c, ");
+        _ayatsuri_code_numbers(w, x, 3);
+        return _ayatsuri_code_number(w, x[3], ");\n");
+    }
+    if (t.kind == AYATSURI_STEP_MARK || t.kind == AYATSURI_STEP_MARK_REMOVE) {
+        if (t.kind == AYATSURI_STEP_MARK) { _ayatsuri_code(w, "    ayatsuri_mark(c, "); }
+        else { _ayatsuri_code(w, "    ayatsuri_mark_remove(c, "); }
+        _ayatsuri_code_text(w, t.texts[_AYATSURI_NAME_]);
+        _ayatsuri_code(w, ", ");
+        return _ayatsuri_code_number(w, x[4], ");\n");
+    }
+    w.known = w.known & 11;                          # the movement has another name now, or is gone
+    if (t.kind == AYATSURI_STEP_MOVEMENT_REMOVE) { return _ayatsuri_code(w, "    ayatsuri_clip_remove(c);\n"); }
+    _ayatsuri_code(w, "    ayatsuri_clip_rename(c, ");
+    _ayatsuri_code_text(w, t.texts[_AYATSURI_NAME_]);
+    return _ayatsuri_code(w, ");\n");
+}
+
+# Adds a step about a key.
+fn _ayatsuri_code_key(w: *AyatsuriProgram, t: *AyatsuriStep): i64 {
+    var x: *f64 = _ayatsuri_step_x(t);
+    _ayatsuri_code_let(w, _AYATSURI_SAYS_C, t.texts[_AYATSURI_CLIP_]);
+    _ayatsuri_code_let(w, _AYATSURI_SAYS_ID, t.texts[_AYATSURI_BONE_]);
+    if (t.kind == AYATSURI_STEP_KEY) { _ayatsuri_code(w, "    ayatsuri_key_set(c, id, "); }
+    if (t.kind == AYATSURI_STEP_KEY_WHEN) { _ayatsuri_code(w, "    ayatsuri_key_when(c, id, "); }
+    if (t.kind == AYATSURI_STEP_KEY_EASE) { _ayatsuri_code(w, "    ayatsuri_key_ease(c, id, "); }
+    if (t.kind == AYATSURI_STEP_KEY_REMOVE) { _ayatsuri_code(w, "    ayatsuri_key_remove(c, id, "); }
+    _ayatsuri_code_number(w, x[4], ", ");
+    if (t.kind == AYATSURI_STEP_KEY_REMOVE) { return _ayatsuri_code_what(w, t.what, ");\n"); }
+    if (t.kind == AYATSURI_STEP_KEY) {               # its numbers have a line of their own
+        _ayatsuri_code_what(w, t.what, ",\n      ");
+        _ayatsuri_code_numbers(w, x, 4);
+    } else { _ayatsuri_code_what(w, t.what, ", "); }
+    if (t.kind == AYATSURI_STEP_KEY_WHEN) { return _ayatsuri_code_number(w, x[5], ");\n"); }
+    return _ayatsuri_code_ease(w, t.ease);
+}
+
+# Adds a line that puts the number i of the array `name` to what is behind it.
+fn _ayatsuri_code_element(w: *AyatsuriProgram, name: cstring, i): i64 {
+    _ayatsuri_code(w, "    ");
+    _ayatsuri_code(w, name);
+    _ayatsuri_code(w, "[");
+    _ayatsuri_code_int(w, i);
+    return _ayatsuri_code(w, "] = ");
+}
+
+# Adds a step about what the surface follows.
+fn _ayatsuri_code_bind(w: *AyatsuriProgram, t: *AyatsuriStep): i64 {
+    var x: *f64 = _ayatsuri_step_x(t);
+    if (t.texts[_AYATSURI_PART_] != 0) { _ayatsuri_code_let(w, _AYATSURI_SAYS_PART, t.texts[_AYATSURI_PART_]); }
+    if (t.texts[_AYATSURI_BONE_] != 0) { _ayatsuri_code_let(w, _AYATSURI_SAYS_ID, t.texts[_AYATSURI_BONE_]); }
+    if (t.kind == AYATSURI_STEP_WARM) {
+        _ayatsuri_code(w, "    ayatsuri_bind_warm(s, ");
+        _ayatsuri_code_part(w, t);
+        return _ayatsuri_code(w, ");\n");
+    }
+    if (t.kind == AYATSURI_STEP_LIKE) {
+        _ayatsuri_code(w, "    ayatsuri_bind_like(s, ");
+        _ayatsuri_code_part(w, t);
+        _ayatsuri_code(w, ", ");
+        if (t.texts[_AYATSURI_BODY_] == 0) { _ayatsuri_code_int(w, t.body); }
+        else {
+            _ayatsuri_code(w, "katachi_part_find(s.mesh, ");
+            _ayatsuri_code_text(w, t.texts[_AYATSURI_BODY_]);
+            _ayatsuri_code(w, ")");
+        }
+        return _ayatsuri_code(w, ");\n");
+    }
+    if (t.kind == AYATSURI_STEP_BIND) {
+        _ayatsuri_code(w, "    ayatsuri_bind(s, ");
+        _ayatsuri_code_part(w, t);
+        return _ayatsuri_code(w, ", id);\n");
+    }
+    if (t.kind == AYATSURI_STEP_WEIGHTS) {
+        var strokes: *AyatsuriBuf = _ayatsuri_strokes(t);
+        for (var i = 0; i < strokes.len; i = i + 1) {
+            var one: *AyatsuriStroke = _ayatsuri_stroke_at(t, i);
+            _ayatsuri_code(w, "    ayatsuri_bind_weight(s, ");
+            _ayatsuri_code_part(w, t);
+            _ayatsuri_code(w, ", ");
+            _ayatsuri_code_int(w, one.vertex);
+            _ayatsuri_code(w, ", id, ");
+            _ayatsuri_code_number(w, one.weight, ");\n");
+        }
+        return 0;
+    }
+    if (t.kind == AYATSURI_STEP_RUN) {
+        _ayatsuri_code_let(w, _AYATSURI_SAYS_TO, t.texts[_AYATSURI_OTHER]);
+        for (var i = 0; i < 6; i = i + 1) {
+            if (i < 3) { _ayatsuri_code_element(w, "from", i); } else { _ayatsuri_code_element(w, "until", i - 3); }
+            _ayatsuri_code_number(w, x[i], ";\n");
+        }
+        _ayatsuri_code(w, "    ayatsuri_bind_run(s, ");
+        _ayatsuri_code_part(w, t);
+        return _ayatsuri_code(w, ", id, to, &from, &until);\n");
+    }
+    for (var i = 0; i < t.many; i = i + 1) {
+        _ayatsuri_code_element(w, "ids", i);
+        _ayatsuri_code(w, "ayatsuri_find(r, ");
+        _ayatsuri_code_text(w, t.texts[_AYATSURI_MORE_ + i]);
+        _ayatsuri_code(w, ");\n");
+        _ayatsuri_code_element(w, "shares", i);
+        _ayatsuri_code_number(w, x[i], ";\n");
+    }
+    _ayatsuri_code(w, "    ayatsuri_bind_vertex(s, ");
+    _ayatsuri_code_part(w, t);
+    _ayatsuri_code(w, ", ");
+    _ayatsuri_code_int(w, t.vertex);
+    _ayatsuri_code(w, ", ");
+    _ayatsuri_code_int(w, t.many);
+    return _ayatsuri_code(w, ", &ids, &shares);\n");
+}
+
+# Adds the note of a step as comments, a line each.
+fn _ayatsuri_code_note(w: *AyatsuriProgram, note: cstring): i64 {
+    if (note == 0) { return 0; }
+    var i = 0;
+    while (load8(note + i) != 0) {
+        var n = 0;
+        while (load8(note + i + n) != 0 && load8(note + i + n) != 10) { n = n + 1; }
+        _ayatsuri_code(w, "    # ");
+        for (var k = i; k < i + n; k = k + 1) {      # without what would end the line for some
+            if (load8(note + k) < 32) { continue; }
+            _ayatsuri_put_bytes(_ayatsuri_program_g(w), _ayatsuri_program_b(w), note + k, 1);
+        }
+        _ayatsuri_code(w, "\n");
+        i = i + n + (load8(note + i + n) == 10);
+    }
+    return 0;
+}
+
+# 1 when `name` can be that of a function: letters, digits and `_`, and no digit first.
+fn _ayatsuri_is_function(name: cstring): i64 {
+    if (name == 0 || load8(name) == 0) { return 0; }
+    for (var i = 0; load8(name + i) != 0; i = i + 1) {
+        var c = load8(name + i);
+        var letter = (c >= 97 && c <= 122) || (c >= 65 && c <= 90) || c == 95;
+        if (letter == 0 && (i == 0 || c < 48 || c > 57)) { return 0; }
+    }
+    return 1;
+}
+
+# How many steps one function of a written program has at most: a compiler's room for one isn't endless.
+const _AYATSURI_PROGRAM_STEPS = 100;
+
+# Adds the head of a function: the name with `_part` and a number behind it, or without for 0.
+fn _ayatsuri_code_head(w: *AyatsuriProgram, name: cstring, part): i64 {
+    w.known = 0;
+    w.said = 0;
+    _ayatsuri_code(w, "fn ");
+    _ayatsuri_code(w, name);
+    if (part > 0) {
+        _ayatsuri_code(w, "_part");
+        _ayatsuri_code_int(w, part);
+    }
+    return _ayatsuri_code(w, "(r: *AyatsuriRig, s: *AyatsuriSkin): i64 {\n");
+}
+
+# Writes the steps that are done to the file `path` as a program: a function `name` that takes the rig and the skin, or
+# 0 for none, and gives an error code. It is replaced whole or not at all. An error code, which the list keeps.
+fn ayatsuri_edits_program(e: *AyatsuriEdits, path: cstring, name: cstring): i64 {
+    if (_ayatsuri_is_function(name) == 0) { return _ayatsuri_edits_say(e, AYATSURI_ERR_NAME, name); }
+    var w: AyatsuriProgram;
+    memset(&w, 0, sizeof(AyatsuriProgram));
+    _ayatsuri_code(&w, "# ");
+    _ayatsuri_code(&w, name);
+    _ayatsuri_code(&w, " — bones and movements that were made in a window, written out by ayatsuri as a program.\n");
+    var parts = (e.done + _AYATSURI_PROGRAM_STEPS - 1) / _AYATSURI_PROGRAM_STEPS;
+    for (var part = 1; part <= parts; part = part + 1) {
+        var from = (part - 1) * _AYATSURI_PROGRAM_STEPS;
+        var runs = 0;
+        var vertices = 0;
+        _ayatsuri_code(&w, "\n# Steps ");
+        _ayatsuri_code_int(&w, from + 1);
+        _ayatsuri_code(&w, " and on. An error code.\n");
+        _ayatsuri_code_head(&w, name, part);
+        for (var i = from; i < e.done && i < from + _AYATSURI_PROGRAM_STEPS; i = i + 1) {
+            var t: *AyatsuriStep = _ayatsuri_step_at(e, i);
+            var sort = _ayatsuri_step_sort(t.kind);
+            _ayatsuri_code_note(&w, t.texts[_AYATSURI_NOTE_]);
+            if (t.kind == AYATSURI_STEP_RUN && runs == 0) {
+                _ayatsuri_code(&w, "    var from: f64[3];\n    var until: f64[3];\n");
+                runs = 1;
+            }
+            if (t.kind == AYATSURI_STEP_VERTEX && vertices == 0) {
+                _ayatsuri_code(&w, "    var ids: i64[4];\n    var shares: f64[4];\n");
+                vertices = 1;
+            }
+            if (sort == 1) { _ayatsuri_code_bone(&w, t); }
+            if (sort == 2) { _ayatsuri_code_clip(&w, t); }
+            if (sort == 3) { _ayatsuri_code_key(&w, t); }
+            if (sort == 4) { _ayatsuri_code_bind(&w, t); }
+        }
+        _ayatsuri_code(&w, "    return ayatsuri_error(r);\n}\n");
+    }
+    _ayatsuri_code(&w, "\n# Gives the rig its bones and movements, and the skin what it follows. An error code.\n");
+    _ayatsuri_code_head(&w, name, 0);
+    for (var part = 1; part <= parts; part = part + 1) {
+        _ayatsuri_code(&w, "    ");
+        _ayatsuri_code(&w, name);
+        _ayatsuri_code(&w, "_part");
+        _ayatsuri_code_int(&w, part);
+        _ayatsuri_code(&w, "(r, s);\n");
+    }
+    _ayatsuri_code(&w, "    if (ayatsuri_error(r) != AYATSURI_ERR_NONE || s == 0) { return ayatsuri_error(r); }\n");
+    _ayatsuri_code(&w, "    return ayatsuri_skin_error(s);\n}\n");
+    var bad = AYATSURI_ERR_NONE;
+    var g: *AyatsuriGlb = _ayatsuri_program_g(&w);
+    var b: *AyatsuriBuf = _ayatsuri_program_b(&w);
+    if (g.failed == 1) { bad = AYATSURI_ERR_MEMORY; }
+    elif (file_write_atomic(path, b.ptr, b.len) != 0) { bad = AYATSURI_ERR_WRITE; }
+    _ayatsuri_buf_drop(b);
+    return _ayatsuri_edits_say(e, bad, 0);
+}

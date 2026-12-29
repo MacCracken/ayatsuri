@@ -168,18 +168,20 @@ fn _ayatsuri_unready(c: *AyatsuriClip): i64 {
     return 0;
 }
 
+# Frees the movement, which its rig doesn't have any more.
+fn _ayatsuri_clip_free(c: *AyatsuriClip): i64 {
+    _ayatsuri_unready(c);
+    var b: *AyatsuriBuf = _ayatsuri_tracks(c);
+    for (var k = 0; k < b.len; k = k + 1) { _ayatsuri_buf_drop(_ayatsuri_keys(_ayatsuri_track_at(c, k))); }
+    _ayatsuri_buf_drop(b);
+    _ayatsuri_marks_drop(c);
+    fl_free(c.name);
+    return fl_free(c);
+}
+
 # Frees every movement of the rig.
 fn _ayatsuri_clips_drop(r: *AyatsuriRig): i64 {
-    for (var i = 1; i <= ayatsuri_clips(r); i = i + 1) {
-        var c: *AyatsuriClip = ayatsuri_clip_at(r, i);
-        _ayatsuri_unready(c);
-        var b: *AyatsuriBuf = _ayatsuri_tracks(c);
-        for (var k = 0; k < b.len; k = k + 1) { _ayatsuri_buf_drop(_ayatsuri_keys(_ayatsuri_track_at(c, k))); }
-        _ayatsuri_buf_drop(b);
-        _ayatsuri_marks_drop(c);
-        fl_free(c.name);
-        fl_free(c);
-    }
+    for (var i = 1; i <= ayatsuri_clips(r); i = i + 1) { _ayatsuri_clip_free(ayatsuri_clip_at(r, i)); }
     return _ayatsuri_buf_drop(_ayatsuri_clips(r));
 }
 
@@ -231,13 +233,16 @@ fn _ayatsuri_key(c: *AyatsuriClip, t: *AyatsuriTrack, time): *AyatsuriKey {
     return k;
 }
 
-# Adds the change v of `part` to what bone `id` has at `seconds`: 3 f64 for a way or a size, 4 for a turn. An error
-# code.
-fn _ayatsuri_key_add(c: *AyatsuriClip, id, seconds: f64, part, v: *f64): i64 {
+# The key of bone `id` for `part` at `seconds`, made at rest when there is none, or 0 with an error noted. What soorat
+# plays of the movement is made anew.
+fn _ayatsuri_key_room(c: *AyatsuriClip, id, seconds: f64, part): *AyatsuriKey {
     var r: *AyatsuriRig = c.rig;
     var time = f32_from(seconds + 0.0) & 0xFFFFFFFF;
     var when: f64 = f32_to(time);
-    if (!(when >= 0.0 && when <= c.length)) { return _ayatsuri_blame(r, AYATSURI_ERR_TIME, c.name, id); }
+    if (!(when >= 0.0 && when <= c.length)) {
+        _ayatsuri_blame(r, AYATSURI_ERR_TIME, c.name, id);
+        return 0;
+    }
     var t: *AyatsuriTrack = _ayatsuri_track(c, id, part);
     var k: *AyatsuriKey = 0;
     var before: *AyatsuriBuf = 0;
@@ -251,9 +256,19 @@ fn _ayatsuri_key_add(c: *AyatsuriClip, id, seconds: f64, part, v: *f64): i64 {
             var b: *AyatsuriBuf = _ayatsuri_tracks(c);
             b.len = b.len - 1;
         }
-        return _ayatsuri_blame(r, AYATSURI_ERR_MEMORY, c.name, id);
+        _ayatsuri_blame(r, AYATSURI_ERR_MEMORY, c.name, id);
+        return 0;
     }
     _ayatsuri_unready(c);
+    return k;
+}
+
+# Adds the change v of `part` to what bone `id` has at `seconds`: 3 f64 for a way or a size, 4 for a turn. An error
+# code.
+fn _ayatsuri_key_add(c: *AyatsuriClip, id, seconds: f64, part, v: *f64): i64 {
+    var r: *AyatsuriRig = c.rig;
+    var k: *AyatsuriKey = _ayatsuri_key_room(c, id, seconds, part);
+    if (k == 0) { return r.error; }
     k.ease = c.ease;
     var mine: *f64 = _ayatsuri_f64s(_ayatsuri_key_numbers(k));
     if (part == AYATSURI_MOVE) { for (var i = 0; i < 3; i = i + 1) { mine[i] = mine[i] + v[i] + 0.0; } }

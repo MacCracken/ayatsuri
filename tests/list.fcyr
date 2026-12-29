@@ -1,0 +1,182 @@
+# list.fcyr — random changes by way of the list, taken back and done again at any time, under poisoned memory that is
+# sometimes refused; and files with bytes changed, cut and doubled. Whatever comes: a change is done or refused, what is
+# refused changes nothing, and what is taken back leaves the rig that was there.
+
+include "tests/model.cyr"
+include "tests/state.cyr"
+
+# Says what went wrong: 1.
+fn broken(what: cstring): i64 {
+    print("fuzz: ", 6);
+    println(what);
+    return 1;
+}
+
+# A rig, a mesh of two parts, and its skin.
+fn base(r: *AyatsuriRig, m: *KatachiMesh, s: *AyatsuriSkin) {
+    ayatsuri_init(r);
+    chain(r, 3);
+    ayatsuri_mark(ayatsuri_clip(r, "m1", 1.0), "k", 0.5);
+    katachi_init(m);
+    tube(m, 4, 5);
+    katachi_box(m, "box", 1.0, 2.0, 0.5);
+    ayatsuri_skin(s, r, m);
+    ayatsuri_bind(s, AYATSURI_ALL, 1);
+    return 0;
+}
+
+# A random pull at a handle, or a new one: its error code.
+fn pull(e: *AyatsuriEdits): i64 {
+    var r: *AyatsuriRig = e.rig;
+    var n = ayatsuri_bones(r);
+    var c: *AyatsuriClip = ayatsuri_clip_at(r, 1 + below(ayatsuri_clips(r) + 1));
+    var a = 1 + below(n);
+    var b = 1 + below(n);
+    var at: f64 = odd();
+    if (c != 0 && below(8) > 0) { at = some_time(c); }
+    var x: f64[3];
+    var y: f64[3];
+    put(&x, within(2.0), within(2.0), odd());
+    put(&y, within(2.0), within(2.0), odd());
+    var k = below(8);
+    if (k == 0) {                                    # often one that is a limb: a bone, its parent's parent
+        if (below(3) > 0) { a = ayatsuri_bone_parent(r, ayatsuri_bone_parent(r, b)); }
+        return ayatsuri_edit_limb(e, "arm", a, b, x[0], x[1], x[2], 0.0, 60.0 + within(120.0), below(2));
+    }
+    if (k == 1) { return ayatsuri_edit_chain(e, "row", a, b); }
+    if (k == 2) { return ayatsuri_edit_pull(e, "arm", c, at, x[0], x[1], x[2], below(5)); }
+    if (k == 3) { return ayatsuri_edit_bend(e, "row", c, at, x[0], x[1], x[2], within(400.0), below(5)); }
+    if (k == 4) { return ayatsuri_edit_turn(e, c, a, at, x[0], x[1], x[2], within(400.0), below(5)); }
+    if (k == 5) { return ayatsuri_edit_shift(e, c, a, at, x[0], x[1], x[2], below(6)); }
+    if (k == 6 && below(4) == 0) { return ayatsuri_edit_handle_remove(e, "row"); }
+    return ayatsuri_edit_aim(e, c, a, at, &x, &y, below(5));
+}
+
+# One list with `n` things done to it: 0, or 1 when something was wrong.
+fn window(n): i64 {
+    var r: AyatsuriRig;
+    var m: KatachiMesh;
+    var s: AyatsuriSkin;
+    var e: AyatsuriEdits;
+    var was: AyatsuriBuf;
+    var now: AyatsuriBuf;
+    memset(&was, 0, sizeof(AyatsuriBuf));
+    memset(&now, 0, sizeof(AyatsuriBuf));
+    base(&r, &m, &s);
+    ayatsuri_edits(&e, &r, &s);
+    for (var i = 0; i < n; i = i + 1) {
+        state(&r, &s, &was);
+        var done = ayatsuri_edits_done(&e);
+        if (below(6) == 0) { fl_fail_after(below(12)); }
+        var k = below(10);
+        var code = 0;
+        if (k < 5) { code = change(&e, &m); }
+        elif (k < 8) { code = pull(&e); }
+        elif (k == 8) { code = ayatsuri_edit_again(&e); }
+        else { code = ayatsuri_edit_back(&e); }
+        fl_fail_after(-1);
+        state(&r, &s, &now);
+        if (code != 0 && (state_same(&was, &now) == 0 || ayatsuri_edits_done(&e) != done)) {
+            fmt_int(code);
+            return broken(" is an error, and yet something has changed");
+        }
+        if (code == 0 && k < 8) {                    # a new step: back, and it is as before
+            ayatsuri_edit_back(&e);
+            state(&r, &s, &now);
+            if (state_same(&was, &now) == 0) { return broken("what was taken back has left something"); }
+            if (ayatsuri_edit_again(&e) != 0) { return broken("what was taken back can't be done again"); }
+        }
+        if (code == 0 && k == 9 && done > 0) {
+            if (ayatsuri_edit_again(&e) != 0) { return broken("what was taken back can't be done again"); }
+            state(&r, &s, &now);
+            if (state_same(&was, &now) == 0) { return broken("what was done again is another thing"); }
+            if (below(2) == 0) { ayatsuri_edit_back(&e); }
+        }
+    }
+    ayatsuri_edits_drop(&e);
+    _ayatsuri_buf_drop(&was);
+    _ayatsuri_buf_drop(&now);
+    ayatsuri_skin_drop(&s);
+    katachi_drop(&m);
+    ayatsuri_drop(&r);
+    return 0;
+}
+
+var read = 0;
+
+# A file of a random list, with some of its bytes changed, read onto the same beginning: 0, or 1 when something was
+# wrong.
+fn torn(toml): i64 {
+    var r: AyatsuriRig;
+    var m: KatachiMesh;
+    var s: AyatsuriSkin;
+    var e: AyatsuriEdits;
+    var b: AyatsuriBuf;
+    var was: AyatsuriBuf;
+    var now: AyatsuriBuf;
+    memset(&b, 0, sizeof(AyatsuriBuf));
+    memset(&was, 0, sizeof(AyatsuriBuf));
+    memset(&now, 0, sizeof(AyatsuriBuf));
+    base(&r, &m, &s);
+    ayatsuri_edits(&e, &r, &s);
+    for (var i = 1 + below(12); i > 0; i = i - 1) {
+        change(&e, &m);
+        if (below(3) == 0) { pull(&e); }
+        if (below(6) == 0) { ayatsuri_edits_note(&e, ayatsuri_edits_done(&e), "a note"); }
+    }
+    _ayatsuri_edits_write(&e, toml, &b);
+    while (ayatsuri_edits_done(&e) > 0) { ayatsuri_edit_back(&e); }
+    state(&r, &s, &was);
+    for (var i = below(4); i > 0 && b.len > 20; i = i - 1) {
+        var at = below(b.len);
+        var k = below(6);
+        if (k == 0) { store8(b.ptr + at, below(256)); }
+        if (k == 1) { store8(b.ptr + at, load8("\"[]=\n#-0.e{},\\'" + below(15))); }
+        if (k == 2) { b.len = at; }
+        if (k == 3) {                                # a piece from elsewhere
+            var n = below(40);
+            if (at + n > b.len) { n = b.len - at; }
+            memmove(b.ptr + at, b.ptr + below(b.len - n + 1), n);
+        }
+        if (k == 4) { store8(b.ptr + at, 48 + below(10)); }
+        if (k == 5) { memmove(b.ptr + at, b.ptr + at + 1, b.len - at - 1); b.len = b.len - 1; }
+    }
+    if (below(5) == 0) { fl_fail_after(below(60)); }
+    var code = ayatsuri_edits_parse(&e, b.ptr, b.len, toml);
+    fl_fail_after(-1);
+    state(&r, &s, &now);
+    if (code != 0 && state_same(&was, &now) == 0) { return broken("a file that is refused has changed something"); }
+    if (code == 0) { read = read + 1; }
+    if (load8(ayatsuri_edits_why(&e)) == 0) { return broken("nothing is said"); }
+    while (ayatsuri_edits_done(&e) > 0) { ayatsuri_edit_back(&e); }
+    state(&r, &s, &now);
+    if (state_same(&was, &now) == 0) { return broken("a file can't be taken back"); }
+    ayatsuri_edits_drop(&e);
+    _ayatsuri_buf_drop(&b);
+    _ayatsuri_buf_drop(&was);
+    _ayatsuri_buf_drop(&now);
+    ayatsuri_skin_drop(&s);
+    katachi_drop(&m);
+    ayatsuri_drop(&r);
+    return 0;
+}
+
+# Runs them.
+fn main(): i64 {
+    alloc_init();
+    for (var i = 0; i < 60; i = i + 1) { if (window(60 + below(200)) != 0) { return 1; } }
+    var files = 3000;
+    for (var i = 0; i < files; i = i + 1) { if (torn(i & 1) != 0) { return 1; } }
+    if (fl_poison_violations() != 0) { return broken("something was written where it doesn't belong"); }
+    settle();
+    if (fl_live_count() != 0) { return broken("something is still allocated"); }
+    print("fuzz: 60 windows with about 9,600 changes, and ", 47);
+    fmt_int(read);
+    print(" of ", 4);
+    fmt_int(files);
+    println(" torn files read, the others refused");
+    return 0;
+}
+
+var r = main();
+sys_exit_group(r);

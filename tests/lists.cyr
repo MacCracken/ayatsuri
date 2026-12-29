@@ -1,0 +1,59 @@
+# lists.cyr — writes into this folder what a window saves, for the gate: a list of 1,200 random changes as CYML, as TOML
+# and as a program, and all that its rig says (tests/state.cyr). With two words on the command line it makes the rig
+# from the list that the first one names, or for `-` from the program written(r, s), and writes only what it says, to
+# the file that the second one names.
+
+include "lib/assert.cyr"
+include "tests/model.cyr"
+include "tests/state.cyr"
+
+# Stands for the program that the gate puts here in its place.
+fn written(r: *AyatsuriRig, s: *AyatsuriSkin): i64 { return AYATSURI_ERR_LIST; }
+
+# Writes what the rig says to `path`: 0, or 1 when it can't be written.
+fn say_state(r: *AyatsuriRig, s: *AyatsuriSkin, path: cstring): i64 {
+    var b: AyatsuriBuf;
+    memset(&b, 0, sizeof(AyatsuriBuf));
+    state(r, s, &b);
+    var bad = file_write_atomic(path, b.ptr, b.len) != 0;
+    _ayatsuri_buf_drop(&b);
+    return bad;
+}
+
+# Runs it.
+fn main(): i64 {
+    alloc_init();
+    var r: AyatsuriRig;
+    var m: KatachiMesh;
+    var s: AyatsuriSkin;
+    var e: AyatsuriEdits;
+    ayatsuri_init(&r);
+    katachi_init(&m);
+    tube(&m, 5, 6);
+    katachi_box(&m, "a box", 1.0, 2.0, 0.5);
+    katachi_box(&m, "a box", 1.0, 1.0, 0.5);         # called by its number, as the name is taken
+    chain(&r, 1);
+    ayatsuri_skin(&s, &r, &m);
+    args_init();
+    if (argc() > 2) {
+        var bad = 0;
+        if (streq(argv(1), "-") == 1) { bad = written(&r, &s); } else { bad = ayatsuri_edits_load(&r, &s, argv(1)); }
+        if (bad != 0) {
+            println(ayatsuri_error_text(bad));
+            return 1;
+        }
+        return say_state(&r, &s, argv(2));
+    }
+    ayatsuri_edits(&e, &r, &s);
+    while (ayatsuri_edits_done(&e) < 1200) {
+        change(&e, &m);
+        if (below(15) == 0) { ayatsuri_edits_note(&e, ayatsuri_edits_done(&e), "A note,\nwith \"two\" lines"); }
+    }
+    var bad = ayatsuri_edits_save(&e, "random.cyml") + ayatsuri_edits_save(&e, "random.toml");
+    bad = bad + ayatsuri_edits_program(&e, "random.cyr", "written") + say_state(&r, &s, "random.state");
+    ayatsuri_edits_drop(&e);
+    return bad != 0;
+}
+
+var r = main();
+sys_exit_group(r);

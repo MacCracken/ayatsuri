@@ -1,0 +1,742 @@
+# file.cyr — the list of steps as a file, in CYML or in TOML (ADR 0026).
+#
+#     ayatsuri = 1
+#
+#     [[entries]]
+#     kind = "bone"
+#     name = "forearm"
+#     parent = "upper arm"
+#     at = [0.3, 1.4, 0.0]
+#     ---
+#     Longer than it looks, for the sleeve.
+#
+#     [[entries]]
+#     kind = "key"
+#     movement = "wave"
+#     bone = "forearm"
+#     time = 0.3
+#     turn = [0.0, 0.0, 1.0, 40.0]
+#     ease = "soft"
+#
+# `ayatsuri` is the version of this form. An entry is a step, `kind` says which, and the other keys are the arguments of
+# its call. What stands below its `---` is a note. A TOML file has the same keys, and `note` for that. A key that a step
+# doesn't have is an error, so that a slip of the pen can't go unnoticed. bayan reads both.
+#
+# Numbers are written as the shortest decimals that read back the same. So a list that is read makes the rig that it was
+# saved from, to the last bit.
+
+# The version of the form that is written, and the latest that is read.
+const _AYATSURI_LIST_FORM = 1;
+
+# The largest file that is read, in bytes.
+const _AYATSURI_LIST_MOST = 67108864;
+
+# What a step has, as bits, in the order in which it is written.
+enum AyatsuriField {
+    _AYATSURI_HAS_CLIP = 1;
+    _AYATSURI_HAS_PART = 2;
+    _AYATSURI_HAS_BODY = 4;
+    _AYATSURI_HAS_VERTEX = 8;
+    _AYATSURI_HAS_BONE = 16;
+    _AYATSURI_HAS_NAME = 32;
+    _AYATSURI_HAS_FIRST = 64;
+    _AYATSURI_HAS_LAST = 128;
+    _AYATSURI_HAS_PARENT = 256;
+    _AYATSURI_HAS_TO = 512;
+    _AYATSURI_HAS_BONES = 1024;
+    _AYATSURI_HAS_SHARES = 2048;
+    _AYATSURI_HAS_VERTICES = 4096;
+    _AYATSURI_HAS_WEIGHTS = 8192;
+    _AYATSURI_HAS_SECONDS = 16384;
+    _AYATSURI_HAS_TIME = 32768;
+    _AYATSURI_HAS_THEN = 65536;
+    _AYATSURI_HAS_WHAT = 131072;
+    _AYATSURI_HAS_MOVE = 262144;     # of these three a key has one
+    _AYATSURI_HAS_TURN = 524288;
+    _AYATSURI_HAS_SIZE = 1048576;
+    _AYATSURI_HAS_AT = 2097152;
+    _AYATSURI_HAS_BEGIN = 4194304;
+    _AYATSURI_HAS_END = 8388608;
+    _AYATSURI_HAS_WAY = 16777216;
+    _AYATSURI_HAS_DEGREES = 33554432;
+    _AYATSURI_HAS_SIDE = 67108864;
+    _AYATSURI_HAS_BENDS = 134217728;
+    _AYATSURI_HAS_LEVEL = 268435456;
+    _AYATSURI_HAS_EASE = 536870912;
+    _AYATSURI_HAS_LAST_BIT = 536870912;
+}
+
+# Those that may be left out: a bone without a parent, all parts, a joint that bends all the way, a hand that doesn't
+# stay level, and an even way to a key.
+fn _ayatsuri_may_lack(kind, field): i64 {
+    if (field == _AYATSURI_HAS_PART) { return kind == AYATSURI_STEP_BIND || kind == AYATSURI_STEP_RUN; }
+    return field == _AYATSURI_HAS_PARENT || field == _AYATSURI_HAS_BENDS || field == _AYATSURI_HAS_LEVEL
+    || field == _AYATSURI_HAS_EASE;
+}
+
+# The word for a kind of step in a file, or 0.
+#must_use
+fn ayatsuri_step_word(kind): cstring {
+    if (kind == AYATSURI_STEP_BONE) { return "bone"; }
+    if (kind == AYATSURI_STEP_BONE_TO) { return "bone-to"; }
+    if (kind == AYATSURI_STEP_BONE_NAME) { return "bone-name"; }
+    if (kind == AYATSURI_STEP_BONE_PARENT) { return "bone-parent"; }
+    if (kind == AYATSURI_STEP_BONE_REMOVE) { return "bone-remove"; }
+    if (kind == AYATSURI_STEP_MOVEMENT) { return "movement"; }
+    if (kind == AYATSURI_STEP_MOVEMENT_NAME) { return "movement-name"; }
+    if (kind == AYATSURI_STEP_MOVEMENT_LASTS) { return "movement-lasts"; }
+    if (kind == AYATSURI_STEP_MOVEMENT_REMOVE) { return "movement-remove"; }
+    if (kind == AYATSURI_STEP_KEY) { return "key"; }
+    if (kind == AYATSURI_STEP_KEY_WHEN) { return "key-when"; }
+    if (kind == AYATSURI_STEP_KEY_EASE) { return "key-ease"; }
+    if (kind == AYATSURI_STEP_KEY_REMOVE) { return "key-remove"; }
+    if (kind == AYATSURI_STEP_MARK) { return "mark"; }
+    if (kind == AYATSURI_STEP_MARK_REMOVE) { return "mark-remove"; }
+    if (kind == AYATSURI_STEP_LEAD) { return "lead"; }
+    if (kind == AYATSURI_STEP_BIND) { return "bind"; }
+    if (kind == AYATSURI_STEP_RUN) { return "run"; }
+    if (kind == AYATSURI_STEP_VERTEX) { return "vertex"; }
+    if (kind == AYATSURI_STEP_WEIGHTS) { return "weights"; }
+    if (kind == AYATSURI_STEP_WARM) { return "warm"; }
+    if (kind == AYATSURI_STEP_LIKE) { return "like"; }
+    if (kind == AYATSURI_STEP_END) { return "bone-end"; }
+    if (kind == AYATSURI_STEP_COLD) { return "bone-cold"; }
+    if (kind == AYATSURI_STEP_LIMB) { return "limb"; }
+    if (kind == AYATSURI_STEP_CHAIN) { return "chain"; }
+    if (kind == AYATSURI_STEP_HANDLE_REMOVE) { return "handle-remove"; }
+    return 0;
+}
+
+# What a step of that kind has.
+fn _ayatsuri_fields(kind): i64 {
+    var bone = _AYATSURI_HAS_BONE;
+    var clip = _AYATSURI_HAS_CLIP;
+    var name = _AYATSURI_HAS_NAME;
+    var part = _AYATSURI_HAS_PART;
+    var key = clip | bone | _AYATSURI_HAS_TIME;
+    if (kind == AYATSURI_STEP_BONE) { return name | _AYATSURI_HAS_PARENT | _AYATSURI_HAS_AT; }
+    if (kind == AYATSURI_STEP_BONE_TO || kind == AYATSURI_STEP_END) { return bone | _AYATSURI_HAS_AT; }
+    if (kind == AYATSURI_STEP_BONE_NAME) { return bone | name; }
+    if (kind == AYATSURI_STEP_BONE_PARENT) { return bone | _AYATSURI_HAS_PARENT; }
+    if (kind == AYATSURI_STEP_BONE_REMOVE || kind == AYATSURI_STEP_COLD) { return bone; }
+    if (kind == AYATSURI_STEP_MOVEMENT) { return name | _AYATSURI_HAS_SECONDS; }
+    if (kind == AYATSURI_STEP_MOVEMENT_NAME) { return clip | name; }
+    if (kind == AYATSURI_STEP_MOVEMENT_LASTS) { return clip | _AYATSURI_HAS_SECONDS; }
+    if (kind == AYATSURI_STEP_MOVEMENT_REMOVE) { return clip; }
+    if (kind == AYATSURI_STEP_KEY) {
+        return key | _AYATSURI_HAS_MOVE | _AYATSURI_HAS_TURN | _AYATSURI_HAS_SIZE | _AYATSURI_HAS_EASE;
+    }
+    if (kind == AYATSURI_STEP_KEY_WHEN) { return key | _AYATSURI_HAS_THEN | _AYATSURI_HAS_WHAT; }
+    if (kind == AYATSURI_STEP_KEY_EASE) { return key | _AYATSURI_HAS_WHAT | _AYATSURI_HAS_EASE; }
+    if (kind == AYATSURI_STEP_KEY_REMOVE) { return key | _AYATSURI_HAS_WHAT; }
+    if (kind == AYATSURI_STEP_MARK || kind == AYATSURI_STEP_MARK_REMOVE) { return clip | name | _AYATSURI_HAS_TIME; }
+    if (kind == AYATSURI_STEP_LEAD) { return clip | _AYATSURI_HAS_WAY | _AYATSURI_HAS_DEGREES; }
+    if (kind == AYATSURI_STEP_BIND) { return part | bone; }
+    if (kind == AYATSURI_STEP_RUN) { return part | bone | _AYATSURI_HAS_TO | _AYATSURI_HAS_BEGIN | _AYATSURI_HAS_END; }
+    if (kind == AYATSURI_STEP_VERTEX) {
+        return part | _AYATSURI_HAS_VERTEX | _AYATSURI_HAS_BONES | _AYATSURI_HAS_SHARES;
+    }
+    if (kind == AYATSURI_STEP_WEIGHTS) { return part | bone | _AYATSURI_HAS_VERTICES | _AYATSURI_HAS_WEIGHTS; }
+    if (kind == AYATSURI_STEP_WARM) { return part; }
+    if (kind == AYATSURI_STEP_LIKE) { return part | _AYATSURI_HAS_BODY; }
+    if (kind == AYATSURI_STEP_HANDLE_REMOVE) { return name; }
+    var handle = name | _AYATSURI_HAS_FIRST | _AYATSURI_HAS_LAST;
+    if (kind == AYATSURI_STEP_CHAIN) { return handle; }
+    return handle | _AYATSURI_HAS_SIDE | _AYATSURI_HAS_BENDS | _AYATSURI_HAS_LEVEL;
+}
+
+# The key for one of them in a file.
+fn _ayatsuri_field_word(field): cstring {
+    if (field == _AYATSURI_HAS_CLIP) { return "movement"; }
+    if (field == _AYATSURI_HAS_PART) { return "part"; }
+    if (field == _AYATSURI_HAS_BODY) { return "body"; }
+    if (field == _AYATSURI_HAS_VERTEX) { return "vertex"; }
+    if (field == _AYATSURI_HAS_BONE) { return "bone"; }
+    if (field == _AYATSURI_HAS_NAME) { return "name"; }
+    if (field == _AYATSURI_HAS_FIRST) { return "first"; }
+    if (field == _AYATSURI_HAS_LAST) { return "last"; }
+    if (field == _AYATSURI_HAS_PARENT) { return "parent"; }
+    if (field == _AYATSURI_HAS_TO) { return "to"; }
+    if (field == _AYATSURI_HAS_BONES) { return "bones"; }
+    if (field == _AYATSURI_HAS_SHARES) { return "shares"; }
+    if (field == _AYATSURI_HAS_VERTICES) { return "vertices"; }
+    if (field == _AYATSURI_HAS_WEIGHTS) { return "weights"; }
+    if (field == _AYATSURI_HAS_SECONDS) { return "seconds"; }
+    if (field == _AYATSURI_HAS_TIME) { return "time"; }
+    if (field == _AYATSURI_HAS_THEN) { return "then"; }
+    if (field == _AYATSURI_HAS_WHAT) { return "of"; }
+    if (field == _AYATSURI_HAS_MOVE) { return "move"; }
+    if (field == _AYATSURI_HAS_TURN) { return "turn"; }
+    if (field == _AYATSURI_HAS_SIZE) { return "size"; }
+    if (field == _AYATSURI_HAS_AT) { return "at"; }
+    if (field == _AYATSURI_HAS_BEGIN) { return "begin"; }
+    if (field == _AYATSURI_HAS_END) { return "end"; }
+    if (field == _AYATSURI_HAS_WAY) { return "way"; }
+    if (field == _AYATSURI_HAS_DEGREES) { return "degrees"; }
+    if (field == _AYATSURI_HAS_SIDE) { return "side"; }
+    if (field == _AYATSURI_HAS_BENDS) { return "bends"; }
+    if (field == _AYATSURI_HAS_LEVEL) { return "level"; }
+    return "ease";
+}
+
+# Which text of a step a field is, or -1 when it is no text.
+fn _ayatsuri_field_text(field): i64 {
+    if (field == _AYATSURI_HAS_CLIP) { return _AYATSURI_CLIP_; }
+    if (field == _AYATSURI_HAS_PART) { return _AYATSURI_PART_; }
+    if (field == _AYATSURI_HAS_BODY) { return _AYATSURI_BODY_; }
+    if (field == _AYATSURI_HAS_BONE || field == _AYATSURI_HAS_FIRST) { return _AYATSURI_BONE_; }
+    if (field == _AYATSURI_HAS_NAME) { return _AYATSURI_NAME_; }
+    if (field == _AYATSURI_HAS_LAST) { return _AYATSURI_OTHER; }
+    if (field == _AYATSURI_HAS_PARENT || field == _AYATSURI_HAS_TO) { return _AYATSURI_OTHER; }
+    return -1;
+}
+
+# Which numbers of a step a field is: the first and how many, or 0 of them when it is none.
+fn _ayatsuri_field_numbers(field): (i64, i64) {
+    if (field == _AYATSURI_HAS_SECONDS) { return (0, 1); }
+    if (field == _AYATSURI_HAS_TIME) { return (4, 1); }
+    if (field == _AYATSURI_HAS_THEN) { return (5, 1); }
+    if (field == _AYATSURI_HAS_DEGREES) { return (3, 1); }
+    if (field == _AYATSURI_HAS_TURN) { return (0, 4); }
+    if (field == _AYATSURI_HAS_END) { return (3, 3); }
+    if (field == _AYATSURI_HAS_BENDS) { return (5, 2); }
+    if (field == _AYATSURI_HAS_MOVE || field == _AYATSURI_HAS_SIZE || field == _AYATSURI_HAS_AT
+      || field == _AYATSURI_HAS_BEGIN || field == _AYATSURI_HAS_WAY || field == _AYATSURI_HAS_SIDE) { return (0, 3); }
+    return (0, 0);
+}
+
+# The word for an easing, or 0.
+fn _ayatsuri_ease_word(ease): cstring {
+    if (ease == AYATSURI_EVEN) { return "even"; }
+    if (ease == AYATSURI_SOFT) { return "soft"; }
+    if (ease == AYATSURI_SOFT_START) { return "soft-start"; }
+    if (ease == AYATSURI_SOFT_END) { return "soft-end"; }
+    if (ease == AYATSURI_HOLD) { return "hold"; }
+    return 0;
+}
+
+# The word for a part of a bone, or 0.
+fn _ayatsuri_what_word(what): cstring {
+    if (what == AYATSURI_MOVE) { return "move"; }
+    if (what == AYATSURI_TURN) { return "turn"; }
+    if (what == AYATSURI_SIZE) { return "size"; }
+    return 0;
+}
+
+# ── writing ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# Adds a text in quotes, as TOML has it. a: memory for it.
+fn _ayatsuri_say_text(g: *AyatsuriGlb, b: *AyatsuriBuf, a, s: cstring): i64 {
+    var whole = str_from_a(a, s);
+    var clean = 0;
+    if (whole != 0) { clean = bayan_toml_escape_a(a, whole); }
+    if (clean == 0) {
+        g.failed = 1;
+        return 0;
+    }
+    _ayatsuri_say(g, b, "\"");
+    _ayatsuri_put_bytes(g, b, str_data(clean), str_len(clean));
+    return _ayatsuri_say(g, b, "\"");
+}
+
+# Adds the `n` numbers at x, in brackets unless it is one.
+fn _ayatsuri_say_numbers(g: *AyatsuriGlb, b: *AyatsuriBuf, x: *f64, n): i64 {
+    if (n > 1) { _ayatsuri_say(g, b, "["); }
+    for (var i = 0; i < n; i = i + 1) {
+        if (i > 0) { _ayatsuri_say(g, b, ", "); }
+        _ayatsuri_say_number(g, b, x[i]);
+    }
+    if (n > 1) { _ayatsuri_say(g, b, "]"); }
+    return 0;
+}
+
+# Adds what stands behind the key of a field.
+fn _ayatsuri_say_field(g: *AyatsuriGlb, b: *AyatsuriBuf, a, t: *AyatsuriStep, field): i64 {
+    var text = _ayatsuri_field_text(field);
+    var first, n = _ayatsuri_field_numbers(field);
+    if (text >= 0 && t.texts[text] != 0) { return _ayatsuri_say_text(g, b, a, t.texts[text]); }
+    if (field == _AYATSURI_HAS_PART) { return _ayatsuri_say_int(g, b, "", t.part); }
+    if (field == _AYATSURI_HAS_BODY) { return _ayatsuri_say_int(g, b, "", t.body); }
+    if (field == _AYATSURI_HAS_VERTEX) { return _ayatsuri_say_int(g, b, "", t.vertex); }
+    if (n > 0) { return _ayatsuri_say_numbers(g, b, _ayatsuri_step_x(t) + first, n); }
+    if (field == _AYATSURI_HAS_LEVEL) { return _ayatsuri_say(g, b, "true"); }
+    if (field == _AYATSURI_HAS_EASE) { return _ayatsuri_say_text(g, b, a, _ayatsuri_ease_word(t.ease)); }
+    if (field == _AYATSURI_HAS_WHAT) { return _ayatsuri_say_text(g, b, a, _ayatsuri_what_word(t.what)); }
+    if (field == _AYATSURI_HAS_SHARES && t.many == 1) { _ayatsuri_say(g, b, "["); }
+    if (field == _AYATSURI_HAS_SHARES) { _ayatsuri_say_numbers(g, b, _ayatsuri_step_x(t), t.many); }
+    if (field == _AYATSURI_HAS_SHARES && t.many == 1) { _ayatsuri_say(g, b, "]"); }
+    if (field == _AYATSURI_HAS_SHARES) { return 0; }
+    var many = t.many;
+    var strokes: *AyatsuriBuf = _ayatsuri_strokes(t);
+    if (field != _AYATSURI_HAS_BONES) { many = strokes.len; }
+    _ayatsuri_say(g, b, "[");
+    for (var i = 0; i < many; i = i + 1) {
+        if (i > 0) { _ayatsuri_say(g, b, ", "); }
+        if (field == _AYATSURI_HAS_BONES) {
+            _ayatsuri_say_text(g, b, a, t.texts[_AYATSURI_MORE_ + i]);
+            continue;
+        }
+        var one: *AyatsuriStroke = _ayatsuri_stroke_at(t, i);
+        if (field == _AYATSURI_HAS_VERTICES) { _ayatsuri_say_int(g, b, "", one.vertex); }
+        else { _ayatsuri_say_number(g, b, one.weight); }
+    }
+    return _ayatsuri_say(g, b, "]");
+}
+
+# Whether the step has that field, and it is to be written: what may be left out is when it says nothing.
+fn _ayatsuri_says_field(t: *AyatsuriStep, field): i64 {
+    if ((_ayatsuri_fields(t.kind) & field) == 0) { return 0; }
+    if (field == _AYATSURI_HAS_PART) { return t.texts[_AYATSURI_PART_] != 0 || t.part != AYATSURI_ALL; }
+    if (field == _AYATSURI_HAS_PARENT) { return t.texts[_AYATSURI_OTHER] != 0; }
+    if (field == _AYATSURI_HAS_LEVEL) { return t.many == 1; }
+    if (field == _AYATSURI_HAS_BENDS) { return t.x[5] != 0.0 || t.x[6] != 180.0; }
+    if (field == _AYATSURI_HAS_EASE) { return t.ease != AYATSURI_EVEN || t.kind == AYATSURI_STEP_KEY_EASE; }
+    if (field == _AYATSURI_HAS_MOVE) { return t.what == AYATSURI_MOVE; }
+    if (field == _AYATSURI_HAS_TURN) { return t.what == AYATSURI_TURN; }
+    if (field == _AYATSURI_HAS_SIZE) { return t.what == AYATSURI_SIZE; }
+    return 1;
+}
+
+# Whether bayan would find an entry in the text of a note: there is no way to write such a one into a CYML file.
+fn _ayatsuri_note_breaks(a, note: cstring): i64 {
+    var doc = bayan_cyml_parse_a(a, note, strlen(note));
+    if (doc == 0) { return 1; }
+    if (bayan_cyml_doc_entry_count(doc) == 0) { return 0; }
+    if (bayan_cyml_doc_entry_count(doc) > 1) { return 1; }
+    return bayan_cyml_entry_header(bayan_cyml_doc_entry(doc, 0)) != bayan_cyml_doc_header(doc);
+}
+
+# Adds the list as a file: the steps that are done. toml: 1 for TOML, 0 for CYML. An error code, which the list keeps.
+fn _ayatsuri_edits_write(e: *AyatsuriEdits, toml, b: *AyatsuriBuf): i64 {
+    var g: AyatsuriGlb;
+    memset(&g, 0, sizeof(AyatsuriGlb));
+    var a = arena_allocator_growable(4096);
+    if (a == 0) { return _ayatsuri_edits_say(e, AYATSURI_ERR_MEMORY, 0); }
+    var bad = AYATSURI_ERR_NONE;
+    _ayatsuri_say_int(&g, b, "ayatsuri = ", _AYATSURI_LIST_FORM);
+    _ayatsuri_say(&g, b, "\n");
+    for (var i = 0; i < e.done && bad == AYATSURI_ERR_NONE; i = i + 1) {
+        var t: *AyatsuriStep = _ayatsuri_step_at(e, i);
+        _ayatsuri_say(&g, b, "\n[[entries]]\nkind = \"");
+        _ayatsuri_say(&g, b, ayatsuri_step_word(t.kind));
+        _ayatsuri_say(&g, b, "\"\n");
+        for (var field = 1; field <= _AYATSURI_HAS_LAST_BIT; field = 2 * field) {
+            if (_ayatsuri_says_field(t, field) == 0) { continue; }
+            _ayatsuri_say(&g, b, _ayatsuri_field_word(field));
+            _ayatsuri_say(&g, b, " = ");
+            _ayatsuri_say_field(&g, b, a, t, field);
+            _ayatsuri_say(&g, b, "\n");
+        }
+        if (t.joined == 1) { _ayatsuri_say(&g, b, "together = true\n"); }
+        var note = t.texts[_AYATSURI_NOTE_];
+        if (note == 0) { continue; }
+        if (toml == 1) {
+            _ayatsuri_say(&g, b, "note = ");
+            _ayatsuri_say_text(&g, b, a, note);
+            _ayatsuri_say(&g, b, "\n");
+            continue;
+        }
+        if (_ayatsuri_note_breaks(a, note) == 1) {
+            bad = _ayatsuri_edits_say(e, AYATSURI_ERR_LIST, 0);
+            e.why = "a note has a line [[entries]], which CYML takes for the next step";
+            e.entry = i + 1;
+        }
+        _ayatsuri_say(&g, b, "---\n");
+        _ayatsuri_say(&g, b, note);
+        _ayatsuri_say(&g, b, "\n");
+    }
+    arena_free(allocator_state(a));
+    if (bad == AYATSURI_ERR_NONE && g.failed == 1) { bad = AYATSURI_ERR_MEMORY; }
+    if (bad != AYATSURI_ERR_LIST) { _ayatsuri_edits_say(e, bad, 0); }
+    return bad;
+}
+
+# 1 when the name of a file ends with `.toml`.
+fn _ayatsuri_is_toml(path: cstring): i64 {
+    var n = strlen(path);
+    if (n < 5) { return 0; }
+    return memeq(path + n - 5, ".toml", 5);
+}
+
+# Saves the steps that are done to the file `path`, which is replaced whole or not at all: as TOML when its name ends
+# with `.toml`, and else as CYML. An error code.
+fn ayatsuri_edits_save(e: *AyatsuriEdits, path: cstring): i64 {
+    var b: AyatsuriBuf;
+    memset(&b, 0, sizeof(AyatsuriBuf));
+    var bad = _ayatsuri_edits_write(e, _ayatsuri_is_toml(path), &b);
+    if (bad == AYATSURI_ERR_NONE) {
+        if (file_write_atomic(path, b.ptr, b.len) != 0) { bad = _ayatsuri_edits_say(e, AYATSURI_ERR_WRITE, path); }
+    }
+    _ayatsuri_buf_drop(&b);
+    return bad;
+}
+
+# ── reading ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# Notes what is wrong with the form of a file: `why`, and the key that it is about, or 0. An error code.
+fn _ayatsuri_malformed(e: *AyatsuriEdits, why: cstring, about: cstring): i64 {
+    _ayatsuri_edits_say(e, AYATSURI_ERR_LIST, about);
+    e.why = why;
+    return AYATSURI_ERR_LIST;
+}
+
+# The text of a value of bayan's as a copy to free with fl_free, or 0 when it is none, is empty, or has a zero in it.
+fn _ayatsuri_value_text(v): i64 {
+    if (bayan_json_v_is_str(v) == 0 || bayan_toml_v_datetime_kind(v) != 0) { return 0; }
+    var s = bayan_json_v_str(v);
+    var n = str_len(s);
+    var p = fl_alloc(n + 1);
+    if (p == 0) { return 0; }
+    memcpy(p, str_data(s), n);
+    store8(p + n, 0);
+    if (n > 0 && strlen(p) == n) { return p; }
+    fl_free(p);
+    return 0;
+}
+
+# A whole number or one with a point of bayan's as an f64 at `out`: 1, or 0 when it is none.
+fn _ayatsuri_value_number(v, out: *f64): i64 {
+    if (bayan_json_v_is_int(v) == 1) { out[0] = f64_from(bayan_json_v_int(v)); }
+    elif (bayan_json_v_is_float(v) == 1) { out[0] = bayan_json_v_float(v); }
+    else { return 0; }
+    return 1;
+}
+
+# Whether two texts are the same: the word w, and a Str.
+fn _ayatsuri_word_is(w: cstring, s): i64 { return str_eq_cstr(s, w) == 1; }
+
+# Takes a list of things for the step, `field`, from the value v: 0, or what is wrong.
+fn _ayatsuri_take_list(t: *AyatsuriStep, field, v): cstring {
+    if (bayan_json_v_is_arr(v) == 0) { return "it has to be a list in brackets"; }
+    var n = bayan_json_v_arr_len(v);
+    var strokes: *AyatsuriBuf = _ayatsuri_strokes(t);
+    if (n < 1) { return "it is empty"; }
+    if (field == _AYATSURI_HAS_BONES || field == _AYATSURI_HAS_SHARES) {
+        if (n > AYATSURI_MOST_HOLDS) { return "a vertex follows four bones at most"; }
+        if (t.many != 0 && t.many != n) { return "there have to be as many shares as bones"; }
+        t.many = n;
+    } else {
+        if (strokes.len != 0 && strokes.len != n) { return "there have to be as many weights as vertices"; }
+        if (strokes.len == 0 && _ayatsuri_buf_add(strokes, n, sizeof(AyatsuriStroke)) == 0) { t.lost = 1; }
+        if (t.lost == 1) { return 0; }
+    }
+    for (var i = 0; i < n; i = i + 1) {
+        var one = bayan_json_v_arr_get(v, i);
+        var x: f64[1];
+        if (field == _AYATSURI_HAS_BONES) {
+            t.texts[_AYATSURI_MORE_ + i] = _ayatsuri_value_text(one);
+            if (t.texts[_AYATSURI_MORE_ + i] == 0) { return "a bone is called by its name, in quotes"; }
+            continue;
+        }
+        if (field == _AYATSURI_HAS_VERTICES) {
+            if (bayan_json_v_is_int(one) == 0) { return "a vertex is a whole number"; }
+            var stroke: *AyatsuriStroke = _ayatsuri_stroke_at(t, i);
+            stroke.vertex = bayan_json_v_int(one);
+            continue;
+        }
+        if (_ayatsuri_value_number(one, &x) == 0) { return "they have to be numbers"; }
+        if (field == _AYATSURI_HAS_SHARES) { t.x[i] = x[0] + 0.0; }
+        else {
+            var stroke: *AyatsuriStroke = _ayatsuri_stroke_at(t, i);
+            stroke.weight = x[0] + 0.0;
+        }
+    }
+    return 0;
+}
+
+# Takes the value v for `field` of the step: 0, or what is wrong.
+fn _ayatsuri_take_field(t: *AyatsuriStep, field, v): cstring {
+    var text = _ayatsuri_field_text(field);
+    var first, n = _ayatsuri_field_numbers(field);
+    if (field == _AYATSURI_HAS_PART || field == _AYATSURI_HAS_BODY || field == _AYATSURI_HAS_VERTEX) {
+        if (bayan_json_v_is_int(v) == 1) {
+            var number = bayan_json_v_int(v);
+            if (field == _AYATSURI_HAS_VERTEX) { t.vertex = number; }
+            elif (number < 1) { return "parts are numbered from 1"; }
+            elif (field == _AYATSURI_HAS_PART) { t.part = number; }
+            else { t.body = number; }
+            return 0;
+        }
+        if (text < 0) { return "it has to be a whole number"; }
+    }
+    if (text >= 0) {
+        t.texts[text] = _ayatsuri_value_text(v);
+        if (t.texts[text] == 0) { return "it has to be a name in quotes"; }
+        return 0;
+    }
+    if (field == _AYATSURI_HAS_LEVEL) {
+        if (bayan_json_v_is_bool(v) == 0) { return "it has to be true or false"; }
+        t.many = bayan_json_v_bool(v);
+        return 0;
+    }
+    if (field == _AYATSURI_HAS_EASE || field == _AYATSURI_HAS_WHAT) {
+        for (var i = 0; i <= AYATSURI_HOLD && bayan_json_v_is_str(v) == 1; i = i + 1) {
+            var word = _ayatsuri_what_word(i);
+            if (field == _AYATSURI_HAS_EASE) { word = _ayatsuri_ease_word(i); }
+            if (word == 0 || _ayatsuri_word_is(word, bayan_json_v_str(v)) == 0) { continue; }
+            if (field == _AYATSURI_HAS_EASE) { t.ease = i; } else { t.what = i; }
+            return 0;
+        }
+        if (field == _AYATSURI_HAS_WHAT) { return "it has to be \"move\", \"turn\" or \"size\""; }
+        return "it has to be \"even\", \"soft\", \"soft-start\", \"soft-end\" or \"hold\"";
+    }
+    if (n == 0) { return _ayatsuri_take_list(t, field, v); }
+    var x: f64[4];
+    if (n == 1) {
+        if (_ayatsuri_value_number(v, &x) == 0) { return "it has to be a number"; }
+    } else {
+        var there = 0;
+        if (bayan_json_v_is_arr(v) == 1) { there = bayan_json_v_arr_len(v); }
+        for (var i = 0; i < n && there == n; i = i + 1) {
+            if (_ayatsuri_value_number(bayan_json_v_arr_get(v, i), &x + 8 * i) == 0) { there = 0; }
+        }
+        if (there != n && n == 2) { return "it has to be two numbers in brackets"; }
+        if (there != n && n == 4) { return "it has to be an axis and an angle, four numbers in brackets"; }
+        if (there != n) { return "it has to be three numbers in brackets"; }
+    }
+    for (var i = 0; i < n; i = i + 1) { t.x[first + i] = x[i] + 0.0; }
+    if (field == _AYATSURI_HAS_MOVE) { t.what = AYATSURI_MOVE; }
+    if (field == _AYATSURI_HAS_TURN) { t.what = AYATSURI_TURN; }
+    if (field == _AYATSURI_HAS_SIZE) { t.what = AYATSURI_SIZE; }
+    return 0;
+}
+
+# Makes a step from the table of an entry, or 0 with the error noted.
+fn _ayatsuri_step_read(e: *AyatsuriEdits, table): *AyatsuriStep {
+    var word = bayan_json_v_obj_get_by_cstr(table, "kind");
+    var kind = 0;
+    for (var k = 1; ayatsuri_step_word(k) != 0 && word != 0; k = k + 1) {
+        if (bayan_json_v_is_str(word) == 0) { break; }
+        if (_ayatsuri_word_is(ayatsuri_step_word(k), bayan_json_v_str(word)) == 1) { kind = k; }
+    }
+    if (kind == 0) {
+        _ayatsuri_malformed(e, "there is no such kind of step", "kind");
+        return 0;
+    }
+    var t: *AyatsuriStep = _ayatsuri_step_new(kind);
+    if (t == 0) {
+        _ayatsuri_edits_say(e, AYATSURI_ERR_MEMORY, 0);
+        return 0;
+    }
+    t.x[6] = 180.0;                                  # a joint without `bends`
+    if (kind != AYATSURI_STEP_LIMB) { t.x[6] = 0.0; }
+    t.part = AYATSURI_ALL;
+    var has = _ayatsuri_fields(kind);
+    var says = 0;
+    var why: cstring = 0;
+    var key: cstring = 0;
+    for (var i = 0; i < bayan_json_v_obj_len(table) && why == 0; i = i + 1) {
+        var name = bayan_json_v_obj_key(table, i);
+        var v = bayan_json_v_obj_val(table, i);
+        if (_ayatsuri_word_is("kind", name) == 1) { continue; }
+        if (_ayatsuri_word_is("together", name) == 1) {
+            key = "together";
+            t.joined = bayan_json_v_is_bool(v) == 1 && bayan_json_v_bool(v) == 1;
+            if (bayan_json_v_is_bool(v) == 0) { why = "it has to be true or false"; }
+            continue;
+        }
+        if (_ayatsuri_word_is("note", name) == 1 && t.texts[_AYATSURI_NOTE_] == 0) {
+            key = "note";
+            t.texts[_AYATSURI_NOTE_] = _ayatsuri_value_text(v);
+            if (t.texts[_AYATSURI_NOTE_] == 0) { why = "it has to be a text in quotes"; }
+            continue;
+        }
+        var field = 1;
+        while (field <= _AYATSURI_HAS_LAST_BIT) {
+            if ((has & field) != 0) { if (_ayatsuri_word_is(_ayatsuri_field_word(field), name) == 1) { break; } }
+            field = 2 * field;
+        }
+        if (field > _AYATSURI_HAS_LAST_BIT) {
+            _ayatsuri_malformed(e, "a step of this kind has no such key", 0);
+            var said = fl_alloc(str_len(name) + 1);
+            if (said != 0) {
+                memcpy(said, str_data(name), str_len(name));
+                store8(said + str_len(name), 0);
+                e.about = said;
+            }
+            _ayatsuri_step_free(t, 0);
+            return 0;
+        }
+        key = _ayatsuri_field_word(field);
+        says = says | field;
+        why = _ayatsuri_take_field(t, field, v);
+    }
+    if (kind == AYATSURI_STEP_KEY && why == 0) {
+        var one = says & (_AYATSURI_HAS_MOVE | _AYATSURI_HAS_TURN | _AYATSURI_HAS_SIZE);
+        if (one == 0 || (one & (one - 1)) != 0) { why = "a key has one of move, turn and size"; }
+        key = "key";
+        has = has & ~(_AYATSURI_HAS_MOVE | _AYATSURI_HAS_TURN | _AYATSURI_HAS_SIZE);
+    }
+    for (var field = 1; field <= _AYATSURI_HAS_LAST_BIT && why == 0; field = 2 * field) {
+        if ((has & field) == 0 || (says & field) != 0 || _ayatsuri_may_lack(kind, field) == 1) { continue; }
+        why = "this key is missing";
+        key = _ayatsuri_field_word(field);
+    }
+    if (why == 0) { return t; }
+    if (t.lost == 1) { _ayatsuri_edits_say(e, AYATSURI_ERR_MEMORY, 0); }
+    else { _ayatsuri_malformed(e, why, key); }
+    _ayatsuri_step_free(t, 0);
+    return 0;
+}
+
+# The line of the `n`th entry in the text of a file, from 1, or 0. From 1 as well.
+fn _ayatsuri_entry_line(bytes, len, n): i64 {
+    var line = 1;
+    for (var i = 0; i < len; i = i + 1) {
+        if (i == 0 || load8(bytes + i - 1) == 10) {
+            if (i + 11 <= len) { if (memeq(bytes + i, "[[entries]]", 11) == 1) { n = n - 1; } }
+            if (n == 0) { return line; }
+        }
+        line = line + (load8(bytes + i) == 10);
+    }
+    return 0;
+}
+
+# The table that TOML makes of the n bytes at p, which lie in the text of a file at `bytes`: or 0 with the error noted.
+fn _ayatsuri_table(e: *AyatsuriEdits, a, bytes, p, n): i64 {
+    var state: u8[256];
+    memset(&state, 0, 256);
+    var table = bayan_toml_v_parse_ctx_a(a, &state, p, n);
+    if (table != 0) { return table; }
+    var why = bayan_toml_v_state_error(&state);
+    if (streq(why, "out of memory") == 1) {
+        _ayatsuri_edits_say(e, AYATSURI_ERR_MEMORY, 0);
+        return 0;
+    }
+    var at = bayan_toml_v_state_error_pos(&state);
+    _ayatsuri_malformed(e, "this is neither CYML nor TOML", 0);
+    e.line = 1;
+    for (var q = bytes; q < p + at; q = q + 1) { e.line = e.line + (load8(q) == 10); }
+    return 0;
+}
+
+# Looks at the version of the form in the table at the head of a file. An error code.
+fn _ayatsuri_form_ok(e: *AyatsuriEdits, head, entries): i64 {
+    var v = bayan_json_v_obj_get_by_cstr(head, "ayatsuri");
+    var form = 0;
+    if (v != 0) { if (bayan_json_v_is_int(v) == 1) { form = bayan_json_v_int(v); } }
+    if (form < 1) { return _ayatsuri_malformed(e, "this is no list of steps: it doesn't begin with ayatsuri = 1", 0); }
+    if (form > _AYATSURI_LIST_FORM) { return _ayatsuri_malformed(e, "a later version of ayatsuri wrote this", 0); }
+    if (bayan_json_v_obj_len(head) > 1 + entries) {
+        return _ayatsuri_malformed(e, "there is something else than ayatsuri = 1 before the first step", 0);
+    }
+    return AYATSURI_ERR_NONE;
+}
+
+# Does the step of entry number `i` of a file, from 1, given as a table. note: the n bytes of its note, or 0. An error
+# code.
+fn _ayatsuri_entry(e: *AyatsuriEdits, i, table, note, n): i64 {
+    var t: *AyatsuriStep = _ayatsuri_step_read(e, table);
+    if (t == 0) { return e.error; }
+    if (i == 1) { t.joined = 0; }
+    if (note != 0 && n > 0) {
+        var copy = fl_alloc(n + 1);
+        if (copy == 0) { t.lost = 1; }
+        else {
+            memcpy(copy, note, n);
+            store8(copy + n, 0);
+            if (t.texts[_AYATSURI_NOTE_] != 0) { fl_free(t.texts[_AYATSURI_NOTE_]); }
+            t.texts[_AYATSURI_NOTE_] = copy;
+        }
+    }
+    if (t.texts[_AYATSURI_NOTE_] != 0 && _ayatsuri_utf8(t.texts[_AYATSURI_NOTE_]) == 0) {
+        _ayatsuri_step_free(t, 0);
+        return _ayatsuri_malformed(e, "this note is no UTF-8", 0);
+    }
+    return _ayatsuri_edit_add(e, t);
+}
+
+# Does the steps in the `len` bytes at `bytes`, a CYML file, or a TOML file when `toml` is 1, after those that the list
+# has. When one can't be done, none is, and the list and the rig are what they were: ayatsuri_edits_why says what is
+# wrong, ayatsuri_edits_line in which line, and ayatsuri_edits_about with what. An error code.
+fn ayatsuri_edits_parse(e: *AyatsuriEdits, bytes, len, toml): i64 {
+    var bad = _ayatsuri_edits_ok(e);
+    if (bad != AYATSURI_ERR_NONE) { return _ayatsuri_edits_say(e, bad, 0); }
+    var a = arena_allocator_growable(65536);
+    if (a == 0) { return _ayatsuri_edits_say(e, AYATSURI_ERR_MEMORY, 0); }
+    var before = e.done;
+    var head = 0;
+    var doc = 0;
+    var list = 0;
+    var n = 0;
+    if (toml == 1) {
+        head = _ayatsuri_table(e, a, bytes, bytes, len);
+        if (head != 0) { list = bayan_json_v_obj_get_by_cstr(head, "entries"); }
+        if (list != 0) { if (bayan_json_v_is_arr(list) == 0) { list = 0; } }
+        if (list != 0) { n = bayan_json_v_arr_len(list); }
+    } else {
+        doc = bayan_cyml_parse_a(a, bytes, len);
+        if (doc == 0) { _ayatsuri_edits_say(e, AYATSURI_ERR_MEMORY, 0); }
+        else { head = _ayatsuri_table(e, a, bytes, bayan_cyml_doc_header(doc), bayan_cyml_doc_header_len(doc)); }
+        if (head != 0) { n = bayan_cyml_doc_entry_count(doc); }
+        if (n == 1) { n = bayan_cyml_entry_header(bayan_cyml_doc_entry(doc, 0)) != bayan_cyml_doc_header(doc); }
+    }
+    bad = e.error;
+    if (head != 0) { bad = _ayatsuri_form_ok(e, head, list != 0); }
+    var i = 0;
+    while (i < n && bad == AYATSURI_ERR_NONE) {
+        i = i + 1;
+        var table = 0;
+        var note = 0;
+        var long = 0;
+        if (toml == 1) { table = bayan_json_v_arr_get(list, i - 1); }
+        else {
+            var one = bayan_cyml_doc_entry(doc, i - 1);
+            table = _ayatsuri_table(e, a, bytes, bayan_cyml_entry_header(one), bayan_cyml_entry_header_len(one));
+            note = bayan_cyml_entry_body(one);
+            long = bayan_cyml_entry_body_len(one);
+        }
+        if (table == 0) { bad = e.error; }
+        elif (bayan_json_v_is_obj(table) == 0) { bad = _ayatsuri_malformed(e, "a step is a table: [[entries]]", 0); }
+        else { bad = _ayatsuri_entry(e, i, table, note, long); }
+    }
+    arena_free(allocator_state(a));
+    if (bad == AYATSURI_ERR_NONE) { return bad; }
+    if (i > 0 && e.line == 0) { e.line = _ayatsuri_entry_line(bytes, len, i); }
+    e.entry = i;
+    _ayatsuri_edits_leave(e, before);
+    return bad;
+}
+
+# The same with the file `path`: TOML when its name ends with `.toml`, and else CYML. An error code.
+fn ayatsuri_edits_read(e: *AyatsuriEdits, path: cstring): i64 {
+    var len = 0;
+    var bytes = file_read_whole_a(fl_allocator(), path, _AYATSURI_LIST_MOST, &len);
+    if (bytes == 0) {
+        if (len == -12) { return _ayatsuri_edits_say(e, AYATSURI_ERR_MEMORY, 0); }           # ENOMEM
+        return _ayatsuri_edits_say(e, AYATSURI_ERR_READ, path);
+    }
+    var bad = ayatsuri_edits_parse(e, bytes, len, _ayatsuri_is_toml(path));
+    fl_free(bytes);
+    return bad;
+}
+
+# What is wrong, as a text: with the form of a file, or what ayatsuri_error_text says of the last change.
+#must_use
+fn ayatsuri_edits_why(e: *AyatsuriEdits): cstring {
+    if (e.why != 0) { return e.why; }
+    return ayatsuri_error_text(e.error);
+}
+
+# The line of the file that the error is about, from 1, or 0 when it is about none. For a step it is its first one.
+#must_use
+fn ayatsuri_edits_line(e: *AyatsuriEdits): i64 { return e.line; }
+
+# Which step of the file the error is about, from 1, or 0 when it is about none.
+#must_use
+fn ayatsuri_edits_entry(e: *AyatsuriEdits): i64 { return e.entry; }
+
+# Does to the rig `r` and its skin `s`, or 0, what the list in the file `path` says: for a program whose rig, or a part
+# of it, was made in a window. An error code, which the rig keeps, and then nothing of the list is done.
+fn ayatsuri_edits_load(r: *AyatsuriRig, s: *AyatsuriSkin, path: cstring): i64 {
+    if (r.error != AYATSURI_ERR_NONE) { return r.error; }
+    var e: AyatsuriEdits;
+    var bad = ayatsuri_edits(&e, r, s);
+    if (bad == AYATSURI_ERR_NONE) { bad = ayatsuri_edits_read(&e, path); }
+    if (bad != AYATSURI_ERR_NONE) {
+        r.error = bad;
+        if (_ayatsuri_utf8(e.about) == 1) { r.lost = _ayatsuri_copy_text(e.about); }
+    }
+    ayatsuri_edits_drop(&e);
+    return bad;
+}

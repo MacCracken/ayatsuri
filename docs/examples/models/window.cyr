@@ -1,0 +1,164 @@
+# window.cyr — what a window does with ayatsuri, without a window: somebody gives an arm its bones, takes hold of the
+# forearm with the mouse, pulls the hand, changes their mind, and saves.
+#
+#     cyrius build --features rig docs/examples/models/window.cyr build/window
+#     mkdir desk && cd desk && ../build/window         # arm.cyml, arm_rig.cyr and arm.glb
+#
+# The places of the mouse are written down here; a window gets them from the hand of whoever sits at it. All else is as
+# it would be there (docs/guides/in-a-window.md).
+
+include "dist/ayatsuri-rig.cyr"
+
+# An arm in one skin along the X axis, 0.7 m from the shoulder to the fingertips: its part.
+fn arm(m: *KatachiMesh): i64 {
+    var o: KatachiPath;
+    katachi_path_init(&o);
+    katachi_to(&o, 0.0, 0.0);
+    for (var i = 0; i <= 70; i = i + 1) {
+        var x: f64 = 0.7 * f64_from(i) / 70.0;
+        katachi_to(&o, 0.05 - 0.035 * x / 0.7, x);
+    }
+    katachi_to(&o, 0.0, 0.7);
+    var part = katachi_lathe(m, "arm", &o, 16);
+    katachi_path_drop(&o);
+    katachi_turn(m, part, KATACHI_Z, -90.0);
+    return part;
+}
+
+# Prints a text and a number with three digits behind the point.
+fn say(what: cstring, x: f64) {
+    print(what, strlen(what));
+    if (f64_abs(x) < 0.0005) { x = 0.0; }
+    fmt_float(x, 3);
+    return 0;
+}
+
+# Shows the arm as it is `at` seconds into the movement: a window would draw the mesh now. Tells where the hand is.
+fn draw(s: *AyatsuriSkin, c: *AyatsuriClip, at: f64, what: cstring) {
+    var p: AyatsuriPose;
+    var x: f64[3];
+    ayatsuri_pose(&p, c.rig);
+    ayatsuri_at(c, at, &p);
+    ayatsuri_bend(s, AYATSURI_ALL, &p);
+    ayatsuri_where(&p, ayatsuri_find(c.rig, "hand"), &x);
+    ayatsuri_pose_drop(&p);
+    print(what, strlen(what));
+    say(": the hand is at (", x[0]);
+    say(", ", x[1]);
+    say(", ", x[2]);
+    println(")");
+    return 0;
+}
+
+# Says how many steps there are, and what the last change was told when it was refused.
+fn tell(e: *AyatsuriEdits, what: cstring) {
+    print(what, strlen(what));
+    print(": ", 2);
+    if (ayatsuri_edits_error(e) != 0) {
+        println(ayatsuri_edits_why(e));
+        return 0;
+    }
+    fmt_int(ayatsuri_edits_done(e));
+    println(" steps");
+    return 0;
+}
+
+# The same model again, with what the file says: 1 when its glTF file has the same bytes.
+fn opened(path: cstring, was: *AyatsuriSkin): i64 {
+    var m: KatachiMesh;
+    var r: AyatsuriRig;
+    var s: AyatsuriSkin;
+    var a: KatachiBuf;
+    var b: KatachiBuf;
+    katachi_init(&m);
+    arm(&m);
+    ayatsuri_init(&r);
+    ayatsuri_bone(&r, "upper arm", 0, 0.0, 0.0, 0.0);
+    ayatsuri_skin(&s, &r, &m);
+    ayatsuri_edits_load(&r, &s, path);               # one call, and the program has what the window made
+    katachi_buf_init(&a);
+    katachi_buf_init(&b);
+    var same = ayatsuri_glb(was, &a) == 0 && ayatsuri_glb(&s, &b) == 0;
+    if (same == 1) { same = a.len == b.len && memeq(a.ptr, b.ptr, a.len) == 1; }
+    katachi_buf_drop(&a);
+    katachi_buf_drop(&b);
+    ayatsuri_skin_drop(&s);
+    ayatsuri_drop(&r);
+    katachi_drop(&m);
+    return same;
+}
+
+# Runs it.
+fn main() {
+    alloc_init();
+    var m: KatachiMesh;
+    var r: AyatsuriRig;
+    var s: AyatsuriSkin;
+    var e: AyatsuriEdits;
+    katachi_init(&m);
+    var skin = arm(&m);
+    ayatsuri_init(&r);
+    var upper = ayatsuri_bone(&r, "upper arm", 0, 0.0, 0.0, 0.0);    # the program's own: the shoulder is its business
+    ayatsuri_skin(&s, &r, &m);
+
+    # Two bones are put into the arm by hand, and one of them is put right. The skin follows them by its shape.
+    ayatsuri_edits(&e, &r, &s);
+    ayatsuri_edit_bone(&e, "forearm", upper, 0.25, 0.0, 0.0);
+    ayatsuri_edit_bone(&e, "hand", ayatsuri_find(&r, "forearm"), 0.54, 0.0, 0.0);
+    ayatsuri_edit_bone_to(&e, ayatsuri_find(&r, "forearm"), 0.28, 0.0, 0.0);
+    ayatsuri_edit_warm(&e, skin);
+    tell(&e, "the skin by its shape");               # a hand has no other bone to say how long it is
+    ayatsuri_edit_bone_end(&e, ayatsuri_find(&r, "hand"), 0.7, 0.0, 0.0);
+    ayatsuri_edit_warm(&e, skin);
+    tell(&e, "and with an end for the hand");
+    ayatsuri_edits_note(&e, ayatsuri_edits_done(&e), "Weights by the shape, and none by hand.");
+
+    # The mouse takes hold of the forearm and drags it up. Each time it moves, the step before it is taken back and done
+    # again with the new place: so it is one step in the end.
+    ayatsuri_edit_clip(&e, "wave", 1.0);
+    var wave: *AyatsuriClip = ayatsuri_clip_find(&r, "wave");
+    var fore = ayatsuri_find(&r, "forearm");
+    var held: f64[3];
+    var mouse: f64[3];
+    held[0] = 0.45;
+    held[1] = 0.03;
+    held[2] = 0.0;
+    for (var i = 0; i <= 30; i = i + 1) {
+        mouse[0] = 0.45 - 0.004 * f64_from(i);
+        mouse[1] = 0.03 + 0.008 * f64_from(i);
+        mouse[2] = 0.001 * f64_from(i);
+        if (i > 0) { ayatsuri_edit_back(&e); }
+        ayatsuri_edit_aim(&e, wave, fore, 0.5, &held, &mouse, AYATSURI_SOFT);
+        if (i % 10 == 0) { draw(&s, wave, 0.5, "the mouse drags the forearm"); }
+    }
+    tell(&e, "it was one drag");
+
+    # A handle for the hand takes the whole arm along. One place is too far away, and one is thought better of.
+    ayatsuri_edit_limb(&e, "hand", upper, ayatsuri_find(&r, "hand"), 0.0, 0.0, -1.0, 0.0, 150.0, 0);
+    ayatsuri_edit_pull(&e, "hand", wave, 1.0, 0.9, 0.3, 0.1, AYATSURI_SOFT);
+    tell(&e, "the hand is pulled too far");
+    ayatsuri_edit_pull(&e, "hand", wave, 1.0, 0.2, 0.3, 0.1, AYATSURI_SOFT);
+    draw(&s, wave, 1.0, "it is pulled up");
+    ayatsuri_edit_back(&e);
+    draw(&s, wave, 1.0, "taken back");
+    ayatsuri_edit_again(&e);
+    draw(&s, wave, 1.0, "and done again");
+    draw(&s, wave, 0.75, "halfway there");
+    ayatsuri_unbend(&s, AYATSURI_ALL);
+
+    # What was made is saved: as a list to go on with, as a program, and as a file for a game.
+    ayatsuri_edits_save(&e, "arm.cyml");
+    ayatsuri_edits_program(&e, "arm_rig.cyr", "arm_rig");
+    tell(&e, "saved");
+    var same = opened("arm.cyml", &s);
+    ayatsuri_save(&s, "arm.glb");
+    if (same == 1 && ayatsuri_skin_error(&s) == 0) { println("the model with what arm.cyml says has the same bytes"); }
+    ayatsuri_edits_drop(&e);
+    ayatsuri_skin_drop(&s);
+    ayatsuri_drop(&r);
+    katachi_drop(&m);
+    return same != 1;
+}
+
+var r = main();
+sys_exit_group(r);

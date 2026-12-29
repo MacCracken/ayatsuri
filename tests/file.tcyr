@@ -1,0 +1,291 @@
+# file.tcyr — a list that is saved and read again makes the same rig, to the last bit; and what a file can have wrong.
+
+include "tests/model.cyr"
+include "tests/state.cyr"
+
+# A rig with one movement, and a mesh of two parts, as every list here begins with.
+fn base(r: *AyatsuriRig, m: *KatachiMesh, s: *AyatsuriSkin) {
+    ayatsuri_init(r);
+    chain(r, 3);
+    ayatsuri_mark(ayatsuri_clip(r, "nod", 1.0), "k", 0.5);
+    katachi_init(m);
+    tube(m, 5, 6);
+    katachi_box(m, "box", 1.0, 2.0, 0.5);
+    ayatsuri_skin(s, r, m);
+    ayatsuri_bind(s, AYATSURI_ALL, 1);
+    return 0;
+}
+
+# Frees them.
+fn done(r: *AyatsuriRig, m: *KatachiMesh, s: *AyatsuriSkin) {
+    ayatsuri_skin_drop(s);
+    katachi_drop(m);
+    ayatsuri_drop(r);
+    return 0;
+}
+
+# 3,000 random changes, saved as CYML and as TOML, read onto the same beginning, and saved once more.
+fn there_and_back(toml) {
+    var r: AyatsuriRig;
+    var m: KatachiMesh;
+    var s: AyatsuriSkin;
+    var e: AyatsuriEdits;
+    var r2: AyatsuriRig;
+    var m2: KatachiMesh;
+    var s2: AyatsuriSkin;
+    var e2: AyatsuriEdits;
+    var one: AyatsuriBuf;
+    var two: AyatsuriBuf;
+    var now: AyatsuriBuf;
+    var then: AyatsuriBuf;
+    memset(&one, 0, sizeof(AyatsuriBuf));
+    memset(&two, 0, sizeof(AyatsuriBuf));
+    memset(&now, 0, sizeof(AyatsuriBuf));
+    memset(&then, 0, sizeof(AyatsuriBuf));
+    base(&r, &m, &s);
+    base(&r2, &m2, &s2);
+    ayatsuri_edits(&e, &r, &s);
+    ayatsuri_edits(&e2, &r2, &s2);
+    while (ayatsuri_edits_done(&e) < 3000) {
+        if (below(20) == 0) {
+            ayatsuri_edits_begin(&e);
+            change(&e, &m);
+            change(&e, &m);
+            ayatsuri_edits_end(&e);
+        }
+        change(&e, &m);
+        var note: cstring = "A note\nwith \"two\" lines \xE2\x80\x94 # and more";
+        if (below(10) == 0) { ayatsuri_edits_note(&e, ayatsuri_edits_done(&e), note); }
+        if (below(10) == 0) { ayatsuri_edit_back(&e); }
+    }
+    assert_eq(_ayatsuri_edits_write(&e, toml, &one), 0, "it is written");
+    var code = ayatsuri_edits_parse(&e2, one.ptr, one.len, toml);
+    assert_eq(code, 0, "and read");
+    if (code != 0) {
+        println(ayatsuri_edits_why(&e2));
+        if (ayatsuri_edits_about(&e2) != 0) { println(ayatsuri_edits_about(&e2)); }
+        fmt_int(ayatsuri_edits_line(&e2));
+        println("");
+    }
+    state(&r, &s, &now);
+    state(&r2, &s2, &then);
+    assert_eq(state_same(&now, &then), 1, "the rig is the same, bit for bit");
+    assert_eq(ayatsuri_edits_done(&e2), ayatsuri_edits_done(&e), "by as many steps");
+    assert_eq(_ayatsuri_edits_write(&e2, toml, &two), 0, "it is written again");
+    assert_eq(state_same(&one, &two), 1, "and the file is the same, byte for byte");
+    var backs = 0;
+    var same = 0;
+    while (ayatsuri_edits_done(&e2) > 0) {           # what belongs together does so still
+        ayatsuri_edit_back(&e);
+        ayatsuri_edit_back(&e2);
+        backs = backs + 1;
+        same = same + (ayatsuri_edits_done(&e2) == ayatsuri_edits_done(&e));
+    }
+    assert_eq(same, backs, "and is taken back in the same steps");
+    ayatsuri_edits_drop(&e);
+    ayatsuri_edits_drop(&e2);
+    _ayatsuri_buf_drop(&one);
+    _ayatsuri_buf_drop(&two);
+    _ayatsuri_buf_drop(&now);
+    _ayatsuri_buf_drop(&then);
+    done(&r, &m, &s);
+    done(&r2, &m2, &s2);
+    return 0;
+}
+
+# A file that can't be: what is said, in which line, with which word, and that nothing was done.
+fn wrong(text: cstring, toml, code, line, about: cstring, why: cstring) {
+    var r: AyatsuriRig;
+    var m: KatachiMesh;
+    var s: AyatsuriSkin;
+    var e: AyatsuriEdits;
+    var was: AyatsuriBuf;
+    var now: AyatsuriBuf;
+    memset(&was, 0, sizeof(AyatsuriBuf));
+    memset(&now, 0, sizeof(AyatsuriBuf));
+    base(&r, &m, &s);
+    ayatsuri_edits(&e, &r, &s);
+    ayatsuri_edit_bone(&e, "mine", 1, 0.0, 1.0, 2.0);
+    state(&r, &s, &was);
+    var got = ayatsuri_edits_parse(&e, text, strlen(text), toml);
+    state(&r, &s, &now);
+    var right = got == code && ayatsuri_edits_line(&e) == line && ayatsuri_edits_done(&e) == 1;
+    if (streq(ayatsuri_edits_why(&e), why) == 0 || state_same(&was, &now) == 0) { right = 0; }
+    var said = ayatsuri_edits_about(&e);
+    if (about == 0 && said != 0) { right = 0; }
+    if (about != 0) { if (said == 0) { right = 0; } elif (streq(said, about) == 0) { right = 0; } }
+    if (right == 0) {
+        fmt_int(got);
+        print(" line ", 6);
+        fmt_int(ayatsuri_edits_line(&e));
+        print(": ", 2);
+        println(ayatsuri_edits_why(&e));
+        if (said != 0) { println(said); }
+    }
+    assert(right, why);
+    ayatsuri_edits_drop(&e);
+    _ayatsuri_buf_drop(&was);
+    _ayatsuri_buf_drop(&now);
+    done(&r, &m, &s);
+    return 0;
+}
+
+# The same for a file with one step.
+fn step(text: cstring, toml, code, about: cstring, why: cstring) {
+    var whole: u8[400];
+    memset(&whole, 0, 400);
+    memcpy(&whole, "ayatsuri = 1\n[[entries]]\n", 25);
+    memcpy(&whole + 25, text, strlen(text));
+    return wrong(&whole, toml, code, 2, about, why);
+}
+
+# Those that are wrong.
+fn all_wrong() {
+    var list = AYATSURI_ERR_LIST;
+    wrong("", 0, list, 0, 0, "this is no list of steps: it doesn't begin with ayatsuri = 1");
+    wrong("[[rule]]\nmatch = \"*\"\n", 0, list, 0, 0, "this is no list of steps: it doesn't begin with ayatsuri = 1");
+    wrong("ayatsuri = 2\n", 0, list, 0, 0, "a later version of ayatsuri wrote this");
+    wrong("ayatsuri = 1\nname = \"x\"\n", 0, list, 0, 0,
+      "there is something else than ayatsuri = 1 before the first step");
+    wrong("ayatsuri = 1\nbones = [\n", 0, list, 3, 0, "this is neither CYML nor TOML");
+    wrong("ayatsuri = 1\n\n[[entries]]\nkind = \"bone\"\nname = \n", 0, list, 5, 0, "this is neither CYML nor TOML");
+    step("kind = \"bones\"\n", 0, list,
+      "kind", "there is no such kind of step");
+    step("name = \"x\"\n", 0, list,
+      "kind", "there is no such kind of step");
+    step("kind = \"bone\"\nname = \"x\"\n", 0, list,
+      "at", "this key is missing");
+    step("kind = \"bone\"\nname = \"x\"\nat = [1, 2]\n", 0, list,
+      "at", "it has to be three numbers in brackets");
+    step("kind = \"bone\"\nname = \"\"\nat = [1, 2, 3]\n", 0, list,
+      "name", "it has to be a name in quotes");
+    step("kind = \"bone\"\nname = \"a\\u0000b\"\nat = [1, 2, 3]\n", 0, list,
+      "name", "it has to be a name in quotes");
+    step("kind = \"bone\"\nname = \"x\"\nat = [1, 2, 3]\nto = \"y\"\n", 0, list,
+      "to", "a step of this kind has no such key");
+    wrong("ayatsuri = 1\n[[entries]]\nkind = \"bone-remove\"\nbone = \"1\"\n"
+      + "[[entries]]\nkind = \"bone-remove\"\nbone = \"1\"\n", 0, AYATSURI_ERR_BONE, 5, "1", "there is no such bone");
+    step("kind = \"key\"\nmovement = \"nod\"\nbone = \"1\"\ntime = 0.5\n", 0, list,
+      "key", "a key has one of move, turn and size");
+    step("kind = \"key\"\nmovement = \"nod\"\nbone = \"1\"\ntime = 0.5\nturn = [1, 0, 0]\n", 0, list,
+      "turn", "it has to be an axis and an angle, four numbers in brackets");
+    step("kind = \"key-ease\"\nmovement = \"nod\"\nbone = \"1\"\ntime = 0.5\nof = \"turn\"\nease = \"slow\"\n", 0, list,
+      "ease", "it has to be \"even\", \"soft\", \"soft-start\", \"soft-end\" or \"hold\"");
+    step("kind = \"key-remove\"\nmovement = \"nod\"\nbone = \"1\"\ntime = 0.5\nof = \"bend\"\n", 0, list,
+      "of", "it has to be \"move\", \"turn\" or \"size\"");
+    step("kind = \"weights\"\npart = 1\nbone = \"1\"\nvertices = [1, 2]\nweights = [0.5]\n", 0, list,
+      "weights", "there have to be as many weights as vertices");
+    step("kind = \"weights\"\npart = 0\nbone = \"1\"\nvertices = [1]\nweights = [0.5]\n", 0, list,
+      "part", "parts are numbered from 1");
+    step("kind = \"weights\"\npart = 9\nbone = \"1\"\nvertices = [1]\nweights = [0.5]\n", 0, AYATSURI_ERR_PART,
+      "1", "there is no such part in the mesh");
+    step("kind = \"warm\"\n", 0, list,
+      "part", "this key is missing");
+    step("kind = \"vertex\"\npart = 1\nvertex = 1\nbones = [\"0\", \"1\"]\nshares = [1]\n", 0, list,
+      "shares", "there have to be as many shares as bones");
+    step("kind = \"bone-cold\"\nbone = \"1\"\ntogether = 1\n", 0, list,
+      "together", "it has to be true or false");
+    wrong("ayatsuri = 1\nentries = 5\n", 1, list, 0, 0,
+      "there is something else than ayatsuri = 1 before the first step");
+    wrong("ayatsuri = 1\nentries = [5]\n", 1, list, 0, 0, "a step is a table: [[entries]]");
+    step("kind = \"mark\"\nmovement = \"nod\"\nname = \"k\"\ntime = 1.5\n", 1, AYATSURI_ERR_TIME,
+      "nod", "a key lies outside of its movement, or a time is no number");
+    return 0;
+}
+
+# What a person may write: comments, whole numbers, keys in another order, no word for what is usual, and a note. And
+# the same rig from a program.
+fn by_hand() {
+    var r: AyatsuriRig;
+    var m: KatachiMesh;
+    var s: AyatsuriSkin;
+    var e: AyatsuriEdits;
+    var r2: AyatsuriRig;
+    var m2: KatachiMesh;
+    var s2: AyatsuriSkin;
+    var was: AyatsuriBuf;
+    var now: AyatsuriBuf;
+    memset(&was, 0, sizeof(AyatsuriBuf));
+    memset(&now, 0, sizeof(AyatsuriBuf));
+    base(&r, &m, &s);
+    base(&r2, &m2, &s2);
+    var text: cstring = "# my arm\r\nayatsuri = 1\r\n\r\n[[entries]]\nat = [ 1, 2.5, -3 ]  # there\nname = \"arm\"\n"
+        + "kind = \"bone\"\n---\nA note\n---\nof two parts\n\n[[entries]]\nkind = \"bind\"\nbone = \"arm\"\n"
+        + "[[entries]]\nkind = \"key\"\nbone = \"arm\"\nmovement = \"nod\"\ntime = 1\nmove = [0, 1, 0]";
+    ayatsuri_edits(&e, &r, &s);
+    assert_eq(ayatsuri_edits_parse(&e, text, strlen(text), 0), 0, "a file by hand");
+    assert_eq(streq(ayatsuri_edits_noted(&e, 1), "A note\n---\nof two parts"), 1, "its note is what stands below");
+    assert_eq(ayatsuri_edits_noted(&e, 2), 0, "and none where there is none");
+    ayatsuri_bone(&r2, "arm", 0, 1.0, 2.5, -3.0);
+    ayatsuri_bind(&s2, AYATSURI_ALL, 4);
+    ayatsuri_key_move(ayatsuri_clip_find(&r2, "nod"), 4, 1.0, 0.0, 1.0, 0.0);
+    state(&r, &s, &now);
+    state(&r2, &s2, &was);
+    assert_eq(state_same(&was, &now), 1, "makes the rig that a program makes");
+    ayatsuri_edits_note(&e, 2, "one\n[[entries]]\ntwo");
+    now.len = 0;
+    assert_eq(_ayatsuri_edits_write(&e, 0, &now), AYATSURI_ERR_LIST, "a note that CYML would take for a step");
+    assert_eq(ayatsuri_edits_entry(&e), 2, "is told with its step");
+    now.len = 0;
+    assert_eq(_ayatsuri_edits_write(&e, 1, &now), 0, "and is none for TOML");
+    ayatsuri_edits_note(&e, 2, 0);
+    assert_eq(ayatsuri_edits_save(&e, "no/such/folder/x.cyml"), AYATSURI_ERR_WRITE, "a folder that isn't there");
+    assert_eq(ayatsuri_edits_read(&e, "no/such/file.cyml"), AYATSURI_ERR_READ, "a file that isn't there");
+    assert_eq(ayatsuri_edits_done(&e), 3, "changes nothing");
+    assert_eq(ayatsuri_edits_load(&r2, &s2, "no/such/file.cyml"), AYATSURI_ERR_READ, "nor for a program");
+    assert_eq(ayatsuri_error(&r2), AYATSURI_ERR_READ, "whose rig keeps the error");
+    ayatsuri_edits_drop(&e);
+    _ayatsuri_buf_drop(&was);
+    _ayatsuri_buf_drop(&now);
+    done(&r, &m, &s);
+    done(&r2, &m2, &s2);
+    return 0;
+}
+
+# 200,000 random numbers, of every size that an f64 has, are read as what they were.
+fn numbers() {
+    var wrong_ones = 0;
+    var state_: u8[256];
+    for (var i = 0; i < 200; i = i + 1) {
+        var b: AyatsuriBuf;
+        var g: AyatsuriGlb;
+        var x: *i64 = _ayatsuri_i64s(fl_alloc(8000));
+        memset(&b, 0, sizeof(AyatsuriBuf));
+        memset(&g, 0, sizeof(AyatsuriGlb));
+        for (var k = 0; k < 1000; k = k + 1) {
+            x[k] = next();
+            if (((x[k] >> 52) & 2047) == 2047) { x[k] = x[k] ^ (1 << 62); }  # endless, or none
+            if (x[k] == (1 << 63)) { x[k] = 0; }     # -0 is 0 in a list
+        }
+        _ayatsuri_say(&g, &b, "x = ");
+        _ayatsuri_say_numbers(&g, &b, _ayatsuri_f64s(x), 1000);
+        var a = arena_allocator_growable(65536);
+        memset(&state_, 0, 256);
+        var v = bayan_json_v_obj_get_by_cstr(bayan_toml_v_parse_ctx_a(a, &state_, b.ptr, b.len), "x");
+        for (var k = 0; k < 1000; k = k + 1) {
+            var y: f64[1];
+            y[0] = 0.0;
+            _ayatsuri_value_number(bayan_json_v_arr_get(v, k), &y);
+            if (load64(&y) != x[k]) { wrong_ones = wrong_ones + 1; }
+        }
+        arena_free(allocator_state(a));
+        _ayatsuri_buf_drop(&b);
+        fl_free(x);
+    }
+    assert_eq(wrong_ones, 0, "every number is read as it was written, bit for bit");
+    return 0;
+}
+
+# Runs them.
+fn main() {
+    begin();
+    there_and_back(0);
+    there_and_back(1);
+    all_wrong();
+    by_hand();
+    numbers();
+    return verdict();
+}
+
+var r = main();
+sys_exit_group(r);

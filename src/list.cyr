@@ -1,0 +1,1044 @@
+# list.cyr — the list of steps that a window makes: each is one change to a rig, and the last one can be taken back.
+#
+#     var e: AyatsuriEdits;
+#     ayatsuri_edits(&e, &r, &s);                      # on a rig that a program made, or an empty one
+#     ayatsuri_edit_bone(&e, "forearm", upper, 0.3, 1.4, 0.0);
+#     ayatsuri_edit_warm(&e, skin);                    # the surface follows by its shape
+#     ayatsuri_edit_back(&e);                          # and doesn't any more, bit for bit
+#     ayatsuri_edit_again(&e);
+#     ayatsuri_edits_save(&e, "arm.cyml");             # src/file.cyr
+#
+# A step is a public call with its numbers (ADR 0026), so there is nothing that a program couldn't do. One that is
+# refused changes nothing and leaves no error in the rig or the skin: it is told to the window, which goes on.
+#
+# To take a step back is no calculation. What it is about to change is laid aside before (ADR 0027), and put back. Doing
+# it again is doing it once more. While a list is on a rig, nothing else may change that.
+
+# What a step does. Codes are append-only and never renumbered; ayatsuri_step_word has the word for each in a file.
+enum AyatsuriStepKind {
+    AYATSURI_STEP_BONE = 1;
+    AYATSURI_STEP_BONE_TO = 2;
+    AYATSURI_STEP_BONE_NAME = 3;
+    AYATSURI_STEP_BONE_PARENT = 4;
+    AYATSURI_STEP_BONE_REMOVE = 5;
+    AYATSURI_STEP_MOVEMENT = 6;
+    AYATSURI_STEP_MOVEMENT_NAME = 7;
+    AYATSURI_STEP_MOVEMENT_LASTS = 8;
+    AYATSURI_STEP_MOVEMENT_REMOVE = 9;
+    AYATSURI_STEP_KEY = 10;
+    AYATSURI_STEP_KEY_WHEN = 11;
+    AYATSURI_STEP_KEY_EASE = 12;
+    AYATSURI_STEP_KEY_REMOVE = 13;
+    AYATSURI_STEP_MARK = 14;
+    AYATSURI_STEP_MARK_REMOVE = 15;
+    AYATSURI_STEP_LEAD = 16;
+    AYATSURI_STEP_BIND = 17;
+    AYATSURI_STEP_RUN = 18;
+    AYATSURI_STEP_VERTEX = 19;
+    AYATSURI_STEP_WEIGHTS = 20;
+    AYATSURI_STEP_WARM = 21;
+    AYATSURI_STEP_LIKE = 22;
+    AYATSURI_STEP_END = 23;
+    AYATSURI_STEP_COLD = 24;
+    AYATSURI_STEP_LIMB = 25;         # the last three are about handles (src/handle.cyr), and change no rig
+    AYATSURI_STEP_CHAIN = 26;
+    AYATSURI_STEP_HANDLE_REMOVE = 27;
+}
+
+# Which of the texts of a step is what.
+enum AyatsuriStepText {
+    _AYATSURI_BONE_ = 0;
+    _AYATSURI_OTHER = 1;             # the parent of a bone, or the bone that a run goes to, or the last one of a handle
+    _AYATSURI_CLIP_ = 2;
+    _AYATSURI_PART_ = 3;             # a part of the mesh, when its name is enough
+    _AYATSURI_BODY_ = 4;             # the one that another lies on
+    _AYATSURI_NAME_ = 5;             # a new name, that of a mark, or of a handle
+    _AYATSURI_NOTE_ = 6;
+    _AYATSURI_MORE_ = 7;             # the bones of a vertex: this and the next three
+    _AYATSURI_TEXTS = 11;
+}
+
+# A vertex of a part and the weight that it gets.
+struct AyatsuriStroke { vertex; weight: f64; }
+
+# The bones of vertex `at` of the mesh, as they were.
+struct AyatsuriHeld { at; hold: AyatsuriHold; }
+
+# What a step has changed, as it was. Each kind has its own of it: see _ayatsuri_step_do.
+struct AyatsuriWas {
+    aside: AyatsuriAside;
+    held: AyatsuriBuf;
+    track: AyatsuriTrack;
+    key: AyatsuriKey;
+    end: AyatsuriEnd;
+    text;
+    clip;
+    at;
+    many;
+    x: f64[4];
+}
+
+# kind: an AyatsuriStepKind. joined: 1 when it belongs to the step before it, so that both are taken back at once.
+# texts: copies that it owns, or 0. part and body: the numbers of parts whose names aren't enough. what: the part of a
+# bone that a key is for. x: the numbers of the step. strokes: for AYATSURI_STEP_WEIGHTS.
+struct AyatsuriStep {
+    kind; joined; texts: i64[_AYATSURI_TEXTS]; part; body; what; ease; vertex; many; x: f64[8]; strokes: AyatsuriBuf;
+    lost; was: AyatsuriWas;
+}
+
+# rig and skin: what is changed; the skin may be 0. steps: the addresses of the steps, `done` of them done and the rest
+# taken back. open: how many groups are open, and start: how many steps were done when the first was. error: the code of
+# the last change, about: a copy of the name that it is about, or 0. why, line and entry: for a file (src/file.cyr),
+# what is wrong with its form, or 0, and where: the line, and which of its steps from 1, or 0.
+struct AyatsuriEdits {
+    rig: *AyatsuriRig; skin: *AyatsuriSkin; steps: AyatsuriBuf; done; open; start; error; about; why; line; entry;
+}
+
+fn _ayatsuri_steps_of(e: *AyatsuriEdits): *AyatsuriBuf { var p = e; return p + offsetof(AyatsuriEdits, steps); }
+fn _ayatsuri_strokes(t: *AyatsuriStep): *AyatsuriBuf { var p = t; return p + offsetof(AyatsuriStep, strokes); }
+fn _ayatsuri_step_x(t: *AyatsuriStep): *f64 { var p = t; return p + offsetof(AyatsuriStep, x); }
+fn _ayatsuri_step_was(t: *AyatsuriStep): *AyatsuriWas { var p = t; return p + offsetof(AyatsuriStep, was); }
+fn _ayatsuri_was_aside(w: *AyatsuriWas): *AyatsuriAside { return w; }
+fn _ayatsuri_was_x(w: *AyatsuriWas): *f64 { var p = w; return p + offsetof(AyatsuriWas, x); }
+fn _ayatsuri_held_at(b: *AyatsuriBuf, i): *AyatsuriHeld { return b.ptr + i * sizeof(AyatsuriHeld); }
+fn _ayatsuri_was_held(w: *AyatsuriWas): *AyatsuriBuf { var p = w; return p + offsetof(AyatsuriWas, held); }
+fn _ayatsuri_was_track(w: *AyatsuriWas): *AyatsuriTrack { var p = w; return p + offsetof(AyatsuriWas, track); }
+fn _ayatsuri_was_key(w: *AyatsuriWas): *AyatsuriKey { var p = w; return p + offsetof(AyatsuriWas, key); }
+fn _ayatsuri_was_end(w: *AyatsuriWas): *AyatsuriEnd { var p = w; return p + offsetof(AyatsuriWas, end); }
+
+# Step `i` of the list, from 0 and there.
+fn _ayatsuri_step_at(e: *AyatsuriEdits, i): *AyatsuriStep {
+    var b: *AyatsuriBuf = _ayatsuri_steps_of(e);
+    return load64(b.ptr + 8 * i);
+}
+
+# Stroke `i` of the step, from 0 and there.
+fn _ayatsuri_stroke_at(t: *AyatsuriStep, i): *AyatsuriStroke {
+    var b: *AyatsuriBuf = _ayatsuri_strokes(t);
+    return b.ptr + i * sizeof(AyatsuriStroke);
+}
+
+# ── the list ────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# Makes `e` an empty list of changes to the rig `r` and its skin `s`, which is 0 when there is none yet. Both have to be
+# without an error. Call it on a new record. An error code.
+fn ayatsuri_edits(e: *AyatsuriEdits, r: *AyatsuriRig, s: *AyatsuriSkin): i64 {
+    memset(e, 0, sizeof(AyatsuriEdits));
+    e.rig = r;
+    e.skin = s;
+    if (r.error != AYATSURI_ERR_NONE) { e.error = AYATSURI_ERR_RIG; }
+    if (s != 0) { if (s.rig != r || s.error != AYATSURI_ERR_NONE) { e.error = AYATSURI_ERR_RIG; } }
+    return e.error;
+}
+
+# Frees the step. done: 1 when what it did stays, and 0 when it is taken back.
+fn _ayatsuri_step_free(t: *AyatsuriStep, done): i64 {
+    var w: *AyatsuriWas = _ayatsuri_step_was(t);
+    for (var i = 0; i < _AYATSURI_TEXTS; i = i + 1) { if (t.texts[i] != 0) { fl_free(t.texts[i]); } }
+    _ayatsuri_buf_drop(_ayatsuri_strokes(t));
+    _ayatsuri_buf_drop(_ayatsuri_was_held(w));
+    if (done == 1) {
+        _ayatsuri_aside_drop(_ayatsuri_was_aside(w), 1);
+        _ayatsuri_buf_drop(_ayatsuri_keys(_ayatsuri_was_track(w)));
+        if (w.text != 0) { fl_free(w.text); }
+    }
+    # A movement is the list's when it was taken out and that stays, or put in and that was taken back.
+    if (w.clip != 0 && (done == 1) == (t.kind == AYATSURI_STEP_MOVEMENT_REMOVE)) { _ayatsuri_clip_free(w.clip); }
+    return fl_free(t);
+}
+
+# Forgets the steps that were taken back.
+fn _ayatsuri_edits_cut(e: *AyatsuriEdits): i64 {
+    var b: *AyatsuriBuf = _ayatsuri_steps_of(e);
+    while (b.len > e.done) {
+        b.len = b.len - 1;
+        _ayatsuri_step_free(_ayatsuri_step_at(e, b.len), 0);
+    }
+    return 0;
+}
+
+# Frees the list. The rig and the skin stay as they are.
+fn ayatsuri_edits_drop(e: *AyatsuriEdits): i64 {
+    _ayatsuri_edits_cut(e);
+    for (var i = 0; i < e.done; i = i + 1) { _ayatsuri_step_free(_ayatsuri_step_at(e, i), 1); }
+    _ayatsuri_buf_drop(_ayatsuri_steps_of(e));
+    if (e.about != 0) { fl_free(e.about); }
+    memset(e, 0, sizeof(AyatsuriEdits));
+    return 0;
+}
+
+# How many steps are done.
+#must_use
+fn ayatsuri_edits_done(e: *AyatsuriEdits): i64 { return e.done; }
+
+# How many steps there are, with those that were taken back and can be done again.
+#must_use
+fn ayatsuri_edits_kept(e: *AyatsuriEdits): i64 {
+    var b: *AyatsuriBuf = _ayatsuri_steps_of(e);
+    return b.len;
+}
+
+# The code of the last change, AYATSURI_ERR_NONE when it was done.
+#must_use
+fn ayatsuri_edits_error(e: *AyatsuriEdits): i64 { return e.error; }
+
+# The name of the bone, the movement or the part that the error is about, or 0.
+#must_use
+fn ayatsuri_edits_about(e: *AyatsuriEdits): cstring { return e.about; }
+
+# What kind of step number `i` is, from 1, or 0 when there is none.
+#must_use
+fn ayatsuri_edits_kind(e: *AyatsuriEdits, i): i64 {
+    if (i < 1 || i > ayatsuri_edits_kept(e)) { return 0; }
+    var t: *AyatsuriStep = _ayatsuri_step_at(e, i - 1);
+    return t.kind;
+}
+
+# The name of what step number `i` is about, from 1: its bone, or else its movement, its part, or its own name. 0 when
+# it is about none.
+#must_use
+fn ayatsuri_edits_name(e: *AyatsuriEdits, i): cstring {
+    if (i < 1 || i > ayatsuri_edits_kept(e)) { return 0; }
+    var t: *AyatsuriStep = _ayatsuri_step_at(e, i - 1);
+    for (var k = 0; k < _AYATSURI_NOTE_; k = k + 1) {
+        if (k != _AYATSURI_OTHER && t.texts[k] != 0) { return t.texts[k]; }
+    }
+    return 0;
+}
+
+# Notes how a change ended. about: the name that it is about, or 0. Returns `code`.
+fn _ayatsuri_edits_say(e: *AyatsuriEdits, code, about: cstring): i64 {
+    if (e.about != 0) { fl_free(e.about); }
+    e.about = 0;
+    e.error = code;
+    e.why = 0;
+    e.line = 0;
+    e.entry = 0;
+    if (about != 0) { e.about = _ayatsuri_copy_text(about); }
+    return code;
+}
+
+# The same, with what the rig or the skin says of it, whose errors are gone afterwards.
+fn _ayatsuri_edits_fail(e: *AyatsuriEdits, code): i64 {
+    var r: *AyatsuriRig = e.rig;
+    var s: *AyatsuriSkin = e.skin;
+    var about = r.lost;
+    if (about == 0) { about = r.within; }
+    if (s != 0) {
+        if (about == 0) { about = ayatsuri_bone_name(r, s.error_bone); }
+        if (about == 0 && s.error_part > 0) { about = katachi_part_name(s.mesh, s.error_part); }
+    }
+    _ayatsuri_edits_say(e, code, about);
+    if (r.lost != 0) { fl_free(r.lost); }
+    if (r.within != 0) { fl_free(r.within); }
+    r.lost = 0;
+    r.within = 0;
+    r.error = AYATSURI_ERR_NONE;
+    if (s != 0) {
+        s.error = AYATSURI_ERR_NONE;
+        s.error_part = 0;
+        s.error_vertex = -1;
+        s.error_bone = 0;
+    }
+    return code;
+}
+
+# ── doing a step, and taking it back ────────────────────────────────────────────────────────────────────────────────
+
+# The part of the mesh that a step names by the text at `text` or else by the number `number`: 0 when there is none.
+fn _ayatsuri_step_part(e: *AyatsuriEdits, t: *AyatsuriStep, text, number): i64 {
+    var s: *AyatsuriSkin = e.skin;
+    if (t.texts[text] != 0) { return katachi_part_find(s.mesh, t.texts[text]); }
+    return number;
+}
+
+# Lays the bones of n vertices, from the number `first` on, aside: their address, or 0 when memory is refused.
+fn _ayatsuri_holds_copy(s: *AyatsuriSkin, first, n): i64 {
+    var p = fl_alloc(n * sizeof(AyatsuriHold) + 8);
+    if (p != 0 && n > 0) { memcpy(p, _ayatsuri_hold_at(s, first), n * sizeof(AyatsuriHold)); }
+    return p;
+}
+
+# Keeps of the bones laid aside at `copy` those of vertices that follow others now: 1, or 0 when memory is refused, and
+# then all n follow what they did.
+fn _ayatsuri_holds_keep(s: *AyatsuriSkin, copy, first, n, b: *AyatsuriBuf): i64 {
+    var many = 0;
+    for (var i = 0; i < n; i = i + 1) {
+        var from = copy + i * sizeof(AyatsuriHold);
+        many = many + (memeq(from, _ayatsuri_hold_at(s, first + i), sizeof(AyatsuriHold)) == 0);
+    }
+    if (_ayatsuri_room_for(b, many, sizeof(AyatsuriHeld)) == 0) {
+        memcpy(_ayatsuri_hold_at(s, first), copy, n * sizeof(AyatsuriHold));
+        return 0;
+    }
+    var k = 0;
+    for (var i = 0; i < n; i = i + 1) {
+        var from = copy + i * sizeof(AyatsuriHold);
+        if (memeq(from, _ayatsuri_hold_at(s, first + i), sizeof(AyatsuriHold)) == 1) { continue; }
+        var held: *AyatsuriHeld = _ayatsuri_held_at(b, k);
+        held.at = first + i;
+        memcpy(_ayatsuri_held_hold(held), from, sizeof(AyatsuriHold));
+        k = k + 1;
+    }
+    return 1;
+}
+
+fn _ayatsuri_held_hold(h: *AyatsuriHeld): i64 { var p = h; return p + offsetof(AyatsuriHeld, hold); }
+
+# Does a step about what the surface follows. An error code.
+fn _ayatsuri_step_bind(e: *AyatsuriEdits, t: *AyatsuriStep): i64 {
+    var s: *AyatsuriSkin = e.skin;
+    var r: *AyatsuriRig = e.rig;
+    var x: *f64 = _ayatsuri_step_x(t);
+    if (s == 0) { return AYATSURI_ERR_MESH; }
+    var part = _ayatsuri_step_part(e, t, _AYATSURI_PART_, t.part);
+    var first = 0;
+    var n = katachi_vertices(s.mesh);
+    if (part != AYATSURI_ALL) {
+        if (part < 1 || part > katachi_parts(s.mesh)) { return AYATSURI_ERR_PART; }
+        first = katachi_vertex_number(s.mesh, part, 0);
+        n = katachi_part_vertices(s.mesh, part);
+    }
+    var copy = _ayatsuri_holds_copy(s, first, n);
+    if (copy == 0) { return AYATSURI_ERR_MEMORY; }
+    var id = ayatsuri_find(r, t.texts[_AYATSURI_BONE_]);
+    if (t.kind == AYATSURI_STEP_BIND) { ayatsuri_bind(s, part, id); }
+    if (t.kind == AYATSURI_STEP_RUN) {
+        ayatsuri_bind_run(s, part, id, ayatsuri_find(r, t.texts[_AYATSURI_OTHER]), x, x + 3);
+    }
+    if (t.kind == AYATSURI_STEP_VERTEX) {
+        var bones: i64[8];                           # one more than may be, for what the error is about
+        memset(&bones, 0, 64);
+        for (var i = 0; i < t.many && i < 4; i = i + 1) { bones[i] = ayatsuri_find(r, t.texts[_AYATSURI_MORE_ + i]); }
+        ayatsuri_bind_vertex(s, part, t.vertex, t.many, &bones, x);
+    }
+    if (t.kind == AYATSURI_STEP_WEIGHTS) {
+        var b: *AyatsuriBuf = _ayatsuri_strokes(t);
+        for (var i = 0; i < b.len && s.error == AYATSURI_ERR_NONE; i = i + 1) {
+            var one: *AyatsuriStroke = _ayatsuri_stroke_at(t, i);
+            ayatsuri_bind_weight(s, part, one.vertex, id, one.weight);
+        }
+    }
+    if (t.kind == AYATSURI_STEP_WARM) { ayatsuri_bind_warm(s, part); }
+    if (t.kind == AYATSURI_STEP_LIKE) {
+        ayatsuri_bind_like(s, part, _ayatsuri_step_part(e, t, _AYATSURI_BODY_, t.body));
+    }
+    var w: *AyatsuriWas = _ayatsuri_step_was(t);
+    var bad = s.error;
+    if (bad != AYATSURI_ERR_NONE) { memcpy(_ayatsuri_hold_at(s, first), copy, n * sizeof(AyatsuriHold)); }
+    elif (_ayatsuri_holds_keep(s, copy, first, n, _ayatsuri_was_held(w)) == 0) { bad = AYATSURI_ERR_MEMORY; }
+    fl_free(copy);
+    return bad;
+}
+
+# Does a step about a key. An error code.
+fn _ayatsuri_step_key(e: *AyatsuriEdits, t: *AyatsuriStep): i64 {
+    var x: *f64 = _ayatsuri_step_x(t);
+    var w: *AyatsuriWas = _ayatsuri_step_was(t);
+    var c: *AyatsuriClip = ayatsuri_clip_find(e.rig, t.texts[_AYATSURI_CLIP_]);
+    var id = ayatsuri_find(e.rig, t.texts[_AYATSURI_BONE_]);
+    if (c == 0) { return AYATSURI_ERR_CLIP; }
+    if (id == 0) { return AYATSURI_ERR_BONE; }
+    if (t.kind == AYATSURI_STEP_KEY_WHEN) { return ayatsuri_key_when(c, id, x[4], t.what, x[5]); }
+    w.at = _ayatsuri_track_of(c, id, t.what);        # its track, or -1, and its place there, or -1
+    w.many = -1;
+    if (w.at >= 0) { w.many = _ayatsuri_key_of(_ayatsuri_track_at(c, w.at), x[4]); }
+    if (w.many >= 0) {
+        memcpy(_ayatsuri_was_key(w), _ayatsuri_key_at(_ayatsuri_track_at(c, w.at), w.many), sizeof(AyatsuriKey));
+    }
+    if (t.kind == AYATSURI_STEP_KEY) { return ayatsuri_key_set(c, id, x[4], t.what, x[0], x[1], x[2], x[3], t.ease); }
+    if (t.kind == AYATSURI_STEP_KEY_EASE) { return ayatsuri_key_ease(c, id, x[4], t.what, t.ease); }
+    if (w.many >= 0) {
+        var track: *AyatsuriTrack = _ayatsuri_track_at(c, w.at);
+        var keys: *AyatsuriBuf = _ayatsuri_keys(track);
+        if (keys.len == 1) {                         # the track goes with its last key, and is kept with it
+            _ayatsuri_unready(c);
+            return _ayatsuri_track_out(c, w.at, _ayatsuri_was_track(w));
+        }
+    }
+    return ayatsuri_key_remove(c, id, x[4], t.what);
+}
+
+# Takes it back.
+fn _ayatsuri_step_key_back(e: *AyatsuriEdits, t: *AyatsuriStep): i64 {
+    var x: *f64 = _ayatsuri_step_x(t);
+    var w: *AyatsuriWas = _ayatsuri_step_was(t);
+    var c: *AyatsuriClip = ayatsuri_clip_find(e.rig, t.texts[_AYATSURI_CLIP_]);
+    var id = ayatsuri_find(e.rig, t.texts[_AYATSURI_BONE_]);
+    _ayatsuri_unready(c);
+    if (t.kind == AYATSURI_STEP_KEY_WHEN) { return ayatsuri_key_when(c, id, x[5], t.what, x[4]); }
+    var kept: *AyatsuriTrack = _ayatsuri_was_track(w);
+    var keys: *AyatsuriBuf = _ayatsuri_keys(kept);
+    if (keys.len > 0) {
+        _ayatsuri_track_in(c, w.at, kept);
+        return memset(kept, 0, sizeof(AyatsuriTrack));
+    }
+    var i = _ayatsuri_track_of(c, id, t.what);
+    var track: *AyatsuriTrack = _ayatsuri_track_at(c, i);
+    if (t.kind != AYATSURI_STEP_KEY_REMOVE) { _ayatsuri_key_out(track, _ayatsuri_key_of(track, x[4])); }
+    if (w.many >= 0) { _ayatsuri_key_in(track, _ayatsuri_was_key(w)); }
+    if (w.at >= 0) { return 0; }
+    var gone: AyatsuriTrack;                         # it was made for this key
+    _ayatsuri_track_out(c, i, &gone);
+    return _ayatsuri_buf_drop(_ayatsuri_keys(&gone));
+}
+
+# Does a step about a movement as a whole, its marks, or where it leads. An error code.
+fn _ayatsuri_step_clip(e: *AyatsuriEdits, t: *AyatsuriStep): i64 {
+    var r: *AyatsuriRig = e.rig;
+    var x: *f64 = _ayatsuri_step_x(t);
+    var w: *AyatsuriWas = _ayatsuri_step_was(t);
+    var name = t.texts[_AYATSURI_NAME_];
+    if (t.kind == AYATSURI_STEP_MOVEMENT) {
+        if (w.clip != 0) {                           # the one that was taken back, so that its address stays
+            _ayatsuri_clip_in(r, ayatsuri_clips(r) + 1, w.clip);
+            return AYATSURI_ERR_NONE;
+        }
+        w.clip = ayatsuri_clip(r, name, x[0]);
+        return r.error;
+    }
+    var c: *AyatsuriClip = ayatsuri_clip_find(r, t.texts[_AYATSURI_CLIP_]);
+    if (c == 0) { return AYATSURI_ERR_CLIP; }
+    if (t.kind == AYATSURI_STEP_MOVEMENT_NAME) {
+        var bad = _ayatsuri_clip_name_ok(c, name);
+        if (bad != AYATSURI_ERR_NONE) { return bad; }
+        var copy = _ayatsuri_copy_text(name);
+        if (copy == 0) { return AYATSURI_ERR_MEMORY; }
+        _ayatsuri_unready(c);
+        w.text = c.name;
+        c.name = copy;
+        return AYATSURI_ERR_NONE;
+    }
+    if (t.kind == AYATSURI_STEP_MOVEMENT_LASTS) {
+        w.x[0] = c.length;
+        return ayatsuri_clip_lasts(c, x[0]);
+    }
+    if (t.kind == AYATSURI_STEP_MOVEMENT_REMOVE) {
+        w.at = _ayatsuri_clip_number(c);
+        w.clip = _ayatsuri_clip_out(r, w.at);
+        return AYATSURI_ERR_NONE;
+    }
+    if (t.kind == AYATSURI_STEP_MARK) { return ayatsuri_mark(c, name, x[4]); }
+    if (t.kind == AYATSURI_STEP_MARK_REMOVE) {
+        w.at = _ayatsuri_mark_of(c, name, x[4]);
+        if (w.at < 0) { return AYATSURI_ERR_MARK; }
+        var m: *AyatsuriMark = _ayatsuri_mark_at(c, w.at);
+        w.text = m.name;
+        w.x[0] = m.time;
+        return _ayatsuri_mark_out(c, w.at);
+    }
+    memcpy(_ayatsuri_was_x(w), _ayatsuri_lead_at(c), 32);
+    return ayatsuri_lead(c, x[0], x[1], x[2], x[3]);
+}
+
+# Takes it back.
+fn _ayatsuri_step_clip_back(e: *AyatsuriEdits, t: *AyatsuriStep): i64 {
+    var r: *AyatsuriRig = e.rig;
+    var x: *f64 = _ayatsuri_step_x(t);
+    var w: *AyatsuriWas = _ayatsuri_step_was(t);
+    var name = t.texts[_AYATSURI_NAME_];
+    if (t.kind == AYATSURI_STEP_MOVEMENT) {
+        _ayatsuri_clip_out(r, ayatsuri_clips(r));
+        return 0;
+    }
+    if (t.kind == AYATSURI_STEP_MOVEMENT_REMOVE) {
+        _ayatsuri_clip_in(r, w.at, w.clip);
+        w.clip = 0;
+        return 0;
+    }
+    if (t.kind == AYATSURI_STEP_MOVEMENT_NAME) {
+        var c: *AyatsuriClip = ayatsuri_clip_find(r, name);
+        _ayatsuri_unready(c);
+        fl_free(c.name);
+        c.name = w.text;
+        w.text = 0;
+        return 0;
+    }
+    var c: *AyatsuriClip = ayatsuri_clip_find(r, t.texts[_AYATSURI_CLIP_]);
+    if (t.kind == AYATSURI_STEP_MOVEMENT_LASTS) {
+        _ayatsuri_unready(c);
+        c.length = w.x[0];
+    }
+    if (t.kind == AYATSURI_STEP_MARK) {              # the last of its name and time: it was put behind the others
+        var i = _ayatsuri_mark_of(c, name, x[4]);
+        var m: *AyatsuriMark = _ayatsuri_mark_at(c, i);
+        fl_free(m.name);
+        _ayatsuri_mark_out(c, i);
+    }
+    if (t.kind == AYATSURI_STEP_MARK_REMOVE) {
+        var b: *AyatsuriBuf = _ayatsuri_marks(c);
+        for (var k = b.len; k > w.at; k = k - 1) {
+            memcpy(_ayatsuri_mark_at(c, k), _ayatsuri_mark_at(c, k - 1), sizeof(AyatsuriMark));
+        }
+        b.len = b.len + 1;
+        var m: *AyatsuriMark = _ayatsuri_mark_at(c, w.at);
+        m.name = w.text;
+        m.time = w.x[0];
+        w.text = 0;
+    }
+    if (t.kind == AYATSURI_STEP_LEAD) { memcpy(_ayatsuri_lead_at(c), _ayatsuri_was_x(w), 32); }
+    return 0;
+}
+
+# Does a step about a bone itself. An error code.
+fn _ayatsuri_step_bone(e: *AyatsuriEdits, t: *AyatsuriStep): i64 {
+    var r: *AyatsuriRig = e.rig;
+    var s: *AyatsuriSkin = e.skin;
+    var x: *f64 = _ayatsuri_step_x(t);
+    var w: *AyatsuriWas = _ayatsuri_step_was(t);
+    var name = t.texts[_AYATSURI_NAME_];
+    var parent = ayatsuri_find(r, t.texts[_AYATSURI_OTHER]);
+    if (t.texts[_AYATSURI_OTHER] != 0 && parent == 0) { return AYATSURI_ERR_PARENT; }
+    if (t.kind == AYATSURI_STEP_BONE) {
+        ayatsuri_bone(r, name, parent, x[0], x[1], x[2]);
+        return r.error;
+    }
+    var id = ayatsuri_find(r, t.texts[_AYATSURI_BONE_]);
+    if (id == 0) { return AYATSURI_ERR_BONE; }
+    var b: *AyatsuriBone = _ayatsuri_bone_at(r, id);
+    if (t.kind == AYATSURI_STEP_BONE_TO) {
+        memcpy(_ayatsuri_was_x(w), _ayatsuri_given(r, id), 24);
+        return ayatsuri_bone_to(r, id, x[0], x[1], x[2]);
+    }
+    if (t.kind == AYATSURI_STEP_BONE_NAME) {
+        var bad = _ayatsuri_bone_name_ok(r, id, name);
+        if (bad != AYATSURI_ERR_NONE) { return bad; }
+        var copy = _ayatsuri_copy_text(name);
+        if (copy == 0) { return AYATSURI_ERR_MEMORY; }
+        w.text = b.name;
+        b.name = copy;
+        return AYATSURI_ERR_NONE;
+    }
+    if (t.kind == AYATSURI_STEP_BONE_PARENT) { return _ayatsuri_bone_onto(r, s, id, parent, _ayatsuri_was_aside(w)); }
+    if (t.kind == AYATSURI_STEP_BONE_REMOVE) { return _ayatsuri_bone_out(r, s, id, _ayatsuri_was_aside(w)); }
+    if (s == 0) { return AYATSURI_ERR_MESH; }
+    var ends: *AyatsuriBuf = _ayatsuri_ends(s);
+    w.many = ends.len;
+    var end: *AyatsuriEnd = _ayatsuri_end_at(s, id);
+    if (end != 0) { memcpy(_ayatsuri_was_end(w), end, sizeof(AyatsuriEnd)); }
+    if (t.kind == AYATSURI_STEP_END) { ayatsuri_end(s, id, x[0], x[1], x[2]); } else { ayatsuri_cold(s, id); }
+    if (s.error != AYATSURI_ERR_NONE) { ends.len = w.many; }
+    return s.error;
+}
+
+# Takes it back.
+fn _ayatsuri_step_bone_back(e: *AyatsuriEdits, t: *AyatsuriStep): i64 {
+    var r: *AyatsuriRig = e.rig;
+    var s: *AyatsuriSkin = e.skin;
+    var w: *AyatsuriWas = _ayatsuri_step_was(t);
+    if (t.kind == AYATSURI_STEP_BONE) {
+        var bones: *AyatsuriBuf = _ayatsuri_bones(r);
+        var last: *AyatsuriBone = _ayatsuri_bone_at(r, bones.len);
+        fl_free(last.name);
+        bones.len = bones.len - 1;
+        return _ayatsuri_settle_rig(r);
+    }
+    if (t.kind == AYATSURI_STEP_BONE_PARENT || t.kind == AYATSURI_STEP_BONE_REMOVE) {
+        return _ayatsuri_aside_back(r, s, _ayatsuri_was_aside(w));
+    }
+    if (t.kind == AYATSURI_STEP_BONE_NAME) {
+        var b: *AyatsuriBone = _ayatsuri_bone_at(r, ayatsuri_find(r, t.texts[_AYATSURI_NAME_]));
+        fl_free(b.name);
+        b.name = w.text;
+        w.text = 0;
+        return 0;
+    }
+    var id = ayatsuri_find(r, t.texts[_AYATSURI_BONE_]);
+    if (t.kind == AYATSURI_STEP_BONE_TO) {
+        memcpy(_ayatsuri_given(r, id), _ayatsuri_was_x(w), 24);
+        return _ayatsuri_settle_rig(r);
+    }
+    var ends: *AyatsuriBuf = _ayatsuri_ends(s);
+    memcpy(_ayatsuri_end_at(s, id), _ayatsuri_was_end(w), sizeof(AyatsuriEnd));
+    ends.len = w.many;
+    return 0;
+}
+
+# Whether a step is about a bone itself, about a movement, about a key, or about what the surface follows, in that order
+# from 1; or about a handle: 5.
+fn _ayatsuri_step_sort(kind): i64 {
+    if (kind <= AYATSURI_STEP_BONE_REMOVE || kind == AYATSURI_STEP_END || kind == AYATSURI_STEP_COLD) { return 1; }
+    if (kind >= AYATSURI_STEP_LIMB) { return 5; }
+    if (kind >= AYATSURI_STEP_BIND) { return 4; }
+    if (kind >= AYATSURI_STEP_KEY && kind <= AYATSURI_STEP_KEY_REMOVE) { return 3; }
+    return 2;
+}
+
+# Does a step: an error code, and then nothing has changed but the errors that the rig and the skin keep.
+fn _ayatsuri_step_do(e: *AyatsuriEdits, t: *AyatsuriStep): i64 {
+    var sort = _ayatsuri_step_sort(t.kind);
+    if (sort == 1) { return _ayatsuri_step_bone(e, t); }
+    if (sort == 2) { return _ayatsuri_step_clip(e, t); }
+    if (sort == 3) { return _ayatsuri_step_key(e, t); }
+    if (sort == 4) { return _ayatsuri_step_bind(e, t); }
+    return _ayatsuri_step_handle(e, t);
+}
+
+# Takes a step back, the last one that was done.
+fn _ayatsuri_step_undo(e: *AyatsuriEdits, t: *AyatsuriStep): i64 {
+    var sort = _ayatsuri_step_sort(t.kind);
+    if (sort == 1) { _ayatsuri_step_bone_back(e, t); }
+    if (sort == 2) { _ayatsuri_step_clip_back(e, t); }
+    if (sort == 3) { _ayatsuri_step_key_back(e, t); }
+    if (sort == 4) {
+        var b: *AyatsuriBuf = _ayatsuri_was_held(_ayatsuri_step_was(t));
+        for (var i = 0; i < b.len; i = i + 1) {
+            var held: *AyatsuriHeld = _ayatsuri_held_at(b, i);
+            memcpy(_ayatsuri_hold_at(e.skin, held.at), _ayatsuri_held_hold(held), sizeof(AyatsuriHold));
+        }
+        _ayatsuri_buf_drop(b);
+    }
+    return 0;
+}
+
+# What is wrong with the list, so that nothing can be changed by it: the rig or the skin has an error that is none of
+# its own.
+fn _ayatsuri_edits_ok(e: *AyatsuriEdits): i64 {
+    var r: *AyatsuriRig = e.rig;
+    var s: *AyatsuriSkin = e.skin;
+    if (r.error != AYATSURI_ERR_NONE) { return AYATSURI_ERR_RIG; }
+    if (s != 0) { if (s.error != AYATSURI_ERR_NONE) { return AYATSURI_ERR_RIG; } }
+    return AYATSURI_ERR_NONE;
+}
+
+# Does a new step and adds it to the list, or frees it when it is refused. When it is done, what was taken back before
+# can't be done again. An error code.
+fn _ayatsuri_edit_add(e: *AyatsuriEdits, t: *AyatsuriStep): i64 {
+    if (t == 0) { return _ayatsuri_edits_say(e, AYATSURI_ERR_MEMORY, 0); }
+    var b: *AyatsuriBuf = _ayatsuri_steps_of(e);
+    var bad = _ayatsuri_edits_ok(e);
+    if (bad != AYATSURI_ERR_NONE) {
+        _ayatsuri_step_free(t, 0);
+        return _ayatsuri_edits_say(e, bad, 0);
+    }
+    if (t.lost == 1) { bad = AYATSURI_ERR_MEMORY; }
+    elif (_ayatsuri_buf_add(b, 1, 8) == 0) { bad = AYATSURI_ERR_MEMORY; }
+    else {
+        b.len = b.len - 1;                           # there is room for it now
+        bad = _ayatsuri_step_do(e, t);
+    }
+    if (bad != AYATSURI_ERR_NONE) {
+        _ayatsuri_edits_fail(e, bad);
+        if (e.about == 0) { _ayatsuri_edits_say(e, bad, _ayatsuri_step_about(t)); }
+        var w: *AyatsuriWas = _ayatsuri_step_was(t);
+        memset(w, 0, sizeof(AyatsuriWas));           # nothing of it is the step's
+        _ayatsuri_step_free(t, 0);
+        return bad;
+    }
+    _ayatsuri_edits_cut(e);
+    if (e.open > 0 && e.done > e.start) { t.joined = 1; }
+    store64(_ayatsuri_buf_add(b, 1, 8), t);
+    e.done = e.done + 1;
+    return _ayatsuri_edits_say(e, AYATSURI_ERR_NONE, 0);
+}
+
+# The name that a step is about when nobody says a better one: its bone, movement, part or own name.
+fn _ayatsuri_step_about(t: *AyatsuriStep): cstring {
+    if (t.texts[_AYATSURI_BONE_] != 0) { return t.texts[_AYATSURI_BONE_]; }
+    if (t.texts[_AYATSURI_CLIP_] != 0) { return t.texts[_AYATSURI_CLIP_]; }
+    if (t.texts[_AYATSURI_PART_] != 0) { return t.texts[_AYATSURI_PART_]; }
+    return t.texts[_AYATSURI_NAME_];
+}
+
+# Takes the last step back, with those that it belongs to: the rig, its movements and what the surface follows are what
+# they were before it, bit for bit. When none is done nothing happens. An error code.
+fn ayatsuri_edit_back(e: *AyatsuriEdits): i64 {
+    var bad = _ayatsuri_edits_ok(e);
+    if (bad != AYATSURI_ERR_NONE) { return _ayatsuri_edits_say(e, bad, 0); }
+    while (e.done > 0) {
+        var t: *AyatsuriStep = _ayatsuri_step_at(e, e.done - 1);
+        _ayatsuri_step_undo(e, t);
+        e.done = e.done - 1;
+        if (t.joined == 0) { break; }
+    }
+    if (e.start > e.done) { e.start = e.done; }
+    return _ayatsuri_edits_say(e, AYATSURI_ERR_NONE, 0);
+}
+
+# Does the step again that was taken back last, with those that belong to it. When there is none nothing happens. An
+# error code: only memory can be refused, and then nothing has changed.
+fn ayatsuri_edit_again(e: *AyatsuriEdits): i64 {
+    var bad = _ayatsuri_edits_ok(e);
+    if (bad != AYATSURI_ERR_NONE) { return _ayatsuri_edits_say(e, bad, 0); }
+    var from = e.done;
+    while (e.done < ayatsuri_edits_kept(e)) {
+        var t: *AyatsuriStep = _ayatsuri_step_at(e, e.done);
+        if (e.done > from && t.joined == 0) { break; }
+        bad = _ayatsuri_step_do(e, t);
+        if (bad != AYATSURI_ERR_NONE) {
+            while (e.done > from) {
+                e.done = e.done - 1;
+                _ayatsuri_step_undo(e, _ayatsuri_step_at(e, e.done));
+            }
+            return _ayatsuri_edits_fail(e, bad);
+        }
+        e.done = e.done + 1;
+    }
+    return _ayatsuri_edits_say(e, AYATSURI_ERR_NONE, 0);
+}
+
+# Says that the steps from now on belong together, until ayatsuri_edits_end: they are taken back and done again at once.
+# One may lie within another, and then all are one.
+fn ayatsuri_edits_begin(e: *AyatsuriEdits): i64 {
+    if (e.open == 0) { e.start = e.done; }
+    e.open = e.open + 1;
+    return AYATSURI_ERR_NONE;
+}
+
+# Ends what ayatsuri_edits_begin began.
+fn ayatsuri_edits_end(e: *AyatsuriEdits): i64 {
+    if (e.open > 0) { e.open = e.open - 1; }
+    return AYATSURI_ERR_NONE;
+}
+
+# Takes back what was done since the list had `done` steps, and forgets it. The error of the last change stays.
+fn _ayatsuri_edits_leave(e: *AyatsuriEdits, done): i64 {
+    if (e.done == done) { return 0; }
+    while (e.done > done) {
+        e.done = e.done - 1;
+        _ayatsuri_step_undo(e, _ayatsuri_step_at(e, e.done));
+    }
+    return _ayatsuri_edits_cut(e);
+}
+
+# ── the steps ───────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# 1 when `parent` can be the parent of a bone, or 0 with the error noted: 0 stands for none.
+fn _ayatsuri_is_parent(e: *AyatsuriEdits, parent, about: cstring): i64 {
+    if (parent == 0 || ayatsuri_bone_name(e.rig, parent) != 0) { return 1; }
+    _ayatsuri_edits_say(e, AYATSURI_ERR_PARENT, about);
+    return 0;
+}
+
+# A new step, or 0 when memory is refused.
+fn _ayatsuri_step_new(kind): *AyatsuriStep {
+    var p = fl_alloc(sizeof(AyatsuriStep));
+    if (p == 0) { return 0; }
+    memset(p, 0, sizeof(AyatsuriStep));
+    store64(p + offsetof(AyatsuriStep, kind), kind);
+    return p;
+}
+
+# Gives the step a copy of a text, unless it is 0.
+fn _ayatsuri_step_put(t: *AyatsuriStep, which, text: cstring): i64 {
+    if (t == 0 || text == 0) { return 0; }
+    t.texts[which] = _ayatsuri_copy_text(text);
+    if (t.texts[which] == 0) { t.lost = 1; }
+    return 0;
+}
+
+# A new step about bone `id`, or 0 with the error noted.
+fn _ayatsuri_step_on(e: *AyatsuriEdits, kind, id): *AyatsuriStep {
+    if (ayatsuri_bone_name(e.rig, id) == 0) {
+        _ayatsuri_edits_say(e, AYATSURI_ERR_BONE, 0);
+        return 0;
+    }
+    var t: *AyatsuriStep = _ayatsuri_step_new(kind);
+    _ayatsuri_step_put(t, _AYATSURI_BONE_, ayatsuri_bone_name(e.rig, id));
+    if (t == 0) { _ayatsuri_edits_say(e, AYATSURI_ERR_MEMORY, 0); }
+    return t;
+}
+
+# A new step about the movement `c`, or 0 with the error noted.
+fn _ayatsuri_step_in(e: *AyatsuriEdits, kind, c: *AyatsuriClip): *AyatsuriStep {
+    var r: *AyatsuriRig = e.rig;
+    if (c == 0 || c.rig != r) {
+        _ayatsuri_edits_say(e, AYATSURI_ERR_CLIP, 0);
+        return 0;
+    }
+    var t: *AyatsuriStep = _ayatsuri_step_new(kind);
+    _ayatsuri_step_put(t, _AYATSURI_CLIP_, c.name);
+    if (t == 0) { _ayatsuri_edits_say(e, AYATSURI_ERR_MEMORY, 0); }
+    return t;
+}
+
+# Says which part a step is about: by its name when that is enough, and else by its number, which is returned.
+fn _ayatsuri_step_of(e: *AyatsuriEdits, t: *AyatsuriStep, text, part): i64 {
+    var s: *AyatsuriSkin = e.skin;
+    if (t == 0 || s == 0 || part == AYATSURI_ALL) { return part; }
+    var name = katachi_part_name(s.mesh, part);
+    var enough = 0;
+    if (name != 0) { enough = load8(name) != 0 && katachi_part_find(s.mesh, name) == part; }
+    if (enough == 1) { _ayatsuri_step_put(t, text, name); }
+    return part;
+}
+
+# Gives the step three numbers from number `i` on.
+fn _ayatsuri_step_place(t: *AyatsuriStep, i, x: f64, y: f64, z: f64): i64 {
+    t.x[i] = x + 0.0;                                # so that a -0 is a 0 in a file as well
+    t.x[i + 1] = y + 0.0;
+    t.x[i + 2] = z + 0.0;
+    return 0;
+}
+
+# ayatsuri_bone as a step: adds a bone. It is the last one then. An error code.
+fn ayatsuri_edit_bone(e: *AyatsuriEdits, name: cstring, parent, x: f64, y: f64, z: f64): i64 {
+    if (_ayatsuri_utf8(name) == 0) { return _ayatsuri_edits_say(e, AYATSURI_ERR_NAME, 0); }
+    if (_ayatsuri_is_parent(e, parent, name) == 0) { return e.error; }
+    var t: *AyatsuriStep = _ayatsuri_step_new(AYATSURI_STEP_BONE);
+    if (t == 0) { return _ayatsuri_edit_add(e, t); }
+    _ayatsuri_step_put(t, _AYATSURI_NAME_, name);
+    _ayatsuri_step_put(t, _AYATSURI_OTHER, ayatsuri_bone_name(e.rig, parent));
+    _ayatsuri_step_place(t, 0, x, y, z);
+    return _ayatsuri_edit_add(e, t);
+}
+
+# ayatsuri_bone_to as a step: puts a bone to another place. An error code.
+fn ayatsuri_edit_bone_to(e: *AyatsuriEdits, id, x: f64, y: f64, z: f64): i64 {
+    var t: *AyatsuriStep = _ayatsuri_step_on(e, AYATSURI_STEP_BONE_TO, id);
+    if (t == 0) { return e.error; }
+    _ayatsuri_step_place(t, 0, x, y, z);
+    return _ayatsuri_edit_add(e, t);
+}
+
+# ayatsuri_bone_rename as a step. An error code.
+fn ayatsuri_edit_bone_rename(e: *AyatsuriEdits, id, name: cstring): i64 {
+    if (_ayatsuri_utf8(name) == 0) { return _ayatsuri_edits_say(e, AYATSURI_ERR_NAME, 0); }
+    var t: *AyatsuriStep = _ayatsuri_step_on(e, AYATSURI_STEP_BONE_NAME, id);
+    if (t == 0) { return e.error; }
+    _ayatsuri_step_put(t, _AYATSURI_NAME_, name);
+    return _ayatsuri_edit_add(e, t);
+}
+
+# ayatsuri_bone_hang as a step: hangs a bone on another, or on none for 0. An error code.
+fn ayatsuri_edit_bone_hang(e: *AyatsuriEdits, id, parent): i64 {
+    if (_ayatsuri_is_parent(e, parent, ayatsuri_bone_name(e.rig, id)) == 0) { return e.error; }
+    var t: *AyatsuriStep = _ayatsuri_step_on(e, AYATSURI_STEP_BONE_PARENT, id);
+    if (t == 0) { return e.error; }
+    _ayatsuri_step_put(t, _AYATSURI_OTHER, ayatsuri_bone_name(e.rig, parent));
+    return _ayatsuri_edit_add(e, t);
+}
+
+# ayatsuri_bone_remove as a step. An error code.
+fn ayatsuri_edit_bone_remove(e: *AyatsuriEdits, id): i64 {
+    var t: *AyatsuriStep = _ayatsuri_step_on(e, AYATSURI_STEP_BONE_REMOVE, id);
+    if (t == 0) { return e.error; }
+    return _ayatsuri_edit_add(e, t);
+}
+
+# ayatsuri_clip as a step: adds a movement, which ayatsuri_clip_find finds then. Its address stays the same when it is
+# taken back and done again. An error code.
+fn ayatsuri_edit_clip(e: *AyatsuriEdits, name: cstring, seconds: f64): i64 {
+    if (_ayatsuri_utf8(name) == 0) { return _ayatsuri_edits_say(e, AYATSURI_ERR_NAME, 0); }
+    var t: *AyatsuriStep = _ayatsuri_step_new(AYATSURI_STEP_MOVEMENT);
+    if (t == 0) { return _ayatsuri_edit_add(e, t); }
+    _ayatsuri_step_put(t, _AYATSURI_NAME_, name);
+    t.x[0] = seconds;
+    return _ayatsuri_edit_add(e, t);
+}
+
+# ayatsuri_clip_rename as a step. An error code.
+fn ayatsuri_edit_clip_rename(e: *AyatsuriEdits, c: *AyatsuriClip, name: cstring): i64 {
+    if (_ayatsuri_utf8(name) == 0) { return _ayatsuri_edits_say(e, AYATSURI_ERR_NAME, 0); }
+    var t: *AyatsuriStep = _ayatsuri_step_in(e, AYATSURI_STEP_MOVEMENT_NAME, c);
+    if (t == 0) { return e.error; }
+    _ayatsuri_step_put(t, _AYATSURI_NAME_, name);
+    return _ayatsuri_edit_add(e, t);
+}
+
+# ayatsuri_clip_lasts as a step: how many seconds the movement takes. An error code.
+fn ayatsuri_edit_clip_lasts(e: *AyatsuriEdits, c: *AyatsuriClip, seconds: f64): i64 {
+    var t: *AyatsuriStep = _ayatsuri_step_in(e, AYATSURI_STEP_MOVEMENT_LASTS, c);
+    if (t == 0) { return e.error; }
+    t.x[0] = seconds;
+    return _ayatsuri_edit_add(e, t);
+}
+
+# ayatsuri_clip_remove as a step. The movement stays in memory as long as the step can be taken back. An error code.
+fn ayatsuri_edit_clip_remove(e: *AyatsuriEdits, c: *AyatsuriClip): i64 {
+    var t: *AyatsuriStep = _ayatsuri_step_in(e, AYATSURI_STEP_MOVEMENT_REMOVE, c);
+    if (t == 0) { return e.error; }
+    return _ayatsuri_edit_add(e, t);
+}
+
+# A new step about the key of bone `id` for `part` at `seconds`, or 0 with the error noted.
+fn _ayatsuri_step_keyed(e: *AyatsuriEdits, kind, c: *AyatsuriClip, id, seconds: f64, part): *AyatsuriStep {
+    if (ayatsuri_bone_name(e.rig, id) == 0) {
+        _ayatsuri_edits_say(e, AYATSURI_ERR_BONE, 0);
+        return 0;
+    }
+    var t: *AyatsuriStep = _ayatsuri_step_in(e, kind, c);
+    if (t == 0) { return t; }
+    _ayatsuri_step_put(t, _AYATSURI_BONE_, ayatsuri_bone_name(e.rig, id));
+    t.x[4] = seconds + 0.0;
+    t.what = part;
+    return t;
+}
+
+# ayatsuri_key_set as a step: what `part` of a bone is after `at` seconds. how: its easing. An error code.
+fn ayatsuri_edit_key(e: *AyatsuriEdits, c: *AyatsuriClip, id, at: f64, part, x: f64, y: f64, z: f64, w: f64, how): i64 {
+    var t: *AyatsuriStep = _ayatsuri_step_keyed(e, AYATSURI_STEP_KEY, c, id, at, part);
+    if (t == 0) { return e.error; }
+    _ayatsuri_step_place(t, 0, x, y, z);
+    if (part == AYATSURI_TURN) { t.x[3] = w + 0.0; }
+    t.ease = how;
+    return _ayatsuri_edit_add(e, t);
+}
+
+# ayatsuri_key_when as a step: another time for a key. An error code.
+fn ayatsuri_edit_key_when(e: *AyatsuriEdits, c: *AyatsuriClip, id, seconds: f64, part, then: f64): i64 {
+    var t: *AyatsuriStep = _ayatsuri_step_keyed(e, AYATSURI_STEP_KEY_WHEN, c, id, seconds, part);
+    if (t == 0) { return e.error; }
+    t.x[5] = then + 0.0;
+    return _ayatsuri_edit_add(e, t);
+}
+
+# ayatsuri_key_ease as a step. An error code.
+fn ayatsuri_edit_key_ease(e: *AyatsuriEdits, c: *AyatsuriClip, id, seconds: f64, part, ease): i64 {
+    var t: *AyatsuriStep = _ayatsuri_step_keyed(e, AYATSURI_STEP_KEY_EASE, c, id, seconds, part);
+    if (t == 0) { return e.error; }
+    t.ease = ease;
+    return _ayatsuri_edit_add(e, t);
+}
+
+# ayatsuri_key_remove as a step. An error code.
+fn ayatsuri_edit_key_remove(e: *AyatsuriEdits, c: *AyatsuriClip, id, seconds: f64, part): i64 {
+    var t: *AyatsuriStep = _ayatsuri_step_keyed(e, AYATSURI_STEP_KEY_REMOVE, c, id, seconds, part);
+    if (t == 0) { return e.error; }
+    return _ayatsuri_edit_add(e, t);
+}
+
+# A step about a mark. An error code.
+fn _ayatsuri_edit_marked(e: *AyatsuriEdits, kind, c: *AyatsuriClip, name: cstring, seconds: f64): i64 {
+    if (_ayatsuri_utf8(name) == 0) { return _ayatsuri_edits_say(e, AYATSURI_ERR_NAME, 0); }
+    var t: *AyatsuriStep = _ayatsuri_step_in(e, kind, c);
+    if (t == 0) { return e.error; }
+    _ayatsuri_step_put(t, _AYATSURI_NAME_, name);
+    t.x[4] = seconds + 0.0;
+    return _ayatsuri_edit_add(e, t);
+}
+
+# ayatsuri_mark as a step. An error code.
+fn ayatsuri_edit_mark(e: *AyatsuriEdits, c: *AyatsuriClip, name: cstring, seconds: f64): i64 {
+    return _ayatsuri_edit_marked(e, AYATSURI_STEP_MARK, c, name, seconds);
+}
+
+# ayatsuri_mark_remove as a step. An error code.
+fn ayatsuri_edit_mark_remove(e: *AyatsuriEdits, c: *AyatsuriClip, name: cstring, seconds: f64): i64 {
+    return _ayatsuri_edit_marked(e, AYATSURI_STEP_MARK_REMOVE, c, name, seconds);
+}
+
+# ayatsuri_lead as a step: where the movement leads. An error code.
+fn ayatsuri_edit_lead(e: *AyatsuriEdits, c: *AyatsuriClip, x: f64, y: f64, z: f64, degrees: f64): i64 {
+    var t: *AyatsuriStep = _ayatsuri_step_in(e, AYATSURI_STEP_LEAD, c);
+    if (t == 0) { return e.error; }
+    _ayatsuri_step_place(t, 0, x, y, z);
+    t.x[3] = degrees + 0.0;
+    return _ayatsuri_edit_add(e, t);
+}
+
+# ayatsuri_bind as a step: a part, or AYATSURI_ALL, follows a bone. An error code.
+fn ayatsuri_edit_bind(e: *AyatsuriEdits, part, id): i64 {
+    var t: *AyatsuriStep = _ayatsuri_step_on(e, AYATSURI_STEP_BIND, id);
+    if (t == 0) { return e.error; }
+    t.part = _ayatsuri_step_of(e, t, _AYATSURI_PART_, part);
+    return _ayatsuri_edit_add(e, t);
+}
+
+# ayatsuri_bind_run as a step: from the bone `a` to the bone `b` along a line. An error code.
+fn ayatsuri_edit_run(e: *AyatsuriEdits, part, a, b, begin: *f64, end: *f64): i64 {
+    if (ayatsuri_bone_name(e.rig, b) == 0) { return _ayatsuri_edits_say(e, AYATSURI_ERR_BONE, 0); }
+    var t: *AyatsuriStep = _ayatsuri_step_on(e, AYATSURI_STEP_RUN, a);
+    if (t == 0) { return e.error; }
+    _ayatsuri_step_put(t, _AYATSURI_OTHER, ayatsuri_bone_name(e.rig, b));
+    _ayatsuri_step_place(t, 0, begin[0], begin[1], begin[2]);
+    _ayatsuri_step_place(t, 3, end[0], end[1], end[2]);
+    t.part = _ayatsuri_step_of(e, t, _AYATSURI_PART_, part);
+    return _ayatsuri_edit_add(e, t);
+}
+
+# ayatsuri_bind_vertex as a step: the bones of one vertex and their shares. An error code.
+fn ayatsuri_edit_vertex(e: *AyatsuriEdits, part, vertex, n, bones: *i64, shares: *f64): i64 {
+    if (n < 1 || n > AYATSURI_MOST_HOLDS) {
+        var bad = AYATSURI_ERR_FOUR;
+        if (n < 1) { bad = AYATSURI_ERR_WEIGHT; }
+        return _ayatsuri_edits_say(e, bad, 0);
+    }
+    for (var i = 0; i < n; i = i + 1) {
+        if (ayatsuri_bone_name(e.rig, bones[i]) == 0) { return _ayatsuri_edits_say(e, AYATSURI_ERR_BONE, 0); }
+    }
+    var t: *AyatsuriStep = _ayatsuri_step_new(AYATSURI_STEP_VERTEX);
+    if (t == 0) { return _ayatsuri_edit_add(e, t); }
+    for (var i = 0; i < n; i = i + 1) {
+        _ayatsuri_step_put(t, _AYATSURI_MORE_ + i, ayatsuri_bone_name(e.rig, bones[i]));
+        t.x[i] = shares[i] + 0.0;
+    }
+    t.many = n;
+    t.vertex = vertex;
+    t.part = _ayatsuri_step_of(e, t, _AYATSURI_PART_, part);
+    return _ayatsuri_edit_add(e, t);
+}
+
+# ayatsuri_bind_weight for n vertices of a part as one step, a stroke of a brush: vertex vertices[i] follows the bone
+# with weights[i]. One that comes twice gets the last. An error code.
+fn ayatsuri_edit_weights(e: *AyatsuriEdits, part, id, n, vertices: *i64, weights: *f64): i64 {
+    if (n < 1) { return _ayatsuri_edits_say(e, AYATSURI_ERR_VERTEX, 0); }
+    var t: *AyatsuriStep = _ayatsuri_step_on(e, AYATSURI_STEP_WEIGHTS, id);
+    if (t == 0) { return e.error; }
+    if (_ayatsuri_buf_add(_ayatsuri_strokes(t), n, sizeof(AyatsuriStroke)) == 0) { t.lost = 1; }
+    for (var i = 0; i < n && t.lost == 0; i = i + 1) {
+        var one: *AyatsuriStroke = _ayatsuri_stroke_at(t, i);
+        one.vertex = vertices[i];
+        one.weight = weights[i] + 0.0;
+    }
+    t.part = _ayatsuri_step_of(e, t, _AYATSURI_PART_, part);
+    return _ayatsuri_edit_add(e, t);
+}
+
+# ayatsuri_bind_warm as a step: a part follows the bones by its shape. An error code.
+fn ayatsuri_edit_warm(e: *AyatsuriEdits, part): i64 {
+    if (part == AYATSURI_ALL) { return _ayatsuri_edits_say(e, AYATSURI_ERR_PART, 0); }
+    var t: *AyatsuriStep = _ayatsuri_step_new(AYATSURI_STEP_WARM);
+    if (t == 0) { return _ayatsuri_edit_add(e, t); }
+    t.part = _ayatsuri_step_of(e, t, _AYATSURI_PART_, part);
+    return _ayatsuri_edit_add(e, t);
+}
+
+# ayatsuri_bind_like as a step: a part follows what the part `body` under it follows. An error code.
+fn ayatsuri_edit_like(e: *AyatsuriEdits, part, body): i64 {
+    if (part == AYATSURI_ALL || body == AYATSURI_ALL) { return _ayatsuri_edits_say(e, AYATSURI_ERR_PART, 0); }
+    var t: *AyatsuriStep = _ayatsuri_step_new(AYATSURI_STEP_LIKE);
+    if (t == 0) { return _ayatsuri_edit_add(e, t); }
+    t.part = _ayatsuri_step_of(e, t, _AYATSURI_PART_, part);
+    t.body = _ayatsuri_step_of(e, t, _AYATSURI_BODY_, body);
+    return _ayatsuri_edit_add(e, t);
+}
+
+# ayatsuri_end as a step: where a bone ends on which no other hangs. An error code.
+fn ayatsuri_edit_bone_end(e: *AyatsuriEdits, id, x: f64, y: f64, z: f64): i64 {
+    var t: *AyatsuriStep = _ayatsuri_step_on(e, AYATSURI_STEP_END, id);
+    if (t == 0) { return e.error; }
+    _ayatsuri_step_place(t, 0, x, y, z);
+    return _ayatsuri_edit_add(e, t);
+}
+
+# ayatsuri_cold as a step: a bone that no surface follows by its shape. An error code.
+fn ayatsuri_edit_bone_cold(e: *AyatsuriEdits, id): i64 {
+    var t: *AyatsuriStep = _ayatsuri_step_on(e, AYATSURI_STEP_COLD, id);
+    if (t == 0) { return e.error; }
+    return _ayatsuri_edit_add(e, t);
+}
+
+# Gives step number `i`, from 1, a note, or takes it away for 0. It is saved with the step and changes nothing else. An
+# error code.
+fn ayatsuri_edits_note(e: *AyatsuriEdits, i, text: cstring): i64 {
+    if (i < 1 || i > ayatsuri_edits_kept(e)) { return AYATSURI_ERR_LIST; }
+    var t: *AyatsuriStep = _ayatsuri_step_at(e, i - 1);
+    var copy = 0;
+    if (text != 0) {
+        if (_ayatsuri_utf8(text) == 0) { return AYATSURI_ERR_NAME; }
+        copy = _ayatsuri_copy_text(text);
+        if (copy == 0) { return AYATSURI_ERR_MEMORY; }
+    }
+    if (t.texts[_AYATSURI_NOTE_] != 0) { fl_free(t.texts[_AYATSURI_NOTE_]); }
+    t.texts[_AYATSURI_NOTE_] = copy;
+    return AYATSURI_ERR_NONE;
+}
+
+# The note of step number `i`, from 1, or 0.
+#must_use
+fn ayatsuri_edits_noted(e: *AyatsuriEdits, i): cstring {
+    if (i < 1 || i > ayatsuri_edits_kept(e)) { return 0; }
+    var t: *AyatsuriStep = _ayatsuri_step_at(e, i - 1);
+    return t.texts[_AYATSURI_NOTE_];
+}

@@ -1,0 +1,390 @@
+# handle.tcyr — what is pulled goes where it is pulled to, and leaves nothing behind but keys.
+
+include "tests/model.cyr"
+include "tests/state.cyr"
+
+# A figure's upper body: hips, three bones of a back, a chest with an arm, and a movement in which all of it turns.
+fn torso(r: *AyatsuriRig): *AyatsuriClip {
+    ayatsuri_init(r);
+    var hips = ayatsuri_bone(r, "hips", 0, 0.0, 0.9, 0.0);
+    var low = ayatsuri_bone(r, "low", hips, 0.0, 1.0, 0.0);
+    var middle = ayatsuri_bone(r, "middle", low, 0.0, 1.1, 0.0);
+    var chest = ayatsuri_bone(r, "chest", middle, 0.0, 1.2, 0.0);
+    var upper = ayatsuri_bone(r, "upper", chest, 0.2, 1.4, 0.0);
+    var fore = ayatsuri_bone(r, "fore", upper, 0.45, 1.4, 0.0);
+    ayatsuri_bone(r, "hand", fore, 0.7, 1.4, 0.0);
+    var c: *AyatsuriClip = ayatsuri_clip(r, "sway", 2.0);
+    ayatsuri_key_turn_about(c, hips, 1.0, 0.2, 1.0, 0.1, 25.0);
+    ayatsuri_key_move(c, hips, 1.0, 0.1, -0.05, 0.02);
+    ayatsuri_key_turn_about(c, low, 0.5, 1.0, 0.3, 0.0, 12.0);
+    ayatsuri_key_turn_about(c, middle, 1.5, 0.0, 0.3, 1.0, -20.0);
+    ayatsuri_key_turn_about(c, chest, 1.0, 0.0, 1.0, 0.5, 15.0);
+    return c;
+}
+
+# How far two places are apart.
+fn away(a: *f64, b: *f64): f64 {
+    var d: f64[3];
+    hvec3d_sub(&d, a, b);
+    return f64_sqrt(hvec3d_dot(&d, &d));
+}
+
+# The matrix of a bone, `at` seconds into the movement, at `out`.
+fn stands(c: *AyatsuriClip, at: f64, id, out: *f64) {
+    var p: AyatsuriPose;
+    ayatsuri_pose(&p, c.rig);
+    ayatsuri_at(c, at, &p);
+    ayatsuri_matrix(&p, id, out);
+    ayatsuri_pose_drop(&p);
+    return 0;
+}
+
+# Where a point of the model at rest is that follows a bone, at `out`.
+fn point(m: *f64, x: f64, y: f64, z: f64, out: *f64) {
+    for (var k = 0; k < 3; k = k + 1) { out[k] = m[4 * k] * x + m[4 * k + 1] * y + m[4 * k + 2] * z + m[4 * k + 3]; }
+    return 0;
+}
+
+# 1 when the movements of the rig are what the keys of the list alone make of the rig `r2`, which has none of the
+# handles: each is set by ayatsuri_key_set. Frees the second.
+fn by_keys(e: *AyatsuriEdits, r2: *AyatsuriRig): i64 {
+    var a: AyatsuriBuf;
+    var b: AyatsuriBuf;
+    memset(&a, 0, sizeof(AyatsuriBuf));
+    memset(&b, 0, sizeof(AyatsuriBuf));
+    for (var i = 0; i < e.done; i = i + 1) {
+        var t: *AyatsuriStep = _ayatsuri_step_at(e, i);
+        if (t.kind != AYATSURI_STEP_KEY) { continue; }
+        var c: *AyatsuriClip = ayatsuri_clip_find(r2, t.texts[_AYATSURI_CLIP_]);
+        var id = ayatsuri_find(r2, t.texts[_AYATSURI_BONE_]);
+        ayatsuri_key_set(c, id, t.x[4], t.what, t.x[0], t.x[1], t.x[2], t.x[3], t.ease);
+    }
+    state(e.rig, 0, &a);
+    state(r2, 0, &b);
+    var same = state_same(&a, &b);
+    _ayatsuri_buf_drop(&a);
+    _ayatsuri_buf_drop(&b);
+    ayatsuri_drop(r2);
+    return same;
+}
+
+# A hand that is pulled is there, its elbow to its side, and one step takes it back.
+fn pulls() {
+    var r: AyatsuriRig;
+    var r2: AyatsuriRig;
+    var e: AyatsuriEdits;
+    var was: AyatsuriBuf;
+    var now: AyatsuriBuf;
+    var h: AyatsuriHandle;
+    memset(&was, 0, sizeof(AyatsuriBuf));
+    memset(&now, 0, sizeof(AyatsuriBuf));
+    var c: *AyatsuriClip = torso(&r);
+    torso(&r2);
+    ayatsuri_edits(&e, &r, 0);
+    assert_eq(ayatsuri_edit_limb(&e, "left hand", 5, 7, 0.0, 0.0, -1.0, 0.0, 150.0, 0), 0, "an arm gets a handle");
+    assert_eq(ayatsuri_handle(&e, "left hand", &h), 1, "which is found");
+    assert(h.first == 5 && h.last == 7 && h.kind == AYATSURI_STEP_LIMB && h.most == 150.0, "with its bones");
+    state(&r, 0, &was);
+    var far: f64 = 0.0;
+    var wrong_side = 0;
+    var steps = 0;
+    for (var i = 0; i < 500; i = i + 1) {
+        var at: f64 = f64_from(1 + below(19)) / 10.0;
+        var m: f64[12];
+        var shoulder: f64[3];
+        var to: f64[3];
+        stands(c, at, 4, &m);
+        point(&m, 0.2, 1.4, 0.0, &shoulder);
+        put(&to, within(0.27), within(0.27), within(0.27));                  # from the shoulder: 0.47 m at most
+        for (var k = 0; k < 3; k = k + 1) { to[k] = to[k] + shoulder[k]; }
+        if (away(&to, &shoulder) < 0.15) { continue; }                       # nearer than the elbow can bend
+        var code = ayatsuri_edit_pull(&e, "left hand", c, at, to[0], to[1], to[2], AYATSURI_SOFT);
+        assert_quiet(code == 0);
+        steps = steps + 1;
+        var x: f64[3];
+        stands(c, at, 7, &m);
+        point(&m, 0.7, 1.4, 0.0, &x);
+        far = worse(far, away(&x, &to));
+        # The elbow lies behind the line from shoulder to hand, as the chest has it.
+        var elbow: f64[3];
+        var chest: f64[12];
+        var u: f64[3];
+        var v: f64[3];
+        stands(c, at, 6, &m);
+        point(&m, 0.45, 1.4, 0.0, &elbow);
+        stands(c, at, 4, &chest);
+        hvec3d_sub(&u, &to, &shoulder);
+        hvec3d_sub(&v, &elbow, &shoulder);
+        var along: f64 = hvec3d_dot(&u, &v) / hvec3d_dot(&u, &u);
+        for (var k = 0; k < 3; k = k + 1) { v[k] = v[k] - along * u[k]; }
+        put(&u, -chest[2], -chest[6], -chest[10]);                           # the chest's own -Z in the model
+        if (hvec3d_dot(&u, &v) < 0.0) { wrong_side = wrong_side + 1; }
+    }
+    assert_eq(quiet, 0, "every place within reach is reached");
+    assert(steps > 300, "hundreds of them");
+    told("a hand from where it was pulled to, in m", far);
+    assert(far < 0.0000002, "a hand is within 0.2 micrometres of where it was pulled to");
+    assert_eq(wrong_side, 0, "and the elbow on its side");
+    assert_eq(by_keys(&e, &r2), 1, "keys alone make the same movement, bit for bit");
+    assert_eq(ayatsuri_edits_done(&e), 1 + 2 * steps, "two keys for each pull");
+    for (var i = 0; i < steps; i = i + 1) { ayatsuri_edit_back(&e); }
+    assert_eq(ayatsuri_edits_done(&e), 1, "which are taken back as one");
+    state(&r, 0, &now);
+    assert_eq(state_same(&was, &now), 1, "to the movement that was there");
+    assert_eq(ayatsuri_edit_pull(&e, "left hand", c, 1.0, 3.0, 1.0, 0.0, 0), AYATSURI_ERR_FAR, "a place out of reach");
+    assert_eq(streq(ayatsuri_edits_about(&e), "hand"), 1, "is told with the bone");
+    assert_eq(ayatsuri_edit_pull(&e, "right hand", c, 1.0, 0.0, 1.0, 0.0, 0), AYATSURI_ERR_HANDLE, "no such handle");
+    assert_eq(ayatsuri_edit_pull(&e, "left hand", c, 2.5, 0.0, 1.0, 0.0, 0), AYATSURI_ERR_TIME, "after the end");
+    assert_eq(ayatsuri_edit_pull(&e, "left hand", 0, 1.0, 0.0, 1.0, 0.0, 0), AYATSURI_ERR_CLIP, "no movement");
+    state(&r, 0, &now);
+    assert_eq(state_same(&was, &now), 1, "and changes nothing");
+    assert_eq(ayatsuri_edits_kept(&e), 1 + 2 * steps, "nor what can be done again");
+    ayatsuri_edits_drop(&e);
+    _ayatsuri_buf_drop(&was);
+    _ayatsuri_buf_drop(&now);
+    ayatsuri_drop(&r);
+    return 0;
+}
+
+var quiet = 0;
+
+# Counts what isn't so.
+fn assert_quiet(so) {
+    if (so == 0) { quiet = quiet + 1; }
+    return 0;
+}
+
+# The turn of a matrix by `degrees` about the unit axis a, before it: 3 rows of 3 at `out` (Rodrigues).
+fn turned(a: *f64, degrees: f64, m: *f64, out: *f64) {
+    var c: f64 = ganita_f64_cos_cr(degrees * 0.017453292519943295);
+    var s: f64 = ganita_f64_sin_cr(degrees * 0.017453292519943295);
+    var t: f64[9];
+    for (var i = 0; i < 3; i = i + 1) { for (var j = 0; j < 3; j = j + 1) { t[3 * i + j] = a[i] * a[j] * (1.0 - c); } }
+    for (var i = 0; i < 3; i = i + 1) { t[4 * i] = t[4 * i] + c; }
+    t[1] = t[1] - a[2] * s;
+    t[2] = t[2] + a[1] * s;
+    t[3] = t[3] + a[2] * s;
+    t[5] = t[5] - a[0] * s;
+    t[6] = t[6] - a[1] * s;
+    t[7] = t[7] + a[0] * s;
+    for (var i = 0; i < 3; i = i + 1) {
+        for (var j = 0; j < 3; j = j + 1) {
+            out[3 * i + j] = t[3 * i] * m[j] + t[3 * i + 1] * m[4 + j] + t[3 * i + 2] * m[8 + j];
+        }
+    }
+    return 0;
+}
+
+# How far the turning part of a matrix is from 3 rows of 3.
+fn off(m: *f64, t: *f64): f64 {
+    var most: f64 = 0.0;
+    for (var i = 0; i < 3; i = i + 1) {
+        for (var j = 0; j < 3; j = j + 1) { most = worse(most, m[4 * i + j] - t[3 * i + j]); }
+    }
+    return most;
+}
+
+# A back that bends as one: from wherever it is, each bone turns further than the one below it by the same part.
+fn bends() {
+    var r: AyatsuriRig;
+    var r2: AyatsuriRig;
+    var e: AyatsuriEdits;
+    var c: *AyatsuriClip = torso(&r);
+    torso(&r2);
+    ayatsuri_edits(&e, &r, 0);
+    assert_eq(ayatsuri_edit_chain(&e, "back", 2, 4), 0, "a back gets a handle");
+    assert_eq(ayatsuri_edit_chain(&e, "wrong", 4, 2), AYATSURI_ERR_HANDLE, "from its lowest bone up");
+    var most: f64 = 0.0;
+    for (var i = 0; i < 200; i = i + 1) {
+        var before: f64[60];
+        var at: f64 = f64_from(1 + below(19)) / 10.0;
+        var degrees: f64 = within(120.0);
+        var axis: f64[3];
+        put(&axis, within(1.0), within(1.0), within(1.0));
+        for (var id = 1; id < 6; id = id + 1) { stands(c, at, id, _ayatsuri_f64s(&before + 96 * (id - 1))); }
+        assert_quiet(ayatsuri_edit_bend(&e, "back", c, at, axis[0], axis[1], axis[2], degrees, AYATSURI_EVEN) == 0);
+        _ayatsuri_unit3(&axis);
+        for (var id = 1; id < 6; id = id + 1) {      # hips 0, low 1/3, middle 2/3, chest 1, and the arm with the chest
+            var share = id - 1;
+            if (share > 3) { share = 3; }
+            var m: f64[12];
+            var want: f64[9];
+            stands(c, at, id, &m);
+            turned(&axis, degrees * f64_from(share) / 3.0, _ayatsuri_f64s(&before + 96 * (id - 1)), &want);
+            most = worse(most, off(&m, &want));
+        }
+    }
+    assert_eq(quiet, 0, "every bend is done");
+    told("a bent back from its formula", most);
+    assert(most < 0.0000006, "each bone turns by its share, but for f32");
+    assert_eq(by_keys(&e, &r2), 1, "keys alone make the same movement, bit for bit");
+    assert_eq(ayatsuri_edit_bend(&e, "back", c, 0.5, 0.0, 0.0, 0.0, 5.0, 0), AYATSURI_ERR_TURN, "about no axis");
+    ayatsuri_edits_drop(&e);
+    ayatsuri_drop(&r);
+    return 0;
+}
+
+# What the mouse holds comes to lie in the line to where the mouse is, as far from the joint as before. Also with bones
+# above that have other sizes along each axis.
+fn aims() {
+    var r: AyatsuriRig;
+    var r2: AyatsuriRig;
+    var e: AyatsuriEdits;
+    var c: *AyatsuriClip = torso(&r);
+    torso(&r2);
+    ayatsuri_edits(&e, &r, 0);
+    var aside: f64 = 0.0;
+    var length: f64 = 0.0;
+    for (var i = 0; i < 400; i = i + 1) {
+        if (i == 200) { ayatsuri_edit_key(&e, c, 4, 0.5, AYATSURI_SIZE, 1.5, 0.75, 1.25, 0.0, AYATSURI_HOLD); }
+        var at: f64 = f64_from(1 + below(19)) / 10.0;
+        var id = 5 + below(2);
+        var x: f64[3];
+        put(&x, 0.2 + 0.25 * f64_from(id - 5), 1.4, 0.0);
+        var held: f64[3];
+        var m: f64[12];
+        var hip: f64[3];
+        var to: f64[3];
+        var now: f64[3];
+        var u: f64[3];
+        var v: f64[3];
+        var side: f64[3];
+        stands(c, at, id, &m);
+        point(&m, x[0], x[1], x[2], &hip);
+        point(&m, x[0] + 0.2, x[1] + 0.03, x[2] - 0.02, &held);
+        put(&to, hip[0] + within(1.0), hip[1] + within(1.0), hip[2] + within(1.0));
+        assert_quiet(ayatsuri_edit_aim(&e, c, id, at, &held, &to, AYATSURI_SOFT) == 0);
+        stands(c, at, id, &m);
+        point(&m, x[0] + 0.2, x[1] + 0.03, x[2] - 0.02, &now);
+        hvec3d_sub(&u, &now, &hip);
+        hvec3d_sub(&v, &to, &hip);
+        _ayatsuri_unit3(&v);
+        var along: f64 = hvec3d_dot(&u, &v);
+        for (var k = 0; k < 3; k = k + 1) { side[k] = u[k] - along * v[k]; }
+        aside = worse(aside, f64_sqrt(hvec3d_dot(&side, &side)));
+        assert_quiet(along > 0.0);
+        if (i < 200) { length = worse(length, away(&now, &hip) - away(&held, &hip)); }
+    }
+    assert_eq(quiet, 0, "every aim is taken");
+    told("what is held from the line to the mouse, in m", aside);
+    assert(aside < 0.0000002, "what is held lies in the line to the mouse within 0.2 micrometres");
+    assert(length < 0.0000001, "as far from the joint as it was");
+    assert_eq(by_keys(&e, &r2), 1, "keys alone make the same movement, bit for bit");
+
+    # Straight back: half a turn, about whichever axis. And what has no direction.
+    var held: f64[3];
+    var to: f64[3];
+    var m: f64[12];
+    var hip: f64[3];
+    stands(c, 0.0, 6, &m);
+    point(&m, 0.45, 1.4, 0.0, &hip);
+    put(&held, hip[0] + 0.2, hip[1], hip[2]);
+    put(&to, hip[0] - 0.7, hip[1], hip[2]);
+    assert_eq(ayatsuri_edit_aim(&e, c, 6, 0.0, &held, &to, 0), 0, "straight back");
+    var a: f64[12];
+    stands(c, 0.0, 6, &a);
+    var there: f64[3];
+    hvec3d_sub(&there, &held, &hip);
+    var back: f64[3];
+    _ayatsuri_undo(&m, &held, 0, &back);             # what was held, at rest
+    point(&a, back[0], back[1], back[2], &there);
+    assert(f64_abs(there[0] - hip[0] + 0.2) < 0.0000002 && f64_abs(there[1] - hip[1]) < 0.0000002, "is half a turn");
+    assert_eq(ayatsuri_edit_aim(&e, c, 6, 0.0, &hip, &to, 0), AYATSURI_ERR_LINE, "what is held in the joint itself");
+    ayatsuri_edits_drop(&e);
+    ayatsuri_drop(&r);
+    return 0;
+}
+
+# A ring around a joint, and hips that go down.
+fn turns_and_shifts() {
+    var r: AyatsuriRig;
+    var e: AyatsuriEdits;
+    var c: *AyatsuriClip = torso(&r);
+    ayatsuri_edits(&e, &r, 0);
+    var most: f64 = 0.0;
+    var far: f64 = 0.0;
+    for (var i = 0; i < 100; i = i + 1) {
+        var axis: f64[3];
+        var m: f64[12];
+        var n: f64[12];
+        var want: f64[9];
+        var a: f64[3];
+        var b: f64[3];
+        var by: f64[3];
+        var at: f64 = f64_from(1 + below(19)) / 10.0;
+        var degrees: f64 = within(180.0);
+        put(&axis, within(1.0), within(1.0), within(1.0));
+        put(&by, within(0.2), within(0.2), within(0.2));
+        stands(c, at, 6, &m);
+        assert_quiet(ayatsuri_edit_turn(&e, c, 6, at, axis[0], axis[1], axis[2], degrees, 0) == 0);
+        _ayatsuri_unit3(&axis);
+        turned(&axis, degrees, &m, &want);
+        stands(c, at, 6, &n);
+        most = worse(most, off(&n, &want));
+        point(&n, 0.45, 1.4, 0.0, &a);
+        assert_quiet(ayatsuri_edit_shift(&e, c, 6, at, by[0], by[1], by[2], 0) == 0);
+        stands(c, at, 6, &n);
+        point(&n, 0.45, 1.4, 0.0, &b);
+        for (var k = 0; k < 3; k = k + 1) { a[k] = a[k] + by[k]; }
+        far = worse(far, away(&a, &b));
+    }
+    assert_eq(quiet, 0, "every one is done");
+    assert(most < 0.0000006, "a bone turns about an axis of the model");
+    assert(far < 0.0000002, "and moves in its directions");
+    ayatsuri_edits_drop(&e);
+    ayatsuri_drop(&r);
+    return 0;
+}
+
+# A handle keeps to its bones, and is a step like any other.
+fn handles() {
+    var r: AyatsuriRig;
+    var e: AyatsuriEdits;
+    var h: AyatsuriHandle;
+    torso(&r);
+    ayatsuri_edits(&e, &r, 0);
+    assert_eq(ayatsuri_handle_name(&e, 1), 0, "none at first");
+    ayatsuri_edit_limb(&e, "arm", 5, 7, 0.0, 0.0, -1.0, 0.0, 150.0, 1);
+    ayatsuri_edit_chain(&e, "back", 2, 4);
+    assert_eq(streq(ayatsuri_handle_name(&e, 2), "back"), 1, "in the order they were made");
+    assert_eq(ayatsuri_edit_chain(&e, "arm", 5, 6), 0, "another one of the same name");
+    ayatsuri_handle(&e, "arm", &h);
+    assert(h.kind == AYATSURI_STEP_CHAIN && h.last == 6, "takes its place");
+    assert_eq(streq(ayatsuri_handle_name(&e, 1), "back"), 1, "and is the later one");
+    assert_eq(ayatsuri_handle_name(&e, 3), 0, "of two");
+    ayatsuri_edit_back(&e);
+    ayatsuri_handle(&e, "arm", &h);
+    assert(h.kind == AYATSURI_STEP_LIMB && h.level == 1, "until that is taken back");
+    ayatsuri_edit_bone_rename(&e, 5, "shoulder");
+    ayatsuri_edit_bone_remove(&e, 3);
+    assert_eq(ayatsuri_handle(&e, "arm", &h), 1, "a handle is there");
+    assert(h.first == 4 && h.last == 6, "though its bones have other names and numbers");
+    assert_eq(ayatsuri_handle(&e, "back", &h), 1, "and one whose middle bone is gone");
+    ayatsuri_edit_bone_remove(&e, 3);
+    assert_eq(ayatsuri_handle(&e, "back", &h), 0, "but not one whose last bone is");
+    assert_eq(ayatsuri_edit_bend(&e, "back", ayatsuri_clip_at(&r, 1), 0.5, 1.0, 0.0, 0.0, 9.0, 0), AYATSURI_ERR_HANDLE,
+        "which can't be pulled");
+    assert_eq(ayatsuri_edit_handle_remove(&e, "arm"), 0, "one is taken away");
+    assert_eq(ayatsuri_handle(&e, "arm", &h), 0, "and is gone");
+    assert_eq(ayatsuri_edit_handle_remove(&e, "arm"), AYATSURI_ERR_HANDLE, "and can't go twice");
+    assert_eq(ayatsuri_edit_limb(&e, "leg", 1, 2, 0.0, 0.0, 1.0, 0.0, 150.0, 0), AYATSURI_ERR_LIMB, "no limb");
+    assert_eq(ayatsuri_edit_limb(&e, "leg", 1, 99, 0.0, 0.0, 1.0, 0.0, 150.0, 0), AYATSURI_ERR_BONE, "no bone");
+    ayatsuri_edits_drop(&e);
+    ayatsuri_drop(&r);
+    return 0;
+}
+
+# Runs them.
+fn main() {
+    begin();
+    pulls();
+    bends();
+    aims();
+    turns_and_shifts();
+    handles();
+    settle();
+    return verdict();
+}
+
+var r = main();
+sys_exit_group(r);

@@ -42,6 +42,20 @@ fn ayatsuri_mark_time(c: *AyatsuriClip, i): f64 {
     return m.time;
 }
 
+# Makes room for a mark at `time`, behind those of the same time: which one it is, from 0, or -1 when memory is refused.
+fn _ayatsuri_mark_room(c: *AyatsuriClip, time: f64): i64 {
+    var b: *AyatsuriBuf = _ayatsuri_marks(c);
+    if (_ayatsuri_buf_add(b, 1, sizeof(AyatsuriMark)) == 0) { return -1; }
+    var at = b.len - 1;
+    while (at > 0) {
+        var before: *AyatsuriMark = _ayatsuri_mark_at(c, at - 1);
+        if (before.time <= time) { break; }
+        memcpy(_ayatsuri_mark_at(c, at), before, sizeof(AyatsuriMark));
+        at = at - 1;
+    }
+    return at;
+}
+
 # Marks the time `seconds` of the movement with a name. Names may come more than once. An error code, which the rig
 # keeps.
 fn ayatsuri_mark(c: *AyatsuriClip, name: cstring, seconds: f64): i64 {
@@ -53,17 +67,10 @@ fn ayatsuri_mark(c: *AyatsuriClip, name: cstring, seconds: f64): i64 {
     if (!(time >= 0.0 && time <= c.length)) { return _ayatsuri_blame(r, AYATSURI_ERR_TIME, c.name, 0); }
     var copy = _ayatsuri_copy_text(name);
     if (copy == 0) { return _ayatsuri_blame(r, AYATSURI_ERR_MEMORY, c.name, 0); }
-    var b: *AyatsuriBuf = _ayatsuri_marks(c);
-    if (_ayatsuri_buf_add(b, 1, sizeof(AyatsuriMark)) == 0) {
+    var at = _ayatsuri_mark_room(c, time);
+    if (at < 0) {
         fl_free(copy);
         return _ayatsuri_blame(r, AYATSURI_ERR_MEMORY, c.name, 0);
-    }
-    var at = b.len - 1;
-    while (at > 0) {                                 # behind those of the same time
-        var before: *AyatsuriMark = _ayatsuri_mark_at(c, at - 1);
-        if (before.time <= time) { break; }
-        memcpy(_ayatsuri_mark_at(c, at), before, sizeof(AyatsuriMark));
-        at = at - 1;
     }
     var m: *AyatsuriMark = _ayatsuri_mark_at(c, at);
     m.name = copy;

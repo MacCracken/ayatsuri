@@ -49,6 +49,13 @@ enum AyatsuriErrorCode {
     AYATSURI_ERR_GAIT = 32;          # no such gait, or one with a number out of range, or with other than its feet
     AYATSURI_ERR_BODY = 33;          # a body on other than two or four legs, or with a mass or a height out of range
     AYATSURI_ERR_STEP = 34;          # movements whose marks come in another order, so that they can't go in step
+    AYATSURI_ERR_CLIP = 35;          # there is no such movement
+    AYATSURI_ERR_KEY = 36;           # there is no such key, or there is one already where it should go
+    AYATSURI_ERR_MARK = 37;          # there is no such mark
+    AYATSURI_ERR_LOOP = 38;          # a bone that would hang on itself, or on one that hangs on it
+    AYATSURI_ERR_HANDLE = 39;        # there is no such handle, or it is of another kind
+    AYATSURI_ERR_LIST = 40;          # a file that is no list of steps
+    AYATSURI_ERR_READ = 41;          # a file that can't be read
 }
 
 # The text for a code, in lower case and without a full stop.
@@ -91,6 +98,13 @@ fn ayatsuri_error_text(code): cstring {
     if (code == AYATSURI_ERR_GAIT) { return "there is no such gait, or a number of it is out of range"; }
     if (code == AYATSURI_ERR_BODY) { return "there is no such body, or its mass or its height is out of range"; }
     if (code == AYATSURI_ERR_STEP) { return "the marks of these movements come in another order"; }
+    if (code == AYATSURI_ERR_CLIP) { return "there is no such movement"; }
+    if (code == AYATSURI_ERR_KEY) { return "there is no such key, or there is one already where it should go"; }
+    if (code == AYATSURI_ERR_MARK) { return "there is no such mark"; }
+    if (code == AYATSURI_ERR_LOOP) { return "a bone can't hang on itself or on one that hangs on it"; }
+    if (code == AYATSURI_ERR_HANDLE) { return "there is no such handle, or it is of another kind"; }
+    if (code == AYATSURI_ERR_LIST) { return "this isn't a list of steps"; }
+    if (code == AYATSURI_ERR_READ) { return "the file can't be read"; }
     return "unknown error";
 }
 
@@ -273,6 +287,22 @@ fn _ayatsuri_near(x: f64): i64 {
     return x >= -far && x <= far;
 }
 
+# Makes the grid of the rig wide enough for bone `id`, which is there: for its place and for the way from its parent.
+fn _ayatsuri_wide(r: *AyatsuriRig, id): i64 {
+    var parent = ayatsuri_bone_parent(r, id);
+    var at: *f64 = _ayatsuri_given(r, id);
+    for (var k = 0; k < 3; k = k + 1) {
+        var way: f64 = 0.0;
+        if (parent != 0) {
+            var from: *f64 = _ayatsuri_given(r, parent);
+            way = f64_abs(at[k] - from[k]);
+        }
+        if (f64_abs(at[k]) > way) { way = f64_abs(at[k]); }
+        if (way > r.widest[k]) { r.widest[k] = way; }
+    }
+    return 0;
+}
+
 # Adds a bone called `name` that begins at (x, y, z) and hangs on the bone `parent`, or on none when that is 0: its
 # number, or 0 when it is refused.
 fn ayatsuri_bone(r: *AyatsuriRig, name: cstring, parent, x: f64, y: f64, z: f64): i64 {
@@ -297,16 +327,7 @@ fn ayatsuri_bone(r: *AyatsuriRig, name: cstring, parent, x: f64, y: f64, z: f64)
     a.x = x;
     a.y = y;
     a.z = z;
-    var at: *f64 = _ayatsuri_given(r, ayatsuri_bones(r));
-    for (var k = 0; k < 3; k = k + 1) {
-        var way: f64 = 0.0;
-        if (parent != 0) {
-            var from: *f64 = _ayatsuri_given(r, parent);
-            way = f64_abs(at[k] - from[k]);
-        }
-        if (f64_abs(at[k]) > way) { way = f64_abs(at[k]); }
-        if (way > r.widest[k]) { r.widest[k] = way; }
-    }
+    _ayatsuri_wide(r, ayatsuri_bones(r));
     return ayatsuri_bones(r);
 }
 
@@ -972,18 +993,20 @@ fn _ayatsuri_unready(c: *AyatsuriClip): i64 {
     return 0;
 }
 
+# Frees the movement, which its rig doesn't have any more.
+fn _ayatsuri_clip_free(c: *AyatsuriClip): i64 {
+    _ayatsuri_unready(c);
+    var b: *AyatsuriBuf = _ayatsuri_tracks(c);
+    for (var k = 0; k < b.len; k = k + 1) { _ayatsuri_buf_drop(_ayatsuri_keys(_ayatsuri_track_at(c, k))); }
+    _ayatsuri_buf_drop(b);
+    _ayatsuri_marks_drop(c);
+    fl_free(c.name);
+    return fl_free(c);
+}
+
 # Frees every movement of the rig.
 fn _ayatsuri_clips_drop(r: *AyatsuriRig): i64 {
-    for (var i = 1; i <= ayatsuri_clips(r); i = i + 1) {
-        var c: *AyatsuriClip = ayatsuri_clip_at(r, i);
-        _ayatsuri_unready(c);
-        var b: *AyatsuriBuf = _ayatsuri_tracks(c);
-        for (var k = 0; k < b.len; k = k + 1) { _ayatsuri_buf_drop(_ayatsuri_keys(_ayatsuri_track_at(c, k))); }
-        _ayatsuri_buf_drop(b);
-        _ayatsuri_marks_drop(c);
-        fl_free(c.name);
-        fl_free(c);
-    }
+    for (var i = 1; i <= ayatsuri_clips(r); i = i + 1) { _ayatsuri_clip_free(ayatsuri_clip_at(r, i)); }
     return _ayatsuri_buf_drop(_ayatsuri_clips(r));
 }
 
@@ -1035,13 +1058,16 @@ fn _ayatsuri_key(c: *AyatsuriClip, t: *AyatsuriTrack, time): *AyatsuriKey {
     return k;
 }
 
-# Adds the change v of `part` to what bone `id` has at `seconds`: 3 f64 for a way or a size, 4 for a turn. An error
-# code.
-fn _ayatsuri_key_add(c: *AyatsuriClip, id, seconds: f64, part, v: *f64): i64 {
+# The key of bone `id` for `part` at `seconds`, made at rest when there is none, or 0 with an error noted. What soorat
+# plays of the movement is made anew.
+fn _ayatsuri_key_room(c: *AyatsuriClip, id, seconds: f64, part): *AyatsuriKey {
     var r: *AyatsuriRig = c.rig;
     var time = f32_from(seconds + 0.0) & 0xFFFFFFFF;
     var when: f64 = f32_to(time);
-    if (!(when >= 0.0 && when <= c.length)) { return _ayatsuri_blame(r, AYATSURI_ERR_TIME, c.name, id); }
+    if (!(when >= 0.0 && when <= c.length)) {
+        _ayatsuri_blame(r, AYATSURI_ERR_TIME, c.name, id);
+        return 0;
+    }
     var t: *AyatsuriTrack = _ayatsuri_track(c, id, part);
     var k: *AyatsuriKey = 0;
     var before: *AyatsuriBuf = 0;
@@ -1055,9 +1081,19 @@ fn _ayatsuri_key_add(c: *AyatsuriClip, id, seconds: f64, part, v: *f64): i64 {
             var b: *AyatsuriBuf = _ayatsuri_tracks(c);
             b.len = b.len - 1;
         }
-        return _ayatsuri_blame(r, AYATSURI_ERR_MEMORY, c.name, id);
+        _ayatsuri_blame(r, AYATSURI_ERR_MEMORY, c.name, id);
+        return 0;
     }
     _ayatsuri_unready(c);
+    return k;
+}
+
+# Adds the change v of `part` to what bone `id` has at `seconds`: 3 f64 for a way or a size, 4 for a turn. An error
+# code.
+fn _ayatsuri_key_add(c: *AyatsuriClip, id, seconds: f64, part, v: *f64): i64 {
+    var r: *AyatsuriRig = c.rig;
+    var k: *AyatsuriKey = _ayatsuri_key_room(c, id, seconds, part);
+    if (k == 0) { return r.error; }
     k.ease = c.ease;
     var mine: *f64 = _ayatsuri_f64s(_ayatsuri_key_numbers(k));
     if (part == AYATSURI_MOVE) { for (var i = 0; i < 3; i = i + 1) { mine[i] = mine[i] + v[i] + 0.0; } }
@@ -1215,6 +1251,20 @@ fn ayatsuri_mark_time(c: *AyatsuriClip, i): f64 {
     return m.time;
 }
 
+# Makes room for a mark at `time`, behind those of the same time: which one it is, from 0, or -1 when memory is refused.
+fn _ayatsuri_mark_room(c: *AyatsuriClip, time: f64): i64 {
+    var b: *AyatsuriBuf = _ayatsuri_marks(c);
+    if (_ayatsuri_buf_add(b, 1, sizeof(AyatsuriMark)) == 0) { return -1; }
+    var at = b.len - 1;
+    while (at > 0) {
+        var before: *AyatsuriMark = _ayatsuri_mark_at(c, at - 1);
+        if (before.time <= time) { break; }
+        memcpy(_ayatsuri_mark_at(c, at), before, sizeof(AyatsuriMark));
+        at = at - 1;
+    }
+    return at;
+}
+
 # Marks the time `seconds` of the movement with a name. Names may come more than once. An error code, which the rig
 # keeps.
 fn ayatsuri_mark(c: *AyatsuriClip, name: cstring, seconds: f64): i64 {
@@ -1226,17 +1276,10 @@ fn ayatsuri_mark(c: *AyatsuriClip, name: cstring, seconds: f64): i64 {
     if (!(time >= 0.0 && time <= c.length)) { return _ayatsuri_blame(r, AYATSURI_ERR_TIME, c.name, 0); }
     var copy = _ayatsuri_copy_text(name);
     if (copy == 0) { return _ayatsuri_blame(r, AYATSURI_ERR_MEMORY, c.name, 0); }
-    var b: *AyatsuriBuf = _ayatsuri_marks(c);
-    if (_ayatsuri_buf_add(b, 1, sizeof(AyatsuriMark)) == 0) {
+    var at = _ayatsuri_mark_room(c, time);
+    if (at < 0) {
         fl_free(copy);
         return _ayatsuri_blame(r, AYATSURI_ERR_MEMORY, c.name, 0);
-    }
-    var at = b.len - 1;
-    while (at > 0) {                                 # behind those of the same time
-        var before: *AyatsuriMark = _ayatsuri_mark_at(c, at - 1);
-        if (before.time <= time) { break; }
-        memcpy(_ayatsuri_mark_at(c, at), before, sizeof(AyatsuriMark));
-        at = at - 1;
     }
     var m: *AyatsuriMark = _ayatsuri_mark_at(c, at);
     m.name = copy;

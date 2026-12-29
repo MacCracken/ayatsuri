@@ -42,6 +42,13 @@ enum AyatsuriErrorCode {
     AYATSURI_ERR_GAIT = 32;          # no such gait, or one with a number out of range, or with other than its feet
     AYATSURI_ERR_BODY = 33;          # a body on other than two or four legs, or with a mass or a height out of range
     AYATSURI_ERR_STEP = 34;          # movements whose marks come in another order, so that they can't go in step
+    AYATSURI_ERR_CLIP = 35;          # there is no such movement
+    AYATSURI_ERR_KEY = 36;           # there is no such key, or there is one already where it should go
+    AYATSURI_ERR_MARK = 37;          # there is no such mark
+    AYATSURI_ERR_LOOP = 38;          # a bone that would hang on itself, or on one that hangs on it
+    AYATSURI_ERR_HANDLE = 39;        # there is no such handle, or it is of another kind
+    AYATSURI_ERR_LIST = 40;          # a file that is no list of steps
+    AYATSURI_ERR_READ = 41;          # a file that can't be read
 }
 
 # The text for a code, in lower case and without a full stop.
@@ -84,5 +91,12 @@ fn ayatsuri_error_text(code): cstring {
     if (code == AYATSURI_ERR_GAIT) { return "there is no such gait, or a number of it is out of range"; }
     if (code == AYATSURI_ERR_BODY) { return "there is no such body, or its mass or its height is out of range"; }
     if (code == AYATSURI_ERR_STEP) { return "the marks of these movements come in another order"; }
+    if (code == AYATSURI_ERR_CLIP) { return "there is no such movement"; }
+    if (code == AYATSURI_ERR_KEY) { return "there is no such key, or there is one already where it should go"; }
+    if (code == AYATSURI_ERR_MARK) { return "there is no such mark"; }
+    if (code == AYATSURI_ERR_LOOP) { return "a bone can't hang on itself or on one that hangs on it"; }
+    if (code == AYATSURI_ERR_HANDLE) { return "there is no such handle, or it is of another kind"; }
+    if (code == AYATSURI_ERR_LIST) { return "this isn't a list of steps"; }
+    if (code == AYATSURI_ERR_READ) { return "the file can't be read"; }
     return "unknown error";
 }

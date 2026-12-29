@@ -51,13 +51,18 @@ modules = [
     "src/hold.cyr",
     "src/step.cyr",
     "src/body.cyr",
+    "src/edit.cyr",
+    "src/list.cyr",
+    "src/handle.cyr",
     "src/glb.cyr",
+    "src/file.cyr",
+    "src/program.cyr",
     "src/run.cyr",
 ]
 
 [deps]
 stdlib = ["string", "fmt", "alloc", "io", "vec", "str", "syscalls", "math", "ganita", "freelist", "sakshi", "fnptr",
-    "result", "tagged", "float_text"]
+    "result", "tagged", "float_text", "bayan"]
 
 # soorat 2.1.0, its core: the joints, the keys between two of which it works out the values, and the matrices for
 # drawing (ADR 0006). A game that takes dist/ayatsuri.cyr lists it as well.

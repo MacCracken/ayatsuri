@@ -1,0 +1,14 @@
+the skin by its shape: nothing hangs on this bone, and its end isn't said
+and with an end for the hand: 5 steps
+the mouse drags the forearm: the hand is at (0.540, 0.000, 0.000)
+the mouse drags the forearm: the hand is at (0.504, 0.131, 0.016)
+the mouse drags the forearm: the hand is at (0.430, 0.211, 0.026)
+the mouse drags the forearm: the hand is at (0.371, 0.242, 0.031)
+it was one drag: 7 steps
+the hand is pulled too far: a place is farther away than the limb is long
+it is pulled up: the hand is at (0.200, 0.300, 0.100)
+taken back: the hand is at (0.540, 0.000, 0.000)
+and done again: the hand is at (0.200, 0.300, 0.100)
+halfway there: the hand is at (0.189, 0.413, 0.011)
+saved: 10 steps
+the model with what arm.cyml says has the same bytes
