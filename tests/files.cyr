@@ -1,6 +1,7 @@
 # files.cyr — writes sample models with bones and movements into the folder it is started in, and beside each file what
-# it has to say, for tests/reference/judge.py: <name>.glb, the same mesh by katachi alone in <name>.plain.glb, and
-# <name>.txt. The gate runs it on every target and compares the bytes.
+# it has to say, for tests/reference/judge.py: <name>.glb; the same with 60 straight keys a second in
+# <name>.sampled.glb; the mesh by katachi alone in <name>.plain.glb; and <name>.txt. The gate runs it on every target
+# and compares the bytes.
 #
 # The text has a line for each thing, with f64s as their bits:
 #   part <vertices> <faces>, then for each vertex  v <x> <y> <z> <bone> <weight> ...
@@ -187,6 +188,8 @@ fn write(name: cstring, s: *AyatsuriSkin, r: *AyatsuriRig, m: *KatachiMesh) {
     _ayatsuri_buf_drop(text);
     var path: u8[128];
     memcpy(&path, name, strlen(name));
+    memcpy(&path + strlen(name), ".sampled.glb", 13);
+    ayatsuri_save_sampled(s, &path, 60);
     memcpy(&path + strlen(name), ".glb", 5);
     var code = ayatsuri_save(s, &path);
     if (code != AYATSURI_ERR_NONE) {

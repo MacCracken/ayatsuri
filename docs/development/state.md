@@ -16,7 +16,8 @@
 - **Phase 2.1 is done**: movements of keys, with easings, and a pose from them at any time ([guide](../guides/movements.md)). Its two commands, `pose` and `film`, are phase 2.1b.
 - **Phases 1.2 and 1.3 are done**: a surface is bound to its bones, and the mesh bends with them ([guide](../guides/binding-and-bending.md)). They are the second bundle, `dist/ayatsuri-rig.cyr`, with katachi 0.1.2.
 - **Phase 2.2 is done**: the model with its bones and movements as a glTF file ([guide](../guides/files.md)).
-- **Next**: the file read back by others (2.3), and `pose` and `film` as commands (2.1b). Both have all they need, but for a look in Blender. The rider (1.4) also needs work in katachi's example and in cyrius-mine-cart, which are the maintainer's to open.
+- **Phase 2.3 is done**: soorat reads the files back to the last bit, and Blender plays them. It drops the slopes of soft keys, so there is a way to save for it ([ADR 0016](../adr/0016-straight-keys-for-those-who-need-them.md)).
+- **Next**: `pose` and `film` as commands (2.1b). It has all it needs. The rider (1.4) also needs work in katachi's example and in cyrius-mine-cart, which are the maintainer's to open.
 - **Decided on 2026-12-28**: katachi's writer carries the numbers of bones and weights ([ADR 0010](../adr/0010-katachi-carries-the-numbers.md)). It is in katachi since 0.1.1, and so in the 0.1.2 that the second bundle takes.
 - **Open, for the maintainer**: does kiran's `AnimNode::once`, which plays for ever, go into its port plan as a conflict ([R7](plan.md#5-requests-to-other-projects))?
 
@@ -26,13 +27,13 @@
 
 ## Tests
 
-- **Of the library**: ten suites with 300 checks, on x86_64, aarch64 (qemu) and Windows (wine), and with checked array bounds. What they measure, 24 numbers, the bytes of three models among them, is the same on all of them to the last digit
+- **Of the library**: ten suites with 307 checks, on x86_64, aarch64 (qemu) and Windows (wine), and with checked array bounds. What they measure, 25 numbers, the bytes of four files among them, is the same on all of them to the last digit
 - a second calculation in 60 digits for poses and for movements, and in exact fractions for weights, `tests/reference/`, whose tables of expected values the gate checks
 - three fuzzers under poisoned memory: 4,000 random rigs, posed with numbers that sometimes are none, and drawn by soorat; 600 random movements; and 500 random surfaces, bound, bent and written
-- 15 models with bones and movements as files: the same bytes on all three targets, no error and no warning from Khronos's validator, and read by a program of 258 lines that knows only the specification
+- 15 models with bones and movements as files: the same bytes on all three targets, no error and no warning from Khronos's validator, read back by soorat to the last bit, and played by a program that knows only the specification. The same models with straight keys, for Blender. What Blender 5.3.1 makes of all of them is looked at by hand, with `scripts/blender.py`, once for a release
 - three examples with the output they must print
 - **Of what the plan rests on**: four probes, on x86_64, aarch64 (qemu) and Windows (wine), with the same findings and the same 11 files on all three; three second calculations in Python; Khronos's validator and soorat on the files with bones.
-- `bash scripts/gates.sh` runs all of it in about a minute, or in two when the machine is busy. In CI a missing target or tool is a failure, not a skipped part. CI has passed on every push so far, the last on 2026-12-29 for phase 2.1
+- `bash scripts/gates.sh` runs all of it in about a minute, or in two when the machine is busy. In CI a missing target or tool is a failure, not a skipped part. CI passed up to phase 2.1 and **fails since 1.2** (commits 292da3a and c642ac7), in a part that isn't known yet: the same commit passes here, in a fresh clone, with 4 cores and 16 GB, and in a new Ubuntu 24.04 with GitHub's own steps. The gate now says as a public note on the run which part it was
 
 ## Speed
 

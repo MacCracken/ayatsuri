@@ -61,11 +61,10 @@ the maintainer's choice.
       finished ([guide](../guides/files.md), [ADR 0015](../adr/0015-bones-are-added-to-a-finished-file.md)). For 15 models with 3,637 vertices Khronos's validator finds no error and no warning, and every vertex has the bones and weights of its vertex in the mesh, found a
       second time by its face. Two lips that touch in one part open by the chord of their angle. Weights that don't sum to 1, bones that don't exist and vertices without a bone are refused, and no file is written. What katachi wrote is in the file unchanged; a model
       without a rig is written by katachi alone.
-- [ ] **2.3 Read back by others.**
-  - *Done when* soorat reads the same bones, weights' owners and keys, to the last bit; a reader written from the specification alone bends the file's mesh to where 1.3 puts it, within 1e-7 m at ten times; and the maintainer has once seen Blender play it.
-  - *So far*, from 2.2: such a reader (`tests/reference/judge.py`) puts every vertex within 3.9e-7 m at ten times, in random models of up to 4 m with bones that also grow; the tube of a metre is within 3.1e-8 m. Whether 1e-7 m is meant for every size, or for a
-    figure's, is to be settled here: f32 joints cost that much ([note 007](../architecture/007-what-f32-joints-cost.md)).
-  - *Waits for* somebody with Blender: it isn't on the machine this was written on.
+- [x] **2.3 Read back by others** (2026-12-29). soorat reads the bones, the weights of all 3,637 vertices and all 339 keys of 15 models back to the last bit (`tests/soorat`, in the gate). A reader written from the specification alone puts every vertex where 1.3 does. How near that is
+      was to be 1e-7 m; the tube of a metre is within 3.1e-8. For larger models it can't be a fixed number, as the steps of an f32 grow with the size, so the gate now works out for each vertex how much rounding to f32 can cost there, and no vertex is farther off than 0.17 of it.
+      **Blender 5.3** plays held and even movements right and drops the slopes of soft keys ([note 009](../architecture/009-what-blender-leaves-out.md)). So there is a second way to save, with straight keys ([ADR 0016](../adr/0016-straight-keys-for-those-who-need-them.md)), and saved
+      that way the rider is within 0.6 µm there. The maintainer has pictures from Blender of both.
 - [ ] **Release 0.1.0**
 
 ## 0.2.0 — Soft skin

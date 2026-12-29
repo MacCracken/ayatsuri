@@ -8,6 +8,7 @@ cyrius test                                            # the suites on this mach
 bash scripts/gates.sh                                  # everything, on three targets, in about a minute
 bash scripts/gates.sh hygiene probes                   # some parts of it
 bash scripts/probes/run.sh                             # what the plan rests on, on this machine
+blender -b --factory-startup -P scripts/blender.py -- build/gates/files/elf        # what Blender makes of the files, by hand
 ```
 
 The gate runs on x86_64, aarch64 (qemu-aarch64) and Windows (wine). It needs python3 with numpy, and Khronos's [glTF validator](https://github.com/KhronosGroup/glTF-Validator/releases) on the PATH or in `$GLTF_VALIDATOR`. At home what
@@ -17,7 +18,7 @@ is missing is skipped by name; in CI it is a failure.
 
 - `src/` — the library. `src/lib.cyr` names the modules of the first bundle in the order of `[lib]` in `cyrius.cyml`, and `src/rig.cyr` those of the second in the order of `[lib.rig]`; the gate checks that they agree
 - `programs/smoke.cyr` — proves that the library compiles from end to end
-- `tests/` — the suites (`*.tcyr`), fuzzers (`*.fcyr`) and benchmarks (`*.bcyr`). `tests/tell.cyr` has what they share: `told(what, x)` prints a measured number, and the gate compares those between the targets. `tests/model.cyr` has the models for the second bundle, and `tests/files.cyr` writes those that the gate compares, validates and judges
+- `tests/` — the suites (`*.tcyr`), fuzzers (`*.fcyr`) and benchmarks (`*.bcyr`). `tests/tell.cyr` has what they share: `told(what, x)` prints a measured number, and the gate compares those between the targets. `tests/model.cyr` has the models for the second bundle, and `tests/files.cyr` writes those that the gate compares, validates and judges. `tests/soorat/` has the reader with soorat, a program with a manifest of its own
 - `tests/reference/` — the second calculation, in Python, and the table of expected values that it writes
 - `docs/examples/` — programs that use the bundle, each with the output it must print
 - `scripts/probes/` — the [programs that answered M0's questions](../../scripts/probes/README.md). They have a manifest of their own and are no part of the library

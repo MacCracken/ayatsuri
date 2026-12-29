@@ -203,6 +203,16 @@ fn ayatsuri_clip_for_soorat(c: *AyatsuriClip): *SrAnimationClip {
     return a + offsetof(AyatsuriClip, clip);
 }
 
+# What soorat gives for a channel at a time, an f32's bits: 4 f32 at `out`, of which a way or a size takes 3.
+fn _ayatsuri_ask(h: *SrAnimationChannel, time, out): i64 {
+    var turns = h.property == SR_ANIMATION_PROPERTY_ROTATION;
+    if (h.interpolation == SR_INTERPOLATION_CUBICSPLINE) {
+        return sr_interpolate_cubic(h.keyframes, h.keyframe_count, time, out, 4, turns);
+    }
+    if (turns == 1) { return sr_interpolate_rotation(h.keyframes, h.keyframe_count, time, out, 4); }
+    return sr_interpolate_keyframes(h.keyframes, h.keyframe_count, time, out, 4);
+}
+
 # Puts the pose `p` to where the movement is after `seconds`. Before its beginning and after its end that is as at its
 # beginning and its end. Bones that don't move in it are at rest. An error code, and then the pose is as it was.
 fn ayatsuri_at(c: *AyatsuriClip, seconds: f64, p: *AyatsuriPose): i64 {
@@ -219,10 +229,7 @@ fn ayatsuri_at(c: *AyatsuriClip, seconds: f64, p: *AyatsuriPose): i64 {
         var a: *AyatsuriChange = _ayatsuri_change_at(p, h.joint_index + 1);
         var v: u8[16];
         var turns = h.property == SR_ANIMATION_PROPERTY_ROTATION;
-        if (h.interpolation == SR_INTERPOLATION_CUBICSPLINE) {
-            sr_interpolate_cubic(h.keyframes, h.keyframe_count, time, &v, 4, turns);
-        } elif (turns == 1) { sr_interpolate_rotation(h.keyframes, h.keyframe_count, time, &v, 4); }
-        else { sr_interpolate_keyframes(h.keyframes, h.keyframe_count, time, &v, 4); }
+        _ayatsuri_ask(h, time, &v);
         var x: f64 = f32_to(load32(&v));
         var y: f64 = f32_to(load32(&v + 4));
         var z: f64 = f32_to(load32(&v + 8));

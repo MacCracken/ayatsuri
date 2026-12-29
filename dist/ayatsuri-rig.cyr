@@ -43,6 +43,7 @@ enum AyatsuriErrorCode {
     AYATSURI_ERR_LARGE = 21;         # more than a glTF binary file can hold
     AYATSURI_ERR_FILE = 22;          # katachi's file has no place for bones: it is written in a way not known here
     AYATSURI_ERR_WRITE = 23;         # the file can't be written to the disk
+    AYATSURI_ERR_RATE = 24;          # fewer than one key a second, or more than 1000
 }
 
 # The text for a code, in lower case and without a full stop.
@@ -74,6 +75,7 @@ fn ayatsuri_error_text(code): cstring {
     if (code == AYATSURI_ERR_LARGE) { return "the model is more than a glTF binary file can hold"; }
     if (code == AYATSURI_ERR_FILE) { return "katachi's file has no place for bones"; }
     if (code == AYATSURI_ERR_WRITE) { return "the file can't be written"; }
+    if (code == AYATSURI_ERR_RATE) { return "a movement is written with 1 to 1000 keys a second"; }
     return "unknown error";
 }
 
@@ -1348,6 +1350,16 @@ fn ayatsuri_clip_for_soorat(c: *AyatsuriClip): *SrAnimationClip {
     return a + offsetof(AyatsuriClip, clip);
 }
 
+# What soorat gives for a channel at a time, an f32's bits: 4 f32 at `out`, of which a way or a size takes 3.
+fn _ayatsuri_ask(h: *SrAnimationChannel, time, out): i64 {
+    var turns = h.property == SR_ANIMATION_PROPERTY_ROTATION;
+    if (h.interpolation == SR_INTERPOLATION_CUBICSPLINE) {
+        return sr_interpolate_cubic(h.keyframes, h.keyframe_count, time, out, 4, turns);
+    }
+    if (turns == 1) { return sr_interpolate_rotation(h.keyframes, h.keyframe_count, time, out, 4); }
+    return sr_interpolate_keyframes(h.keyframes, h.keyframe_count, time, out, 4);
+}
+
 # Puts the pose `p` to where the movement is after `seconds`. Before its beginning and after its end that is as at its
 # beginning and its end. Bones that don't move in it are at rest. An error code, and then the pose is as it was.
 fn ayatsuri_at(c: *AyatsuriClip, seconds: f64, p: *AyatsuriPose): i64 {
@@ -1364,10 +1376,7 @@ fn ayatsuri_at(c: *AyatsuriClip, seconds: f64, p: *AyatsuriPose): i64 {
         var a: *AyatsuriChange = _ayatsuri_change_at(p, h.joint_index + 1);
         var v: u8[16];
         var turns = h.property == SR_ANIMATION_PROPERTY_ROTATION;
-        if (h.interpolation == SR_INTERPOLATION_CUBICSPLINE) {
-            sr_interpolate_cubic(h.keyframes, h.keyframe_count, time, &v, 4, turns);
-        } elif (turns == 1) { sr_interpolate_rotation(h.keyframes, h.keyframe_count, time, &v, 4); }
-        else { sr_interpolate_keyframes(h.keyframes, h.keyframe_count, time, &v, 4); }
+        _ayatsuri_ask(h, time, &v);
         var x: f64 = f32_to(load32(&v));
         var y: f64 = f32_to(load32(&v + 4));
         var z: f64 = f32_to(load32(&v + 8));
@@ -1829,6 +1838,9 @@ fn ayatsuri_unbend(s: *AyatsuriSkin, part): i64 {
 #
 # The file has the model at rest, also while it is bent. Numbers are rounded once, to f32, and those of a movement are
 # the very ones that a preview plays (ADR 0012). The same model gives the same bytes on every target.
+#
+# Not every program plays all that glTF can say: Blender leaves out how a soft key is reached and left. For those there
+# is ayatsuri_glb_sampled, with many keys and straight ways between them (ADR 0016).
 
 # The layout of katachi's KatachiExtra, whose name this bundle can't use (see AYATSURI_ALL); tests/glb.tcyr compares
 # the two, and KatachiBuf with AyatsuriBuf.
@@ -1839,11 +1851,12 @@ struct AyatsuriEdit { at; gone; from; many; }
 
 # What is added. views, accessors, nodes, more: text. data: the numbers, which come after the `begin` bytes of
 # katachi's. view, accessor: the number of the next one. inputs: a word for each channel of a movement, the accessor of
-# its times. failed is 1 once memory was refused.
+# its times. rate: how many keys a second a movement is written with, or 0 for its own. failed is 1 once memory was
+# refused.
 struct AyatsuriGlb {
     views: AyatsuriBuf; accessors: AyatsuriBuf; nodes: AyatsuriBuf; more: AyatsuriBuf; data: AyatsuriBuf;
     inputs: AyatsuriBuf; edits: AyatsuriBuf;
-    begin; view; accessor; failed;
+    begin; view; accessor; rate; failed;
 }
 
 fn _ayatsuri_glb_buf(g: *AyatsuriGlb, offset): *AyatsuriBuf { var p = g; return p + offset; }
@@ -2129,6 +2142,69 @@ fn _ayatsuri_put_sampler(g: *AyatsuriGlb, i, times, count, values, wide, mode): 
     return _ayatsuri_say(g, b, "\"}");
 }
 
+const _AYATSURI_JUMP = 0.001;                        # seconds: what a jump takes in a file with straight keys only
+
+# The next moment after `last` at which a track gets a straight key: the next of `rate` a second, or key number `own` of
+# its own when that comes first or is less than a jump away.
+fn _ayatsuri_next_moment(t: *AyatsuriTrack, own, last: f64, rate): f64 {
+    var mine: f64 = f32_to(load32(t.times + 4 * own));
+    var step: f64 = f64_from(1 + f64_to(last * f64_from(rate))) / f64_from(rate);
+    while (step - last < _AYATSURI_JUMP / 2.0) { step = step + 1.0 / f64_from(rate); }
+    if (mine - step < _AYATSURI_JUMP) { return mine; }
+    return step;
+}
+
+# Adds number `i` of the samplers with straight keys only: those of the track t, which soorat plays as `h`, and between
+# them as many as the rate asks for. A key that is held until another one begins ends a thousandth of a second before
+# it. Tracks that are straight already are written as they are: held ones, and ways and sizes without a jump.
+fn _ayatsuri_put_sampled(g: *AyatsuriGlb, i, t: *AyatsuriTrack, h: *SrAnimationChannel): i64 {
+    var wide = 3 + (t.part == AYATSURI_TURN);
+    var twins = 0;                                   # keys with one right before them, as src/play.cyr makes them
+    for (var k = 1; k < t.count; k = k + 1) {
+        twins = twins + (load32(t.times + 4 * k) - load32(t.times + 4 * (k - 1)) == 1);
+    }
+    if (t.mode == SR_INTERPOLATION_STEP || (t.mode == SR_INTERPOLATION_LINEAR && wide == 3 && twins == 0)) {
+        return _ayatsuri_put_sampler(g, i, t.times, t.count, t.values, wide, t.mode);
+    }
+    var times: AyatsuriBuf;
+    var values: AyatsuriBuf;
+    memset(&times, 0, sizeof(AyatsuriBuf));
+    memset(&values, 0, sizeof(AyatsuriBuf));
+    var own = 0;                                     # the next key of its own
+    var last: f64 = 0.0;                             # the moment before
+    var before = -1;                                 # and when the file says that is, an f32's bits
+    while (own < t.count && g.failed == 0) {
+        var mine = load32(t.times + 4 * own);
+        var time: f64 = f32_to(mine);
+        if (own > 0) { time = _ayatsuri_next_moment(t, own, last, g.rate); }
+        var asked = f32_from(time) & 0xFFFFFFFF;     # when soorat is asked, and
+        var written = asked;                         # when the file says it is
+        var next = mine;
+        last = time;
+        if (time == f32_to(mine)) {
+            own = own + 1;
+            next = 0x7F800000;                       # endless
+            if (own < t.count) { next = load32(t.times + 4 * own); }
+            if (next - mine == 1) {                  # it is held until the next one
+                written = f32_from(time - _AYATSURI_JUMP) & 0xFFFFFFFF;
+                if (time - _AYATSURI_JUMP <= f32_to(before)) { written = before + (mine - before) / 2; }
+            }
+        }
+        # After hours a step of an f32 is longer than a jump. Then a moment may be left out, but never a key.
+        if (written <= before || written >= next) { continue; }
+        before = written;
+        var v: u8[16];
+        _ayatsuri_ask(h, asked, &v);
+        _ayatsuri_put_bytes(g, &times, &written, 4);
+        _ayatsuri_put_bytes(g, &values, &v, 4 * wide);
+    }
+    if (g.failed == 0) {
+        _ayatsuri_put_sampler(g, i, times.ptr, times.len / 4, values.ptr, wide, SR_INTERPOLATION_LINEAR);
+    }
+    _ayatsuri_buf_drop(&times);
+    return _ayatsuri_buf_drop(&values);
+}
+
 # Adds number `i` of the channels of a movement: sampler i moves the node `node`.
 fn _ayatsuri_put_channel(g: *AyatsuriGlb, i, node, part): i64 {
     var b: *AyatsuriBuf = _ayatsuri_glb_buf(g, offsetof(AyatsuriGlb, more));
@@ -2157,7 +2233,8 @@ fn _ayatsuri_put_clip(g: *AyatsuriGlb, c: *AyatsuriClip, first): i64 {
     for (var i = 0; i < tracks.len && g.failed == 0; i = i + 1) {
         var t: *AyatsuriTrack = _ayatsuri_track_at(c, i);
         if (t.count == 0) { continue; }
-        _ayatsuri_put_sampler(g, n, t.times, t.count, t.values, 3 + (t.part == AYATSURI_TURN), t.mode);
+        if (g.rate > 0) { _ayatsuri_put_sampled(g, n, t, _ayatsuri_channel_at(c, n)); }
+        else { _ayatsuri_put_sampler(g, n, t.times, t.count, t.values, 3 + (t.part == AYATSURI_TURN), t.mode); }
         n = n + 1;
     }
     if (n == 0) {
@@ -2336,7 +2413,21 @@ fn _ayatsuri_places(s: *AyatsuriSkin, places, back): i64 {
 # that the caller has initialized and will drop. Every vertex has to follow a bone: what never moves gets one that
 # stays. An error code; on an error `out` is empty. After AYATSURI_ERR_MESH the mesh has an error of its own, from
 # katachi.
-fn ayatsuri_glb(s: *AyatsuriSkin, out): i64 {
+fn ayatsuri_glb(s: *AyatsuriSkin, out): i64 { return _ayatsuri_glb_at(s, out, 0); }
+
+# The same for programs that play only straight keys, Blender among them: a movement gets `rate` keys a second, 1 to
+# 1000, besides its own, with what a preview plays at each. Between two of them it is off by less the more there are; 60
+# are enough for most. An error code.
+fn ayatsuri_glb_sampled(s: *AyatsuriSkin, out, rate): i64 {
+    if (rate >= 1 && rate <= 1000) { return _ayatsuri_glb_at(s, out, rate); }
+    var to: *AyatsuriBuf = _ayatsuri_as_buf(out);
+    to.len = 0;
+    if (s.error != AYATSURI_ERR_NONE) { return s.error; }
+    return _ayatsuri_slip(s, AYATSURI_ERR_RATE, 0, -1);
+}
+
+# Writes the file, with `rate` keys a second or, for 0, a movement's own.
+fn _ayatsuri_glb_at(s: *AyatsuriSkin, out, rate): i64 {
     var to: *AyatsuriBuf = _ayatsuri_as_buf(out);
     to.len = 0;
     if (_ayatsuri_bindable(s) == 0) { return s.error; }
@@ -2353,6 +2444,7 @@ fn ayatsuri_glb(s: *AyatsuriSkin, out): i64 {
     var g: AyatsuriGlb;
     var from: AyatsuriBuf;
     memset(&g, 0, sizeof(AyatsuriGlb));
+    g.rate = rate;
     memset(&from, 0, sizeof(AyatsuriBuf));
     if (bones == 0 || weights == 0 || places == 0) { _ayatsuri_slip(s, AYATSURI_ERR_MEMORY, 0, -1); }
     else {
@@ -2393,13 +2485,27 @@ fn ayatsuri_glb(s: *AyatsuriSkin, out): i64 {
     return s.error;
 }
 
-# The same into the file `path`, which is replaced whole or not at all. An error code.
+# Writes what is in `out` to the file `path`, unless the skin has an error, and frees it. An error code.
+fn _ayatsuri_keep(s: *AyatsuriSkin, out: *AyatsuriBuf, path: cstring): i64 {
+    if (s.error == AYATSURI_ERR_NONE) {
+        if (file_write_atomic(path, out.ptr, out.len) != 0) { _ayatsuri_slip(s, AYATSURI_ERR_WRITE, 0, -1); }
+    }
+    _ayatsuri_buf_drop(out);
+    return s.error;
+}
+
+# ayatsuri_glb into the file `path`, which is replaced whole or not at all. An error code.
 fn ayatsuri_save(s: *AyatsuriSkin, path: cstring): i64 {
     var out: AyatsuriBuf;
     memset(&out, 0, sizeof(AyatsuriBuf));
-    if (ayatsuri_glb(s, &out) == AYATSURI_ERR_NONE) {
-        if (file_write_atomic(path, out.ptr, out.len) != 0) { _ayatsuri_slip(s, AYATSURI_ERR_WRITE, 0, -1); }
-    }
-    _ayatsuri_buf_drop(&out);
-    return s.error;
+    ayatsuri_glb(s, &out);
+    return _ayatsuri_keep(s, &out, path);
+}
+
+# ayatsuri_glb_sampled into a file, as ayatsuri_save does it. An error code.
+fn ayatsuri_save_sampled(s: *AyatsuriSkin, path: cstring, rate): i64 {
+    var out: AyatsuriBuf;
+    memset(&out, 0, sizeof(AyatsuriBuf));
+    ayatsuri_glb_sampled(s, &out, rate);
+    return _ayatsuri_keep(s, &out, path);
 }

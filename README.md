@@ -62,7 +62,7 @@ and the matrices to draw with. It has a bundle of its own, without a modeler in 
 - **At rest nothing moves**: a rig in its rest pose gives the model back, bit for bit.
 - **Files that others read**: glTF 2.0, tried with more than one reader.
 
-The gate checks all four every time. A look in Blender is still to come.
+The gate checks all four every time. In Blender 5.3 a movement plays as it was written when it is saved [for Blender](docs/guides/files.md#for-blender).
 
 ## Who does what
 

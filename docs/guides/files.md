@@ -18,6 +18,20 @@ The file has
 
 The same model gives the same bytes on x86_64, aarch64 and Windows.
 
+## For Blender
+
+Blender doesn't play all that glTF can say: it drops how a soft key is reached and left. For Blender, and for other programs that only know straight ways from key to key, save it like this:
+
+```cyrius
+ayatsuri_save_sampled(&s, "rider-blender.glb", 60);                   # 60 keys a second, besides its own
+```
+
+![A blocky figure that ducks, seven moments in each of two rows](../images/blender.png)
+
+*The same movement in Blender 5.3. Above from `ayatsuri_save`: it goes down too slowly and comes up too early. Below from `ayatsuri_save_sampled`, as it was written ([note 009](../architecture/009-what-blender-leaves-out.md)).*
+
+For games `ayatsuri_save` is the right one: a smaller file, and exact at every moment in any program that follows the specification.
+
 ## What it asks for
 
 **Every vertex has to follow a bone.** glTF wants the weights of each vertex to sum to 1, so one that follows none can't be written. It is refused with `AYATSURI_ERR_LOOSE`, and `ayatsuri_skin_error_part` and `ayatsuri_skin_error_vertex` say

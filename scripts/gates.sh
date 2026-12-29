@@ -133,7 +133,7 @@ part_files() {
     if have qemu-aarch64; then samples aarch64 qemu-aarch64 --aarch64 & jobs+=($!); names+=(aarch64); else skip qemu-aarch64; fi
     if have wine; then wine_ready files; samples pe wine --win & jobs+=($!); names+=(pe); else skip wine; fi
     for t in "${jobs[@]}"; do wait "$t" || bad "the sample models"; done
-    n=$(find "$OUT/files/elf" -name '*.glb' ! -name '*.plain.glb' | wc -l)
+    n=$(find "$OUT/files/elf" -name '*.txt' | wc -l)
     for t in "${names[@]}"; do diff "$OUT/files/elf.sums" "$OUT/files/$t.sums" || bad "the bytes of the sample models on $t"; done
     echo "$n models with bones, the same bytes on: ${names[*]}"
     python3 tests/reference/judge.py "$OUT/files/elf" 2> "$OUT/files/judge.log" || bad "what the files say"
@@ -168,7 +168,12 @@ done
 FAILED=0
 RAN=" ${PARTS[*]} "
 for i in "${!PARTS[@]}"; do
-    if wait "${PIDS[$i]}"; then echo "=== ${PARTS[$i]}: ok"; else echo "=== ${PARTS[$i]}: FAILED"; FAILED=1; fi
+    if wait "${PIDS[$i]}"; then echo "=== ${PARTS[$i]}: ok"; else
+        echo "=== ${PARTS[$i]}: FAILED"
+        FAILED=1
+        # On GitHub also as a note on the run, which can be read without signing in; the log can't.
+        [ -z "${GITHUB_ACTIONS:-}" ] || echo "::error title=${PARTS[$i]}::$(tail -12 "$OUT/${PARTS[$i]}.out" | tr -d '\r' | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')"
+    fi
     sed 's/^/    /' "$OUT/${PARTS[$i]}.out"
 done
 # Every number that a suite measured, on every target that ran just now.
@@ -179,6 +184,7 @@ for t in bounds aarch64 pe; do
         echo "=== same on $t: $(grep -c '^    ' "$OUT/$t.told") numbers, to the last digit"
     else
         echo "=== same on $t: FAILED"
+        [ -z "${GITHUB_ACTIONS:-}" ] || echo "::error title=same on $t::$(head -5 "$OUT/$t.diff" | sed ':a;N;$!ba;s/\n/%0A/g')"
         head -5 "$OUT/$t.diff"
         FAILED=1
     fi

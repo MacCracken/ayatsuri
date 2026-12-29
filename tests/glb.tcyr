@@ -145,6 +145,42 @@ fn main() {
     figure(&s, &r, &m);
     assert_eq(ayatsuri_save(&s, "no/such/folder/figure.glb"), AYATSURI_ERR_WRITE, "a folder that isn't there");
 
+    test_group("straight keys for those who need them");
+    figure(&s, &r, &m);
+    ayatsuri_glb_sampled(&s, &out, 60);
+    told("the file with straight keys", print_of(&out));
+    assert_eq(ayatsuri_skin_error(&s), AYATSURI_ERR_NONE, "60 a second");
+    assert_eq(ayatsuri_glb_sampled(&s, &out, 0) * 100 + out.len, 100 * AYATSURI_ERR_RATE, "none a second");
+    forgive(&s);
+    assert_eq(ayatsuri_glb_sampled(&s, &out, 1001) * 100 + out.len, 100 * AYATSURI_ERR_RATE, "more than 1000");
+    # A day long: there a step of an f32 is 8 ms, so that neither 1000 a second nor a jump of 1 ms can be written.
+    var day: *AyatsuriClip = ayatsuri_clip(&r, "day", 90000.0);
+    ayatsuri_ease(day, AYATSURI_SOFT);
+    ayatsuri_key_move(day, 1, 30000.0, 0.0, 1.0, 0.0);
+    ayatsuri_ease(day, AYATSURI_HOLD);
+    ayatsuri_key_move(day, 1, 80000.0, 0.0, 2.0, 0.0);
+    assert(ayatsuri_clip_for_soorat(day) != 0, "a movement of 25 hours");
+    var straight: AyatsuriGlb;
+    var t1: *AyatsuriTrack = _ayatsuri_track_at(day, 0);
+    memset(&straight, 0, sizeof(AyatsuriGlb));
+    straight.rate = 2;
+    _ayatsuri_put_sampled(&straight, 0, t1, _ayatsuri_channel_at(day, 0));
+    var data: *AyatsuriBuf = _ayatsuri_glb_buf(&straight, offsetof(AyatsuriGlb, data));
+    var n = data.len / 16;                           # a time and three numbers for each key
+    var grows = 1;
+    var own = 0;
+    for (var i = 0; i < n; i = i + 1) {
+        var time = load32(data.ptr + 4 * i);
+        if (i > 0) { if (time <= load32(data.ptr + 4 * (i - 1))) { grows = 0; } }
+        for (var k = 0; k < t1.count; k = k + 1) { own = own + (time == load32(t1.times + 4 * k)); }
+    }
+    assert(n > 179000 && n < 181000, "two keys a second for a day");
+    assert_eq(grows, 1, "each is later than the one before");
+    assert(own >= 4, "and those of its own are all there: the beginning, two keys and the end");
+    for (var at = 0; at < offsetof(AyatsuriGlb, begin); at = at + sizeof(AyatsuriBuf)) {
+        _ayatsuri_buf_drop(_ayatsuri_glb_buf(&straight, at));
+    }
+
     test_group("a file that isn't as katachi writes it");
     figure(&s, &r, &m);
     var g: AyatsuriGlb;
