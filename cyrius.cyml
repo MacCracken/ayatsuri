@@ -24,6 +24,22 @@ modules = [
     "src/play.cyr",
 ]
 
+# The second bundle, for making (ADR 0004): all of the first, and which bones a surface follows. A program takes the one
+# or the other.
+[lib.rig]
+modules = [
+    "src/error.cyr",
+    "src/buf.cyr",
+    "src/bone.cyr",
+    "src/turn.cyr",
+    "src/pose.cyr",
+    "src/joint.cyr",
+    "src/clip.cyr",
+    "src/play.cyr",
+    "src/bind.cyr",
+    "src/bend.cyr",
+]
+
 [deps]
 stdlib = ["string", "fmt", "alloc", "io", "vec", "str", "syscalls", "math", "ganita", "freelist", "sakshi", "fnptr",
     "result", "tagged"]
@@ -34,6 +50,19 @@ stdlib = ["string", "fmt", "alloc", "io", "vec", "str", "syscalls", "math", "gan
 git = "https://github.com/MacCracken/soorat.git"
 tag = "2.1.0"
 modules = ["dist/soorat.cyr"]
+
+# For the second bundle only: katachi 0.1.2, which can be read from outside, with hisab 3.6.0. It is resolved when the
+# feature asks (`cyrius deps --features rig`), so a game never gets it. A program that takes dist/ayatsuri-rig.cyr lists
+# both itself.
+[deps.katachi]
+git = "https://github.com/MacCracken/katachi.git"
+tag = "0.1.2"
+modules = ["dist/katachi.cyr"]
+optional = true
+
+[features]
+default = []
+rig = ["katachi"]
 
 [test]
 stdlib = ["assert", "bench", "float_text"]

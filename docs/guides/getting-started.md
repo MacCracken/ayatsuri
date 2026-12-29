@@ -1,9 +1,9 @@
 # Getting started with ayatsuri
 
-How to use the library is in [bones and a pose](bones-and-a-pose.md). This is for work on ayatsuri itself.
+How to use the library is in [bones and a pose](bones-and-a-pose.md), [movements](movements.md), and [binding and bending](binding-and-bending.md). This is for work on ayatsuri itself.
 
 ```sh
-cyrius deps                                            # resolve the dependencies
+cyrius deps --features rig                             # resolve the dependencies, with katachi for the second bundle
 cyrius test                                            # the suites on this machine
 bash scripts/gates.sh                                  # everything, on three targets, in about a minute
 bash scripts/gates.sh hygiene probes                   # some parts of it
@@ -15,13 +15,13 @@ is missing is skipped by name; in CI it is a failure.
 
 ## Layout
 
-- `src/` — the library. `src/lib.cyr` names its modules in the order of `[lib]` in `cyrius.cyml`; the gate checks that the two agree
+- `src/` — the library. `src/lib.cyr` names the modules of the first bundle in the order of `[lib]` in `cyrius.cyml`, and `src/rig.cyr` those of the second in the order of `[lib.rig]`; the gate checks that they agree
 - `programs/smoke.cyr` — proves that the library compiles from end to end
-- `tests/` — the suites (`*.tcyr`), fuzzers (`*.fcyr`) and benchmarks (`*.bcyr`). `tests/tell.cyr` has what they share: `told(what, x)` prints a measured number, and the gate compares those between the targets
+- `tests/` — the suites (`*.tcyr`), fuzzers (`*.fcyr`) and benchmarks (`*.bcyr`). `tests/tell.cyr` has what they share: `told(what, x)` prints a measured number, and the gate compares those between the targets. `tests/model.cyr` has the models for the second bundle
 - `tests/reference/` — the second calculation, in Python, and the table of expected values that it writes
 - `docs/examples/` — programs that use the bundle, each with the output it must print
 - `scripts/probes/` — the [programs that answered M0's questions](../../scripts/probes/README.md). They have a manifest of their own and are no part of the library
-- `dist/ayatsuri.cyr` — the library in one file, made by `cyrius distlib`
+- `dist/ayatsuri.cyr` — the library for games in one file, and `dist/ayatsuri-rig.cyr`, all of it and what is needed for making ([ADR 0004](../adr/0004-two-bundles.md)). `cyrius distlib --all` makes both
 
 ## A change
 

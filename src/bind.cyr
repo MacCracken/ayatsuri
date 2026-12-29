@@ -1,0 +1,343 @@
+# bind.cyr — which bones the surface of a model follows, and by how much: a skin.
+#
+#     var s: AyatsuriSkin;
+#     ayatsuri_skin(&s, &r, &m);                       # for the finished rig and the finished mesh
+#     ayatsuri_bind(&s, arm, upper);                   # the part follows the upper arm,
+#     ayatsuri_bind_run(&s, arm, upper, fore, &above, &below);     # and beyond the elbow the forearm
+#
+# A vertex follows four bones at most (ADR 0005). Their weights are above 0, sum to 1 and lie with the largest first;
+# bones with the same weight are in the order they were made. A vertex that nobody bound follows none, and
+# ayatsuri_loose finds it.
+#
+# The first error stays in the skin, as in a rig, and nothing is bound after it. What is refused changes nothing.
+
+# The bones of one vertex: how many, and for each its number and its weight.
+struct AyatsuriHold { many; bone: i64[4]; weight: f64[4]; }
+
+# mesh: the address of the KatachiMesh. holds: an AyatsuriHold for every vertex of the mesh, by its number there; still:
+# where each of them was when the skin was made, 3 f64. error_part, error_vertex: what the error is about, or 0 and -1.
+struct AyatsuriSkin {
+    rig: *AyatsuriRig;
+    mesh;
+    holds: AyatsuriBuf;
+    still: AyatsuriBuf;
+    error;
+    error_part;
+    error_vertex;
+}
+
+# Every part of the mesh, as KATACHI_ALL is. (This bundle has to compile without katachi, so it can name no type or
+# constant of it, only functions.)
+const AYATSURI_ALL = -1;
+
+# The most bones a vertex may follow.
+const AYATSURI_MOST_HOLDS = 4;
+
+fn _ayatsuri_holds(s: *AyatsuriSkin): *AyatsuriBuf { var p = s; return p + offsetof(AyatsuriSkin, holds); }
+
+# The bones of vertex `i` of the mesh, which is there.
+fn _ayatsuri_hold_at(s: *AyatsuriSkin, i): *AyatsuriHold {
+    var b: *AyatsuriBuf = _ayatsuri_holds(s);
+    return b.ptr + i * sizeof(AyatsuriHold);
+}
+
+fn _ayatsuri_stills(s: *AyatsuriSkin): *AyatsuriBuf { var p = s; return p + offsetof(AyatsuriSkin, still); }
+
+# Where vertex `i` of the mesh, which is there, is at rest: 3 f64.
+fn _ayatsuri_still_at(s: *AyatsuriSkin, i): *f64 {
+    var b: *AyatsuriBuf = _ayatsuri_stills(s);
+    return b.ptr + i * 24;
+}
+
+# Notes an error, unless there is one already. Returns `code`.
+fn _ayatsuri_slip(s: *AyatsuriSkin, code, part, vertex): i64 {
+    if (s.error == AYATSURI_ERR_NONE) {
+        s.error = code;
+        s.error_part = part;
+        s.error_vertex = vertex;
+    }
+    return code;
+}
+
+# Makes `s` a skin for the finished rig `r` and the finished KatachiMesh `m`, in which no vertex follows a bone yet. As
+# the mesh stands now, it is at rest. Call it on a new record; it lives no longer than the two. An error code.
+fn ayatsuri_skin(s: *AyatsuriSkin, r: *AyatsuriRig, m): i64 {
+    memset(s, 0, sizeof(AyatsuriSkin));
+    s.rig = r;
+    s.mesh = m;
+    s.error_vertex = -1;
+    if (r.error != AYATSURI_ERR_NONE || ayatsuri_bones(r) == 0) { return _ayatsuri_slip(s, AYATSURI_ERR_RIG, 0, -1); }
+    if (katachi_error(m) != 0 || katachi_vertices(m) == 0) { return _ayatsuri_slip(s, AYATSURI_ERR_MESH, 0, -1); }
+    if (_ayatsuri_buf_add(_ayatsuri_stills(s), katachi_vertices(m), 24) == 0
+      || _ayatsuri_buf_add(_ayatsuri_holds(s), katachi_vertices(m), sizeof(AyatsuriHold)) == 0) {
+        return _ayatsuri_slip(s, AYATSURI_ERR_MEMORY, 0, -1);
+    }
+    for (var p = 1; p <= katachi_parts(m); p = p + 1) {
+        for (var v = 0; v < katachi_part_vertices(m, p); v = v + 1) {
+            katachi_vertex_place(m, p, v, _ayatsuri_still_at(s, katachi_vertex_number(m, p, v)));
+        }
+    }
+    return AYATSURI_ERR_NONE;
+}
+
+# Frees what the skin holds. The rig and the mesh stay, and a mesh that is bent stays bent.
+fn ayatsuri_skin_drop(s: *AyatsuriSkin): i64 {
+    _ayatsuri_buf_drop(_ayatsuri_stills(s));
+    return _ayatsuri_buf_drop(_ayatsuri_holds(s));
+}
+
+# The first thing that went wrong with `s`, or AYATSURI_ERR_NONE.
+#must_use
+fn ayatsuri_skin_error(s: *AyatsuriSkin): i64 { return s.error; }
+
+# The part that the error is about, or 0.
+#must_use
+fn ayatsuri_skin_error_part(s: *AyatsuriSkin): i64 { return s.error_part; }
+
+# The vertex of that part, or -1.
+#must_use
+fn ayatsuri_skin_error_vertex(s: *AyatsuriSkin): i64 { return s.error_vertex; }
+
+# 1 when the skin can be changed: it has no error, and its mesh has the vertices it had. Else 0, with an error noted.
+fn _ayatsuri_bindable(s: *AyatsuriSkin): i64 {
+    if (s.error != AYATSURI_ERR_NONE) { return 0; }
+    var b: *AyatsuriBuf = _ayatsuri_holds(s);
+    if (b.len == katachi_vertices(s.mesh) && katachi_error(s.mesh) == 0) { return 1; }
+    _ayatsuri_slip(s, AYATSURI_ERR_MESH, 0, -1);
+    return 0;
+}
+
+# 1 when the rig has a bone `id`, or 0 with an error noted.
+fn _ayatsuri_is_bone(s: *AyatsuriSkin, id): i64 {
+    if (id >= 1 && id <= ayatsuri_bones(s.rig)) { return 1; }
+    _ayatsuri_slip(s, AYATSURI_ERR_BONE, 0, -1);
+    return 0;
+}
+
+# The parts that `part` names, all for AYATSURI_ALL: the first and the last; or 1 and 0 with an error noted.
+fn _ayatsuri_parts(s: *AyatsuriSkin, part): (i64, i64) {
+    if (part == AYATSURI_ALL) { return (1, katachi_parts(s.mesh)); }
+    if (part >= 1 && part <= katachi_parts(s.mesh)) { return (part, part); }
+    _ayatsuri_slip(s, AYATSURI_ERR_PART, 0, -1);
+    return (1, 0);
+}
+
+# ── the bones of a vertex ───────────────────────────────────────────────────────────────────────────────────────────
+
+# Puts the bones of `h` in order: the largest weight first, and of equal ones the bone that was made first.
+fn _ayatsuri_order(h: *AyatsuriHold): i64 {
+    for (var i = 1; i < h.many; i = i + 1) {
+        var bone = h.bone[i];
+        var weight: f64 = h.weight[i];
+        var k = i;
+        while (k > 0 && (h.weight[k - 1] < weight || (h.weight[k - 1] == weight && h.bone[k - 1] > bone))) {
+            h.bone[k] = h.bone[k - 1];
+            h.weight[k] = h.weight[k - 1];
+            k = k - 1;
+        }
+        h.bone[k] = bone;
+        h.weight[k] = weight;
+    }
+    return 0;
+}
+
+# Takes out the bones whose weight is 0, orders the rest, and lets the largest weight be what the others leave of 1. The
+# weights sum to 1 but for rounding when it is called; afterwards the largest one has taken that up.
+fn _ayatsuri_settle(h: *AyatsuriHold): i64 {
+    var n = 0;
+    for (var i = 0; i < h.many; i = i + 1) {
+        if (h.weight[i] > 0.0) {
+            h.bone[n] = h.bone[i];
+            h.weight[n] = h.weight[i];
+            n = n + 1;
+        }
+    }
+    h.many = n;
+    _ayatsuri_order(h);
+    var others: f64 = 0.0;
+    for (var i = n - 1; i > 0; i = i - 1) { others = others + h.weight[i]; }
+    h.weight[0] = 1.0 - others;
+    _ayatsuri_order(h);                              # it may have become an ulp less than its equal
+    for (var i = n; i < AYATSURI_MOST_HOLDS; i = i + 1) {
+        h.bone[i] = 0;
+        h.weight[i] = 0.0;
+    }
+    return 0;
+}
+
+# Which of its bones is `id`, or -1.
+fn _ayatsuri_among(h: *AyatsuriHold, id): i64 {
+    for (var i = 0; i < h.many; i = i + 1) { if (h.bone[i] == id) { return i; } }
+    return -1;
+}
+
+# ── binding ─────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# Lets every vertex of `part`, or of AYATSURI_ALL, follow the bone `id` and no other. An error code.
+fn ayatsuri_bind(s: *AyatsuriSkin, part, id): i64 {
+    if (_ayatsuri_bindable(s) == 0 || _ayatsuri_is_bone(s, id) == 0) { return s.error; }
+    var from, to = _ayatsuri_parts(s, part);
+    for (var p = from; p <= to; p = p + 1) {
+        for (var v = 0; v < katachi_part_vertices(s.mesh, p); v = v + 1) {
+            var h: *AyatsuriHold = _ayatsuri_hold_at(s, katachi_vertex_number(s.mesh, p, v));
+            memset(h, 0, sizeof(AyatsuriHold));
+            h.many = 1;
+            h.bone[0] = id;
+            h.weight[0] = 1.0;
+        }
+    }
+    return s.error;
+}
+
+# How far the place `x` is along the way from `begin`, of the squared length `long`: 0 at its begin and before it, 1 at
+# its end and beyond, and evenly between them.
+fn _ayatsuri_along(x: *f64, begin: *f64, way: *f64, long: f64): f64 {
+    var here: f64[3];
+    hvec3d_sub(&here, x, begin);
+    var t: f64 = hvec3d_dot(&here, way) / long;
+    if (t <= 0.0) { return 0.0; }
+    if (t >= 1.0) { return 1.0; }
+    return t;
+}
+
+# Hands what the vertices of `part`, or of AYATSURI_ALL, follow of the bone `a` on to the bone `b`, along the line from
+# `begin` to `end`, 3 f64 each, in the model at rest: nothing of it before the begin, all of it beyond the end, and
+# evenly more between them. Other bones keep what they have, and a vertex that doesn't follow `a` stays as it is. So a
+# chain of bones is bound from the first to the last, one run after the other. An error code; AYATSURI_ERR_FOUR when a
+# vertex would follow a fifth bone.
+fn ayatsuri_bind_run(s: *AyatsuriSkin, part, a, b, begin: *f64, end: *f64): i64 {
+    if (_ayatsuri_bindable(s) == 0 || _ayatsuri_is_bone(s, a) == 0 || _ayatsuri_is_bone(s, b) == 0) { return s.error; }
+    for (var k = 0; k < 3; k = k + 1) {
+        if (_ayatsuri_near(begin[k]) == 0 || _ayatsuri_near(end[k]) == 0) {
+            return _ayatsuri_slip(s, AYATSURI_ERR_PLACE, 0, -1);
+        }
+    }
+    var way: f64[3];
+    hvec3d_sub(&way, end, begin);
+    var long: f64 = hvec3d_dot(&way, &way);
+    if (long < _AYATSURI_SHORT) { return _ayatsuri_slip(s, AYATSURI_ERR_LINE, 0, -1); }
+    var from, to = _ayatsuri_parts(s, part);
+    if (a == b) { return s.error; }
+    for (var change = 0; change < 2; change = change + 1) {      # first only a look at whether all of them can
+        for (var p = from; p <= to; p = p + 1) {
+            for (var v = 0; v < katachi_part_vertices(s.mesh, p); v = v + 1) {
+                var at = katachi_vertex_number(s.mesh, p, v);
+                var h: *AyatsuriHold = _ayatsuri_hold_at(s, at);
+                var i = _ayatsuri_among(h, a);
+                if (i < 0) { continue; }
+                var t: f64 = _ayatsuri_along(_ayatsuri_still_at(s, at), begin, &way, long);
+                if (t == 0.0) { continue; }
+                var k = _ayatsuri_among(h, b);
+                if (change == 0) {
+                    if (k < 0 && t < 1.0 && h.many == AYATSURI_MOST_HOLDS) {
+                        return _ayatsuri_slip(s, AYATSURI_ERR_FOUR, p, v);
+                    }
+                    continue;
+                }
+                _ayatsuri_hand_on(h, i, k, b, t);
+            }
+        }
+    }
+    return s.error;
+}
+
+const _AYATSURI_SHORT = 0.000000000001;              # the square of a micrometre: a line that is shorter is none
+
+# Hands the share `t` of the weight of h's bone number `i` on to the bone `b`, which is its number `k`, or none for -1.
+fn _ayatsuri_hand_on(h: *AyatsuriHold, i, k, b, t: f64): i64 {
+    var goes: f64 = h.weight[i] * t;
+    if (k < 0 && t == 1.0) {                         # in its place: there may be no room for a fifth
+        h.bone[i] = b;
+        return _ayatsuri_settle(h);
+    }
+    if (k < 0) {
+        k = h.many;
+        h.many = k + 1;
+        h.bone[k] = b;
+        h.weight[k] = 0.0;
+    }
+    h.weight[k] = h.weight[k] + goes;
+    h.weight[i] = h.weight[i] - goes;
+    return _ayatsuri_settle(h);
+}
+
+# Lets vertex `vertex` of `part` follow the `n` bones at `bones` and no other, each by its share of the sum of `shares`:
+# 1 and 1 are a half each. 1 to 4 of them, none twice; shares are not below 0, and a bone with 0 is left out. An error
+# code.
+fn ayatsuri_bind_vertex(s: *AyatsuriSkin, part, vertex, n, bones: *i64, shares: *f64): i64 {
+    if (_ayatsuri_bindable(s) == 0) { return s.error; }
+    if (part < 1 || part > katachi_parts(s.mesh)) { return _ayatsuri_slip(s, AYATSURI_ERR_PART, 0, -1); }
+    var at = katachi_vertex_number(s.mesh, part, vertex);
+    if (at < 0) { return _ayatsuri_slip(s, AYATSURI_ERR_VERTEX, part, -1); }
+    if (n > AYATSURI_MOST_HOLDS) { return _ayatsuri_slip(s, AYATSURI_ERR_FOUR, part, vertex); }
+    var made: AyatsuriHold;
+    memset(&made, 0, sizeof(AyatsuriHold));
+    var sum: f64 = 0.0;
+    for (var i = 0; i < n; i = i + 1) {
+        var share: f64 = shares[i];
+        if (bones[i] < 1 || bones[i] > ayatsuri_bones(s.rig)) {
+            return _ayatsuri_slip(s, AYATSURI_ERR_BONE, part, vertex);
+        }
+        if (!(share >= 0.0) || _ayatsuri_near(share) == 0 || _ayatsuri_among(&made, bones[i]) >= 0) {
+            return _ayatsuri_slip(s, AYATSURI_ERR_WEIGHT, part, vertex);
+        }
+        made.bone[i] = bones[i];
+        made.weight[i] = share;
+        made.many = i + 1;
+        sum = sum + share;
+    }
+    if (!(sum > 0.0)) { return _ayatsuri_slip(s, AYATSURI_ERR_WEIGHT, part, vertex); }
+    for (var i = 0; i < n; i = i + 1) { made.weight[i] = made.weight[i] / sum; }
+    _ayatsuri_settle(&made);
+    memcpy(_ayatsuri_hold_at(s, at), &made, sizeof(AyatsuriHold));
+    return AYATSURI_ERR_NONE;
+}
+
+# ── asking ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# The bones that vertex `vertex` of `part` follows, the largest weight first: their numbers at `bones` and their weights
+# at `weights`, room for 4 each. How many they are, 0 for a vertex that nobody bound, or -1 when there is no such
+# vertex.
+fn ayatsuri_follows(s: *AyatsuriSkin, part, vertex, bones: *i64, weights: *f64): i64 {
+    var i = katachi_vertex_number(s.mesh, part, vertex);
+    var b: *AyatsuriBuf = _ayatsuri_holds(s);
+    if (i < 0 || i >= b.len) { return -1; }
+    var h: *AyatsuriHold = _ayatsuri_hold_at(s, i);
+    for (var k = 0; k < h.many; k = k + 1) {
+        bones[k] = h.bone[k];
+        weights[k] = h.weight[k];
+    }
+    return h.many;
+}
+
+# How many vertices of `part`, or of AYATSURI_ALL, follow no bone. They would stay behind when the figure moves.
+#must_use
+fn ayatsuri_loose(s: *AyatsuriSkin, part): i64 {
+    var n = 0;
+    var bones: i64[4];
+    var weights: f64[4];
+    for (var p = 1; p <= katachi_parts(s.mesh); p = p + 1) {
+        if (part != AYATSURI_ALL && part != p) { continue; }
+        for (var v = 0; v < katachi_part_vertices(s.mesh, p); v = v + 1) {
+            n = n + (ayatsuri_follows(s, p, v, &bones, &weights) < 1);
+        }
+    }
+    return n;
+}
+
+# The next vertex that follows no bone, after vertex `vertex` of `part`, or the first one after (1, -1): its part and
+# its number there, or 0 and -1 when there is none.
+fn ayatsuri_loose_next(s: *AyatsuriSkin, part, vertex): (i64, i64) {
+    var bones: i64[4];
+    var weights: f64[4];
+    if (part < 1) { return (0, -1); }
+    var v = vertex + 1;
+    for (var p = part; p <= katachi_parts(s.mesh); p = p + 1) {
+        while (v < katachi_part_vertices(s.mesh, p)) {
+            if (ayatsuri_follows(s, p, v, &bones, &weights) < 1) { return (p, v); }
+            v = v + 1;
+        }
+        v = 0;
+    }
+    return (0, -1);
+}

@@ -24,15 +24,15 @@ What a phase waits for that isn't in our hands. None of it is worked on from her
 
 | Gate | Where | Holds up | Today |
 |---|---|---|---|
-| **W1** A public way to read a mesh (R1) | katachi, its phase 4.1 | 1.2 and all that needs a mesh | the next phase on its roadmap, not begun |
-| **W2** Move one vertex (R2) | katachi. **Not named in its phase 4.1**; it has to be added there | 1.3 | open |
+| **W1** ✅ A public way to read a mesh (R1) | katachi, its phase 4.1 | — | open since 2026-12-29: katachi 0.1.2 has it, and the second bundle takes that |
+| **W2** ✅ Move one vertex (R2) | katachi, its phase 4.1 | — | open since 2026-12-29, with W1: `katachi_vertex_to` |
 | **W3** The bend for angles under 1.41 mrad, and knees that bend one way (R6) | sharira, its 2.3 | nothing. Without it a foot is off by up to 1.41 mrad × the leg's length: 0.4 mm in the probe, 2 mm at worst for a leg of 1.4 m | planned there |
 | **W4** Feet that don't slide in every gait (R6) | sharira, its 2.4 | 4.4 | planned there |
 | **W5** Is a model from the window a program, a list of edits, or both? | katachi, its phase 7.2, and hada, its 7.4 | 6.1 | open; one answer for all three |
 | **W6** The frontend's first window | a repository of its own | the end of 0.5.0 | not begun |
 | **W7** kiran in Cyrius | kiran's port | 0.6.0 | not begun; waits for raasta's bridges |
 | **W8** Draw a bent model (R4) | soorat | 7.2 | not planned there |
-| **W9** A writer that carries numbers for each vertex (R3) | katachi 0.1.1 | 2.2 | released 2026-12-28; waits for the maintainer to move the pin |
+| **W9** ✅ A writer that carries numbers for each vertex (R3) | katachi 0.1.1 | — | open since 2026-12-29: katachi 0.1.2 has it, too |
 
 **What needs what here.** 0.2.0 and 0.3.0 need 0.1.0, and not each other. 0.4.0 needs only the phases 1.1 and 2.1, which are done. So as long as W1 is closed, or when a game wants mixing early, 0.4.0 can come first; that is
 the maintainer's choice.
@@ -45,27 +45,22 @@ the maintainer's choice.
 - [x] **1.1 Bones and a pose** (2026-12-29). Bones with names, parents and places; turning, moving and sizing a bone; soorat's joints and matrices from it ([guide](../guides/bones-and-a-pose.md)). The first bundle. A chain of up to 128 bones ends
       where the formula says, within 1 ulp; poses agree with a second calculation in 60 digits within 7e-16; and at rest soorat's matrices are the identity to the last bit ([ADR 0011](../adr/0011-rest-is-exact.md)). The gate compares what the
       suites measure on every target.
-- [ ] **1.2 Binding by hand.** A part to a bone; a run from one bone to the next along a line; a single vertex. The second bundle.
-  - *Done when* every vertex of the sample models has at most four bones, the largest first, whose weights sum to 1 within what glTF's validator allows also after rounding to f32; and a vertex without a bone is counted and named.
-  - *Waits for* **W1**.
-- [ ] **1.3 A posed model.** The mesh bent in f64, as a plain katachi mesh.
-  - *Done when* a rig at rest gives katachi's mesh back, bit for bit; the tube of the plan's §1.3, bent by 90°, has the corners and the volume that were worked out by hand; katachi's `check` finds nothing; and the file has the same
-    bytes on three targets.
-  - *Waits for* **W1** and **W2**.
+- [x] **1.2 Binding by hand** (2026-12-29). A part to a bone; a run from one bone to the next along a line; a single vertex ([guide](../guides/binding-and-bending.md), [ADR 0013](../adr/0013-a-run-hands-on-what-a-bone-has.md)). The second bundle. Every vertex of the sample models has
+      at most four bones, the largest first; their weights sum to 1 within 2.2e-16, and within 4.1e-8 in f32, where glTF's validator allows 2e-7 for each. Weights are within 3.4e-16 of exact fractions. A vertex without a bone is counted and named.
+- [x] **1.3 A posed model** (2026-12-29). The mesh bent in f64, as a plain katachi mesh ([ADR 0014](../adr/0014-a-skin-bends-its-own-mesh.md)). At rest nine parts of every kind give the same file, byte for byte. The tube, bent by 90°, has every corner within 1.2e-16 m of its
+      formula and 341/360 of its volume, which was worked out by hand; katachi's `check` finds nothing, and the file is the same on three targets.
 - [ ] **1.4 The rider.** Three bones in katachi's `examples/cart.cyr`, and mine-cart draws the picture that belongs to the tick of the crouch. The numbers are in [note 006](../architecture/006-what-mine-carts-table-holds.md): the crown goes down
   by 56 cm and the chest by 52, and 24 riders fit.
   - *Done when* the rig's two old poses give the game's present rows, to the last one; the new table has at least four riders and at most 38 triangles that face the viewer at once; `mine-cart --check` passes; and a beam hits at the same ticks as before.
-  - *Waits for* 1.3, and for work in katachi's example and in cyrius-mine-cart: its check of heights holds five riders (R9), and recorded rides need a new revision. Both are the maintainer's repositories to open.
+  - *Waits for* work in katachi's example and in cyrius-mine-cart: its check of heights holds five riders (R9), and recorded rides need a new revision. Both are the maintainer's repositories to open.
 - [x] **2.1 Keys and easing** (2026-12-29, ahead of 1.2). Movements of keys, with five easings that glTF can hold ([guide](../guides/movements.md), [ADR 0012](../adr/0012-a-movement-is-what-gltf-can-hold.md)). At a key a movement gives the key, bit for bit.
       Between them even and held tracks give the nearest f32 of the specification's formulas, and soft ones are within 1 ulp of the largest key, by a second calculation in 60 digits. soorat's own player gives the same joints, bit for bit.
 - [ ] **2.1b Pictures of a movement.** `pose` and `film` as commands of a model.
   - *Done when* six pictures of a movement, as plain models, have the same bytes on three targets, and the first and the last of a movement that begins and ends at rest are the model itself.
-  - *Waits for* 1.3.
 - [ ] **2.2 Bones and movements in glTF.** katachi's writer carries each vertex's bones and weights into the file ([ADR 0010](../adr/0010-katachi-carries-the-numbers.md)); bones, skins and movements are added to the file that it has
   finished.
   - *Done when* Khronos's validator finds no error and no warning; every vertex of the sample files has the bones and weights of its vertex in the mesh, found a second time by its face; two lips that touch in one part come apart as they should; weights that
     don't sum to 1 and bones that don't exist are refused, and no file is written; and a model without a rig has the bytes that katachi gives it.
-  - *Waits for* **W1** and **W9**.
 - [ ] **2.3 Read back by others.**
   - *Done when* soorat reads the same bones, weights' owners and keys, to the last bit; a reader written from the specification alone bends the file's mesh to where 1.3 puts it, within 1e-7 m at ten times; and the maintainer has once seen Blender play it.
   - *Waits for* 2.2, and for somebody with Blender: it isn't on the machine this was written on.
@@ -208,7 +203,7 @@ It waits for **W7**, kiran's port. When that is done earlier, this comes earlier
 
 ## For every release
 
-- **The pins stay**: cyrius and the libraries keep their versions until the maintainer moves them, for all projects together. No phase moves one by itself. So a gate above is open when the maintainer has moved the pin to the release that has it.
+- **The pins stay**: cyrius and the libraries keep their versions until the maintainer moves them, for all projects together. No phase moves one by itself. So a gate above is open when the maintainer has moved the pin to the release that has it. A dependency that a phase is the first to need is added at the release that was made for it.
 - It is tried from a fresh project through a tag in a clone before it is tagged, and from GitHub afterwards.
 - The probes of M0 stay in the gate until a suite of the library says the same, and go then.
 

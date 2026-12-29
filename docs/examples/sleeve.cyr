@@ -1,0 +1,93 @@
+# sleeve.cyr — the surface of an arm gets its bones, and the elbow bends: which ring of a sleeve follows the upper arm
+# and which the forearm, and where the wrist goes.
+#
+#     cyrius build --features rig docs/examples/sleeve.cyr build/sleeve && build/sleeve
+
+include "dist/ayatsuri-rig.cyr"
+
+# Makes the sleeve, binds it and says what its rings follow.
+fn main() {
+    alloc_init();
+    # A sleeve from the shoulder at x = 0.2 m to the wrist at 0.8: seven rings of eight, a decimetre apart.
+    var m: KatachiMesh;
+    var o: KatachiPath;
+    katachi_init(&m);
+    katachi_path_init(&o);
+    katachi_to(&o, 0.0, 0.0);
+    for (var k = 0; k <= 6; k = k + 1) { katachi_to(&o, 0.05, 0.1 * f64_from(k)); }
+    katachi_to(&o, 0.0, 0.6);
+    var sleeve = katachi_lathe(&m, "sleeve", &o, 8);
+    katachi_turn(&m, sleeve, KATACHI_Z, -90.0);
+    katachi_move(&m, sleeve, 0.2, 1.4, 0.0);
+
+    var r: AyatsuriRig;
+    ayatsuri_init(&r);
+    var upper = ayatsuri_bone(&r, "upper arm", 0, 0.2, 1.4, 0.0);
+    var fore = ayatsuri_bone(&r, "forearm", upper, 0.5, 1.4, 0.0);               # the elbow
+
+    # All of it follows the upper arm; and from 12 cm before the elbow to 12 cm behind it, more and more the forearm.
+    var s: AyatsuriSkin;
+    var before: f64[3];
+    var behind: f64[3];
+    hvec3d_set(&before, 0.38, 1.4, 0.0);
+    hvec3d_set(&behind, 0.62, 1.4, 0.0);
+    ayatsuri_skin(&s, &r, &m);
+    ayatsuri_bind(&s, sleeve, upper);
+    ayatsuri_bind_run(&s, sleeve, upper, fore, &before, &behind);
+    if (ayatsuri_skin_error(&s) != AYATSURI_ERR_NONE) {
+        println(ayatsuri_error_text(ayatsuri_skin_error(&s)));
+        return 1;
+    }
+    var bones: i64[4];
+    var weights: f64[4];
+    var x: f64[3];
+    var last: f64 = 0.0;
+    var wrist = 0;                                   # the vertex in the middle of the far end
+    for (var v = 0; v < katachi_part_vertices(&m, sleeve); v = v + 1) {
+        katachi_vertex_place(&m, sleeve, v, &x);
+        if (x[0] > 0.79 && f64_abs(x[1] - 1.4) < 0.001 && f64_abs(x[2]) < 0.001) { wrist = v; }
+        if (x[0] < last + 0.05) { continue; }        # one vertex of each ring is enough
+        last = x[0];
+        print("at ", 3);
+        fmt_float(x[0], 2);
+        print(" m:", 3);
+        var n = ayatsuri_follows(&s, sleeve, v, &bones, &weights);
+        for (var i = 0; i < n; i = i + 1) {
+            print("  ", 2);
+            fmt_float(100.0 * weights[i], 1);
+            print(" % ", 3);
+            var name: cstring = ayatsuri_bone_name(&r, bones[i]);
+            print(name, strlen(name));
+        }
+        println("");
+    }
+    print("loose vertices: ", 16);
+    fmt_int(ayatsuri_loose(&s, AYATSURI_ALL));
+    println("");
+
+    # The elbow bends by 90 degrees, and the mesh with it. It is still a mesh like any other.
+    var p: AyatsuriPose;
+    ayatsuri_pose(&p, &r);
+    ayatsuri_turn(&p, fore, AYATSURI_Z, 90.0);
+    ayatsuri_bend(&s, AYATSURI_ALL, &p);
+    var report: KatachiReport;
+    katachi_check(&m, &report);
+    print("bent: ", 6);
+    fmt_int(katachi_problems(&report, KATACHI_ALL));
+    print(" problems, the middle of the wrist at ", 38);
+    katachi_vertex_place(&m, sleeve, wrist, &x);
+    fmt_float(x[0], 2);
+    print(", ", 2);
+    fmt_float(x[1], 2);
+    println(" m");
+    katachi_report_drop(&report);
+    ayatsuri_pose_drop(&p);
+    ayatsuri_skin_drop(&s);
+    ayatsuri_drop(&r);
+    katachi_path_drop(&o);
+    katachi_drop(&m);
+    return 0;
+}
+
+var r = main();
+sys_exit_group(r);

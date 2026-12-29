@@ -1,0 +1,300 @@
+# bind.tcyr — which bones a surface follows, and how much of each: by hand, by counting, and by a second calculation in
+# exact fractions (tests/reference/bind.py).
+
+include "tests/model.cyr"
+include "tests/reference/bind_data.cyr"
+
+# 1 when vertex `v` of part `p` follows the bone `a` with the weight wa and, unless wb is 0, the bone `b` with wb, in
+# this order and to the last bit.
+fn holds(s: *AyatsuriSkin, p, v, a, wa: f64, b, wb: f64): i64 {
+    var bones: i64[4];
+    var weights: f64[4];
+    var n = ayatsuri_follows(s, p, v, &bones, &weights);
+    if (wb == 0.0) { return n == 1 && bones[0] == a && weights[0] == wa; }
+    return n == 2 && bones[0] == a && weights[0] == wa && bones[1] == b && weights[1] == wb;
+}
+
+# The weight with which vertex `v` of part `p` follows the bone `id`.
+fn weight_of(s: *AyatsuriSkin, p, v, id): f64 {
+    var bones: i64[4];
+    var weights: f64[4];
+    var n = ayatsuri_follows(s, p, v, &bones, &weights);
+    for (var i = 0; i < n; i = i + 1) { if (bones[i] == id) { return weights[i]; } }
+    var none: f64 = 0.0;
+    return none;
+}
+
+# A copy of what the vertices of the skin follow, to compare with `unchanged` and to free.
+fn copy(s: *AyatsuriSkin): i64 {
+    var b: *AyatsuriBuf = _ayatsuri_holds(s);
+    var p = fl_alloc(b.len * sizeof(AyatsuriHold));
+    memcpy(p, b.ptr, b.len * sizeof(AyatsuriHold));
+    return p;
+}
+
+# 1 when the skin is as in the copy.
+fn unchanged(s: *AyatsuriSkin, was): i64 {
+    var b: *AyatsuriBuf = _ayatsuri_holds(s);
+    return memeq(b.ptr, was, b.len * sizeof(AyatsuriHold));
+}
+
+# Runs the suite.
+fn main() {
+    begin();
+    var r: AyatsuriRig;
+    var m: KatachiMesh;
+    var s: AyatsuriSkin;
+    var from: f64[3];
+    var to: f64[3];
+    var x: f64[3];
+    var bones: i64[8];
+    var shares: f64[8];
+    var zero: f64 = 0.0;
+    ayatsuri_init(&r);
+    katachi_init(&m);
+
+    test_group("a part to a bone");
+    chain(&r, 5);
+    var box = katachi_box(&m, "box", 1.0, 1.0, 1.0);
+    var ball = katachi_sphere(&m, "ball", 1.0, 8, 5);
+    assert_eq(AYATSURI_ALL, KATACHI_ALL, "every part is the same number here and in katachi");
+    assert_eq(ayatsuri_skin(&s, &r, &m), AYATSURI_ERR_NONE, "a skin");
+    assert_eq(ayatsuri_loose(&s, AYATSURI_ALL), katachi_vertices(&m), "nobody has bound a vertex yet");
+    assert_eq(ayatsuri_bind(&s, box, 3), AYATSURI_ERR_NONE, "the box follows the third bone");
+    var n = 0;
+    for (var v = 0; v < 8; v = v + 1) { n = n + holds(&s, box, v, 3, 1.0, 0, 0.0); }
+    assert_eq(n, 8, "...with all of its vertices, wholly");
+    assert_eq(ayatsuri_loose(&s, box), 0, "none of them is loose");
+    assert_eq(ayatsuri_loose(&s, AYATSURI_ALL), katachi_part_vertices(&m, ball), "those of the ball are");
+    var p, v = ayatsuri_loose_next(&s, 1, -1);
+    assert_eq(p * 100 + v, 100 * ball, "...from its first one on");
+    p, v = ayatsuri_loose_next(&s, ball, katachi_part_vertices(&m, ball) - 1);
+    assert_eq(p * 100 + v, -1, "...to its last one");
+    ayatsuri_bind(&s, box, 2);
+    assert_eq(holds(&s, box, 7, 2, 1.0, 0, 0.0), 1, "bound again it follows the new bone alone");
+    ayatsuri_bind(&s, AYATSURI_ALL, 1);
+    assert_eq(ayatsuri_loose(&s, AYATSURI_ALL), 0, "all parts at once");
+    assert_eq(ayatsuri_follows(&s, box, 8, &bones, &shares) + ayatsuri_follows(&s, 3, 0, &bones, &shares), -2,
+      "what isn't there follows nothing");
+    ayatsuri_skin_drop(&s);
+
+    test_group("a run from one bone to the next");
+    katachi_drop(&m);
+    var pipe = tube(&m, 17, 16);                     # a ring at every sixteenth of a metre
+    ayatsuri_skin(&s, &r, &m);
+    ayatsuri_bind(&s, pipe, 1);
+    put(&from, 0.0, 0.25, 0.0);
+    put(&to, 0.0, 0.75, 0.0);
+    assert_eq(ayatsuri_bind_run(&s, pipe, 1, 2, &from, &to), AYATSURI_ERR_NONE, "the upper half of a tube bends away");
+    n = 0;
+    var halves = 0;
+    for (var i = 0; i < katachi_part_vertices(&m, pipe); i = i + 1) {
+        katachi_vertex_place(&m, pipe, i, &x);
+        var t: f64 = 2.0 * x[1] - 0.5;               # by hand, and exact for these heights
+        if (t <= 0.0) { n = n + holds(&s, pipe, i, 1, 1.0, 0, 0.0); }
+        elif (t >= 1.0) { n = n + holds(&s, pipe, i, 2, 1.0, 0, 0.0); }
+        elif (t > 0.5) { n = n + holds(&s, pipe, i, 2, t, 1, 1.0 - t); }
+        else { n = n + holds(&s, pipe, i, 1, 1.0 - t, 2, t); }
+        if (t == 0.5) { halves = halves + 1; }
+    }
+    assert_eq(n, katachi_part_vertices(&m, pipe), "every vertex follows by how far up it is, to the last bit");
+    assert_eq(halves, 16, "one ring is halfway, and there the bone that was made first comes first");
+    var was = copy(&s);
+    ayatsuri_bind_run(&s, pipe, 4, 5, &from, &to);
+    assert_eq(unchanged(&s, was), 1, "a run from a bone that nobody follows changes nothing");
+    ayatsuri_bind_run(&s, pipe, 2, 2, &from, &to);
+    assert_eq(unchanged(&s, was), 1, "nor does one from a bone to itself");
+    fl_free(was);
+    put(&from, 0.0, 0.5, 0.0);
+    put(&to, 0.0, 1.0, 0.0);
+    ayatsuri_bind_run(&s, pipe, 2, 3, &from, &to);
+    n = 0;
+    for (var i = 0; i < katachi_part_vertices(&m, pipe); i = i + 1) {
+        katachi_vertex_place(&m, pipe, i, &x);
+        if (x[1] != 0.625) { continue; }
+        # Three quarters had gone on to the second bone, and a quarter of them goes on to the third.
+        n = n + (weight_of(&s, pipe, i, 1) == 0.25 && weight_of(&s, pipe, i, 2) == 0.5625
+          && weight_of(&s, pipe, i, 3) == 0.1875);
+    }
+    assert_eq(n, 16, "a second run takes only from its own bone");
+    ayatsuri_skin_drop(&s);
+
+    test_group("the rider: three bones, by two runs");
+    katachi_drop(&m);
+    var man = rider(&m);
+    katachi_box(&m, "crate", 1.0, 1.0, 1.0);
+    ayatsuri_skin(&s, &r, &m);
+    ayatsuri_bind(&s, man, 1);
+    put(&from, 0.0, 1.12, 0.0);
+    put(&to, 0.0, 2.16, 0.0);
+    ayatsuri_bind_run(&s, man, 1, 2, &from, &to);
+    put(&from, 0.0, 2.28, 0.0);
+    put(&to, 0.0, 2.72, 0.0);
+    ayatsuri_bind_run(&s, man, 2, 3, &from, &to);
+    var crowd: i64[4];
+    for (var i = 0; i < 4; i = i + 1) { crowd[i] = 0; }
+    for (var i = 0; i < katachi_part_vertices(&m, man); i = i + 1) {
+        for (var b = 1; b <= 3; b = b + 1) { crowd[b] = crowd[b] + holds(&s, man, i, b, 1.0, 0, 0.0); }
+    }
+    assert_eq(crowd[1] * 100 + crowd[2] * 10 + crowd[3], 484, "4 at the hips, 8 at shoulders and neck, 4 at the crown");
+    assert_eq(ayatsuri_loose(&s, AYATSURI_ALL), 8, "the crate was forgotten");
+    ayatsuri_skin_drop(&s);
+
+    test_group("a vertex by hand");
+    katachi_drop(&m);
+    box = katachi_box(&m, "box", 1.0, 1.0, 1.0);
+    ayatsuri_skin(&s, &r, &m);
+    ayatsuri_bind(&s, box, 1);
+    bones[0] = 4;
+    bones[1] = 2;
+    shares[0] = 3.0;
+    shares[1] = 9.0;
+    assert_eq(ayatsuri_bind_vertex(&s, box, 5, 2, &bones, &shares), AYATSURI_ERR_NONE, "two bones, 3 to 9");
+    assert_eq(holds(&s, box, 5, 2, 0.75, 4, 0.25), 1, "...are a quarter and three, the larger one first");
+    assert_eq(holds(&s, box, 4, 1, 1.0, 0, 0.0) + holds(&s, box, 6, 1, 1.0, 0, 0.0), 2, "its neighbours stay");
+    shares[1] = 0.0;
+    ayatsuri_bind_vertex(&s, box, 5, 2, &bones, &shares);
+    assert_eq(holds(&s, box, 5, 4, 1.0, 0, 0.0), 1, "a share of 0 is left out");
+    bones[2] = 5;
+    bones[3] = 1;
+    for (var i = 0; i < 4; i = i + 1) { shares[i] = 0.1; }
+    ayatsuri_bind_vertex(&s, box, 5, 4, &bones, &shares);
+    assert(weight_of(&s, box, 5, 1) == 0.25 && weight_of(&s, box, 5, 5) == 0.25, "four bones, a quarter each");
+    var order: i64[4];
+    ayatsuri_follows(&s, box, 5, &order, &shares);
+    assert_eq(order[0] * 1000 + order[1] * 100 + order[2] * 10 + order[3], 1245, "...in the order they were made");
+    for (var i = 0; i < 4; i = i + 1) { shares[i] = 0.1; }
+    ayatsuri_bind_vertex(&s, box, 5, 3, &bones, &shares);
+    var far: f64[2];
+    far[0] = 0.0;
+    far[1] = 0.0;
+    assert_eq(wrong_holds(&s, &m, &far), 0, "thirds are in order");
+    assert(far[0] == 0.0, "...and sum to 1");
+
+    test_group("what is refused changes nothing");
+    for (var i = 0; i < 8; i = i + 1) {
+        bones[i] = 1 + i % 5;
+        shares[i] = 1.0;
+    }
+    ayatsuri_bind_vertex(&s, box, 5, 4, &bones, &shares);
+    was = copy(&s);
+    assert_eq(ayatsuri_bind_vertex(&s, box, 5, 5, &bones, &shares), AYATSURI_ERR_FOUR, "five bones");
+    assert_eq(ayatsuri_skin_error(&s) * 100 + ayatsuri_skin_error_part(&s) * 10 + ayatsuri_skin_error_vertex(&s),
+      100 * AYATSURI_ERR_FOUR + 10 * box + 5, "the error stays, with its vertex");
+    assert_eq(ayatsuri_bind(&s, box, 2), AYATSURI_ERR_FOUR, "and nothing is bound after it");
+    forgive(&s);
+    put(&from, 0.0, -10.0, 0.0);
+    put(&to, 0.0, 10.0, 0.0);
+    assert_eq(ayatsuri_bind_run(&s, box, 4, 5, &from, &to), AYATSURI_ERR_FOUR, "a run that needs a fifth bone");
+    assert_eq(ayatsuri_skin_error_vertex(&s), 5, "...at the vertex that has four");
+    forgive(&s);
+    shares[1] = -1.0;
+    assert_eq(ayatsuri_bind_vertex(&s, box, 5, 2, &bones, &shares), AYATSURI_ERR_WEIGHT, "less than nothing");
+    forgive(&s);
+    shares[1] = zero / zero;
+    assert_eq(ayatsuri_bind_vertex(&s, box, 5, 2, &bones, &shares), AYATSURI_ERR_WEIGHT, "no number");
+    forgive(&s);
+    shares[1] = 1.0 / zero;
+    assert_eq(ayatsuri_bind_vertex(&s, box, 5, 2, &bones, &shares), AYATSURI_ERR_WEIGHT, "without end");
+    forgive(&s);
+    shares[0] = 0.0;
+    shares[1] = 0.0;
+    assert_eq(ayatsuri_bind_vertex(&s, box, 5, 2, &bones, &shares), AYATSURI_ERR_WEIGHT, "nothing at all");
+    forgive(&s);
+    assert_eq(ayatsuri_bind_vertex(&s, box, 5, 0, &bones, &shares), AYATSURI_ERR_WEIGHT, "no bones");
+    forgive(&s);
+    shares[0] = 1.0;
+    shares[1] = 1.0;
+    bones[1] = bones[0];
+    assert_eq(ayatsuri_bind_vertex(&s, box, 5, 2, &bones, &shares), AYATSURI_ERR_WEIGHT, "a bone twice");
+    forgive(&s);
+    bones[1] = 6;
+    assert_eq(ayatsuri_bind_vertex(&s, box, 5, 2, &bones, &shares), AYATSURI_ERR_BONE, "a bone that isn't there");
+    forgive(&s);
+    assert_eq(ayatsuri_bind(&s, box, 0), AYATSURI_ERR_BONE, "none, for a part");
+    forgive(&s);
+    assert_eq(ayatsuri_bind(&s, 2, 1), AYATSURI_ERR_PART, "a part that isn't there");
+    forgive(&s);
+    assert_eq(ayatsuri_bind_vertex(&s, 0, 5, 1, &bones, &shares), AYATSURI_ERR_PART, "...for a vertex");
+    forgive(&s);
+    assert_eq(ayatsuri_bind_vertex(&s, box, 8, 1, &bones, &shares), AYATSURI_ERR_VERTEX, "a ninth corner of a box");
+    forgive(&s);
+    assert_eq(ayatsuri_bind_run(&s, box, 1, 2, &from, &from), AYATSURI_ERR_LINE, "a line without a length");
+    forgive(&s);
+    to[1] = zero / zero;
+    assert_eq(ayatsuri_bind_run(&s, box, 1, 2, &from, &to), AYATSURI_ERR_PLACE, "a line to nowhere");
+    forgive(&s);
+    assert_eq(unchanged(&s, was), 1, "after all of this the skin is as it was");
+    katachi_plane(&m, "more", 1.0, 1.0);
+    assert_eq(ayatsuri_bind(&s, box, 1), AYATSURI_ERR_MESH, "a mesh that got more vertices since");
+    fl_free(was);
+    ayatsuri_skin_drop(&s);
+    ayatsuri_drop(&r);
+    assert_eq(ayatsuri_skin(&s, &r, &m), AYATSURI_ERR_RIG, "a rig without bones");
+    ayatsuri_skin_drop(&s);
+    chain(&r, 5);
+    katachi_drop(&m);
+    assert_eq(ayatsuri_skin(&s, &r, &m), AYATSURI_ERR_MESH, "a mesh without vertices");
+    ayatsuri_skin_drop(&s);
+    katachi_box(&m, "box", 1.0, 1.0, 1.0);
+    fl_fail_after(0);
+    var code = ayatsuri_skin(&s, &r, &m);
+    fl_fail_after(-1);
+    assert_eq(code, AYATSURI_ERR_MEMORY, "no memory");
+    ayatsuri_skin_drop(&s);
+
+    test_group("random limbs, against exact fractions");
+    var worst: f64 = 0.0;
+    var bad = 0;
+    far[0] = 0.0;
+    far[1] = 0.0;
+    for (var i = 0; i < LIMBS; i = i + 1) {
+        katachi_drop(&m);
+        var limb = katachi_part(&m, "limb");
+        for (var k = 0; k < LIMB_POINTS; k = k + 1) {
+            memcpy(&x, &points + 24 * (i * LIMB_POINTS + k), 24);
+            katachi_vertex(&m, x[0], x[1], x[2]);
+        }
+        ayatsuri_skin(&s, &r, &m);
+        ayatsuri_bind(&s, limb, 1);
+        for (var k = 0; k < 3; k = k + 1) {
+            ayatsuri_bind_run(&s, limb, k + 1, k + 2, &lines + 48 * (3 * i + k), &lines + 48 * (3 * i + k) + 24);
+        }
+        if (ayatsuri_skin_error(&s) != AYATSURI_ERR_NONE) { bad = bad + 1; }
+        for (var k = 0; k < LIMB_POINTS; k = k + 1) {
+            for (var b = 0; b < 4; b = b + 1) {
+                var want: f64 = load64(&wanted + 8 * (4 * (i * LIMB_POINTS + k) + b));
+                worst = worse(worst, weight_of(&s, limb, k, b + 1) - want);
+            }
+        }
+        bad = bad + wrong_holds(&s, &m, &far);
+        ayatsuri_skin_drop(&s);
+    }
+    assert_eq(bad, 0, "24 limbs of 16 vertices, bound by three runs each");
+    told("a weight, against exact fractions", worst);
+    assert(worst < 0.000000000000001, "no weight is off by 1e-15");
+
+    test_group("every vertex of the sample models");
+    katachi_drop(&m);
+    tube(&m, 21, 16);
+    rider(&m);
+    shapes(&m);
+    ayatsuri_skin(&s, &r, &m);
+    var fours = tangle(&s, &m, 200);
+    assert_eq(ayatsuri_skin_error(&s), AYATSURI_ERR_NONE, "all other runs went through");
+    assert(fours > 0 && fours < 150, "some were refused, and most were not");
+    assert_eq(ayatsuri_loose(&s, AYATSURI_ALL), 0, "no vertex is loose");
+    assert_eq(wrong_holds(&s, &m, &far), 0, "four bones at most, the largest first, and none twice");
+    told("a sum of weights, away from 1", far[0]);
+    told("the same with weights in f32", far[1]);
+    assert(far[0] < 0.0000000000000003, "the weights sum to 1");
+    # glTF's validator allows 2e-7 for each weight above 0, so this is what it allows a vertex with a single bone.
+    assert(far[1] <= 0.0000002, "...and as well as a file needs it when each is rounded to f32");
+    ayatsuri_skin_drop(&s);
+    katachi_drop(&m);
+    ayatsuri_drop(&r);
+    return verdict();
+}
+
+var r = main();
+sys_exit_group(r);

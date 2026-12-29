@@ -11,9 +11,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - **soorat's joints** (`ayatsuri_joints`), from which it makes the matrices for drawing.
 - **Movements** (`ayatsuri_clip`, `ayatsuri_key_move`, `ayatsuri_key_turn`, `ayatsuri_key_turn_about`, `ayatsuri_key_size`, `ayatsuri_key_pose`): keys with five easings (`ayatsuri_ease`), and the pose at any moment (`ayatsuri_at`). A movement is what a glTF file
   can hold, so a preview and a file don't differ ([ADR 0012](docs/adr/0012-a-movement-is-what-gltf-can-hold.md)). `ayatsuri_clip_for_soorat` hands it to soorat's player, which gives the same joints, bit for bit.
-- Guides on [bones and poses](docs/guides/bones-and-a-pose.md) and on [movements](docs/guides/movements.md), and two examples: an [arm](docs/examples/arm.cyr) and a rider who [ducks](docs/examples/duck.cyr).
+- **A second bundle for making**, `dist/ayatsuri-rig.cyr`, with all of the first in it. It takes katachi 0.1.2; a game that takes `dist/ayatsuri.cyr` doesn't ([ADR 0004](docs/adr/0004-two-bundles.md)).
+- **Binding** (`ayatsuri_skin`, `ayatsuri_bind`, `ayatsuri_bind_run`, `ayatsuri_bind_vertex`): which bones each vertex of a katachi mesh follows, four at most, whose weights sum to 1 ([ADR 0013](docs/adr/0013-a-run-hands-on-what-a-bone-has.md)). What a vertex
+  follows (`ayatsuri_follows`), and which ones nobody bound (`ayatsuri_loose`, `ayatsuri_loose_next`).
+- **A model in a pose** (`ayatsuri_bend`, `ayatsuri_unbend`): the mesh itself is bent, and at rest it is katachi's, bit for bit ([ADR 0014](docs/adr/0014-a-skin-bends-its-own-mesh.md)).
+- Guides on [bones and poses](docs/guides/bones-and-a-pose.md), on [movements](docs/guides/movements.md) and on [binding and bending](docs/guides/binding-and-bending.md), and three examples: an [arm](docs/examples/arm.cyr), a rider who [ducks](docs/examples/duck.cyr), and
+  a [sleeve](docs/examples/sleeve.cyr) whose elbow bends.
 - The repository, from `cyrius init`, on cyrius 6.7.24.
 - The [plan](docs/development/plan.md), moved here from kiran and corrected in five places by what the probes found, and the [roadmap](docs/development/roadmap.md) to 1.0.0, with what each phase waits for in other projects.
-- Twelve [decisions](docs/adr/README.md) and seven [notes](docs/architecture/README.md) on what the code has to respect.
+- Fourteen [decisions](docs/adr/README.md) and eight [notes](docs/architecture/README.md) on what the code has to respect.
 - `scripts/probes`: the programs that answered the four questions of M0, with three second calculations. They are no part of the library.
 - `scripts/gates.sh`: every check, on three targets. CI runs it.

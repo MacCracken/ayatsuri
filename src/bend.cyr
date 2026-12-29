@@ -1,0 +1,72 @@
+# bend.cyr — a model in a pose: the mesh of a skin, moved to where the bones take it.
+#
+#     ayatsuri_bend(&s, AYATSURI_ALL, &p);             # now the mesh is the figure in this pose,
+#     katachi_glb(&m, &out, 0);                        # and katachi writes, checks or draws it like any other
+#     ayatsuri_unbend(&s, AYATSURI_ALL);               # back to rest, bit for bit
+#
+# Only the places of the vertices change; faces, materials, texture places and sharp edges stay. Every bend begins at
+# rest and not at the pose before it, so nothing adds up.
+#
+# A vertex goes to the weighted sum of where its bones take it (glTF 2.0, §3.7.3.3). That is calculated as its place at
+# rest and the weighted sum of the ways from there: at rest these are 0, so it stays where it is to the last bit,
+# whatever its weights are.
+
+# Where the vertex at `x` goes that follows the bones of `h`: 3 f64 at `out`. m: the matrices of all bones. With one
+# bone it is what ayatsuri_follow says, with the same bits; with none it is `x`.
+fn _ayatsuri_bent(h: *AyatsuriHold, m: *f64, x: *f64, out: *f64): i64 {
+    for (var k = 0; k < 3; k = k + 1) {
+        var sum: f64 = 0.0;
+        var there: f64 = x[k];
+        for (var i = 0; i < h.many; i = i + 1) {
+            var row: *f64 = m + 12 * (h.bone[i] - 1) + 4 * k;
+            there = row[0] * x[0] + row[1] * x[1] + row[2] * x[2] + row[3];
+            sum = sum + h.weight[i] * (there - x[k]);
+        }
+        if (h.many > 1) { there = x[k] + sum; }
+        out[k] = there + 0.0;
+    }
+    return 0;
+}
+
+# Puts the vertices of `part`, or of AYATSURI_ALL, to where the pose `p` takes them from rest. Those that follow no bone
+# stay at rest. The pose is one of the skin's rig. An error code; what is refused moves nothing.
+fn ayatsuri_bend(s: *AyatsuriSkin, part, p: *AyatsuriPose): i64 {
+    if (_ayatsuri_bindable(s) == 0) { return s.error; }
+    if (p.rig != s.rig) { return _ayatsuri_slip(s, AYATSURI_ERR_RIG, 0, -1); }
+    var from, to = _ayatsuri_parts(s, part);
+    if (s.error != AYATSURI_ERR_NONE) { return s.error; }
+    var m: *f64 = _ayatsuri_f64s(fl_alloc(96 * AYATSURI_MOST_BONES));
+    if (m == 0) { return _ayatsuri_slip(s, AYATSURI_ERR_MEMORY, 0, -1); }
+    var bad = ayatsuri_matrices(p, m);
+    if (bad != AYATSURI_ERR_NONE) { _ayatsuri_slip(s, bad, 0, -1); }
+    var x: f64[3];
+    for (var change = 0; change < 2; change = change + 1) {      # first only a look at whether all of them can
+        for (var i = from; i <= to && s.error == AYATSURI_ERR_NONE; i = i + 1) {
+            for (var v = 0; v < katachi_part_vertices(s.mesh, i); v = v + 1) {
+                var at = katachi_vertex_number(s.mesh, i, v);
+                _ayatsuri_bent(_ayatsuri_hold_at(s, at), m, _ayatsuri_still_at(s, at), &x);
+                if (change == 1) { katachi_vertex_to(s.mesh, i, v, x[0], x[1], x[2]); }
+                elif (_ayatsuri_near(x[0]) == 0 || _ayatsuri_near(x[1]) == 0 || _ayatsuri_near(x[2]) == 0) {
+                    _ayatsuri_slip(s, AYATSURI_ERR_PLACE, i, v);
+                    break;
+                }
+            }
+        }
+    }
+    fl_free(m);
+    return s.error;
+}
+
+# Puts the vertices of `part`, or of AYATSURI_ALL, back to where they were when the skin was made, to the last bit. An
+# error code.
+fn ayatsuri_unbend(s: *AyatsuriSkin, part): i64 {
+    if (_ayatsuri_bindable(s) == 0) { return s.error; }
+    var from, to = _ayatsuri_parts(s, part);
+    for (var i = from; i <= to; i = i + 1) {
+        for (var v = 0; v < katachi_part_vertices(s.mesh, i); v = v + 1) {
+            var x: *f64 = _ayatsuri_still_at(s, katachi_vertex_number(s.mesh, i, v));
+            katachi_vertex_to(s.mesh, i, v, x[0], x[1], x[2]);
+        }
+    }
+    return s.error;
+}

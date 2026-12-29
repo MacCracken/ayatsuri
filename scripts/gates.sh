@@ -30,17 +30,21 @@ part_hygiene() {
         ! cyrius lint "$f" 2>&1 | grep -E 'warn line|NOT run' || bad "lint of $f"
         ! cyrius doc --check "$f" 2>&1 | grep 'undocumented:' || bad "a function without a comment in $f"
     done
-    # src/lib.cyr and [lib] name the same modules in the same order.
-    diff <(sed -n 's/^include "\(.*\)"$/\1/p' src/lib.cyr) <(sed -n '/^\[lib\]/,/^\]/s/^    "\(.*\)",$/\1/p' cyrius.cyml) \
-        || bad "src/lib.cyr and [lib] differ"
+    # src/lib.cyr and [lib] name the same modules in the same order, and so do src/rig.cyr and [lib.rig].
+    listed() { sed -n "/^\[$1\]/,/^\]/s/^    \"\(.*\)\",\$/\1/p" cyrius.cyml; }
+    included() { sed -n 's/^include "\(.*\)"$/\1/p' "$1"; }
+    diff <(included src/lib.cyr) <(listed lib) || bad "src/lib.cyr and [lib] differ"
+    diff <(included src/lib.cyr; included src/rig.cyr | grep -v '^src/lib.cyr$') <(listed 'lib\.rig') \
+        || bad "src/rig.cyr and [lib.rig] differ"
     # The tables of expected values are what their scripts write.
-    for f in pose clip; do
+    for f in pose clip bind; do
         python3 "tests/reference/$f.py" --check > "$OUT/reference.log" || { cat "$OUT/reference.log"; bad "a table of expected values"; }
     done
     # The examples print what is written beside them.
     for f in docs/examples/*.cyr; do
         cyrius fmt --check "$f" > /dev/null 2>&1 || bad "format of $f"
-        cyrius build "$f" "$OUT/example" > "$OUT/example.log" 2>&1 || { tail -5 "$OUT/example.log"; bad "building $f"; }
+        # Those that take the second bundle get hisab and katachi in front of it.
+        cyrius build --features rig "$f" "$OUT/example" > "$OUT/example.log" 2>&1 || { tail -5 "$OUT/example.log"; bad "building $f"; }
         ! grep 'warning:' "$OUT/example.log" || bad "warnings in $f"
         "$OUT/example" | diff - "${f%.cyr}.out" || bad "$f prints something else"
     done
@@ -115,7 +119,7 @@ part_probes-pe() { if have wine; then wine_ready probes; bash scripts/probes/run
 
 PARTS=("$@")
 [ $# -gt 0 ] || PARTS=(hygiene elf bounds aarch64 pe fuzz probes probes-aarch64 probes-pe)
-cyrius deps > "$OUT/resolve.log" 2>&1 || { tail -5 "$OUT/resolve.log"; exit 1; }
+cyrius deps --features rig > "$OUT/resolve.log" 2>&1 || { tail -5 "$OUT/resolve.log"; exit 1; }
 if [[ " ${PARTS[*]} " == *" probes"* ]]; then        # once for the three of them, which share its lib/
     (cd scripts/probes && cyrius deps) > "$OUT/resolve-probes.log" 2>&1 || { tail -5 "$OUT/resolve-probes.log"; exit 1; }
 fi

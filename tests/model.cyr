@@ -1,0 +1,136 @@
+# model.cyr — what the suites of the second bundle share: katachi, and models to bind.
+
+include "lib/sort.cyr"
+include "lib/args.cyr"
+include "lib/hisab.cyr"
+include "lib/katachi.cyr"
+include "src/rig.cyr"
+include "tests/tell.cyr"
+
+# A tube of 1 m standing on the ground, 10 cm thick, with `rings` rings of `round` vertices from the ground up, and one
+# vertex in the middle of each end: its part.
+fn tube(m: *KatachiMesh, rings, round): i64 {
+    var o: KatachiPath;
+    katachi_path_init(&o);
+    katachi_to(&o, 0.0, 0.0);
+    for (var k = 0; k < rings; k = k + 1) { katachi_to(&o, 0.05, f64_from(k) / f64_from(rings - 1)); }
+    katachi_to(&o, 0.0, 1.0);
+    var part = katachi_lathe(m, "tube", &o, round);
+    katachi_path_drop(&o);
+    return part;
+}
+
+# The rider of cyrius-mine-cart, a loft of four outlines: hips, shoulders, neck and crown.
+fn rider(m: *KatachiMesh): i64 {
+    var forms: KatachiPath[4];
+    var outlines: i64[4];
+    var at: f64[4];
+    for (var i = 0; i < 4; i = i + 1) {
+        outlines[i] = &forms + i * sizeof(KatachiPath);
+        katachi_path_init(outlines[i]);
+    }
+    katachi_rectangle(outlines[0], 0.0, 0.0, 0.52, 0.36);
+    katachi_rectangle(outlines[1], 0.0, 0.0, 0.84, 0.44);
+    katachi_rectangle(outlines[2], 0.0, 0.0, 0.44, 0.4);
+    katachi_rectangle(outlines[3], 0.0, 0.0, 0.4, 0.36);
+    at[0] = 1.12;
+    at[1] = 2.16;
+    at[2] = 2.28;
+    at[3] = 2.72;
+    var part = katachi_loft(m, "rider", &outlines, &at, 4);
+    for (var i = 0; i < 4; i = i + 1) { katachi_path_drop(outlines[i]); }
+    katachi_turn(m, part, KATACHI_X, -90.0);
+    return part;
+}
+
+# Every kind of shape that katachi has, moved and turned.
+fn shapes(m: *KatachiMesh) {
+    katachi_turn(m, katachi_box(m, "box", 1.0, 2.0, 3.0), KATACHI_X, 20.0);
+    katachi_move(m, katachi_plane(m, "plane", 4.0, 4.0), 0.0, -2.0, 0.0);
+    katachi_scale(m, katachi_cylinder(m, "cylinder", 0.5, 2.0, 17), 1.0, 1.0, -2.0);
+    katachi_turn(m, katachi_cone(m, "cone", 0.5, 0.0, 2.0, 9), KATACHI_Z, 70.0);
+    katachi_move(m, katachi_sphere(m, "ball", 0.75, 20, 10), 3.0, 0.0, 0.0);
+    katachi_torus(m, "ring", 1.0, 0.25, 24, 8);
+    return 0;
+}
+
+# A chain of `n` bones, a metre from each to the next, straight up from the ground.
+fn chain(r: *AyatsuriRig, n) {
+    ayatsuri_drop(r);
+    var text: u8[32];
+    for (var i = 0; i < n; i = i + 1) {
+        fmt_int_buf(i, &text);
+        ayatsuri_bone(r, &text, i, 0.0, f64_from(i), 0.0);
+    }
+    return 0;
+}
+
+# A place at `out`.
+fn put(out: *f64, x: f64, y: f64, z: f64) {
+    out[0] = x;
+    out[1] = y;
+    out[2] = z;
+    return 0;
+}
+
+# Forgets the error of the skin, as if it were a new one with the same bones.
+fn forgive(s: *AyatsuriSkin) {
+    s.error = AYATSURI_ERR_NONE;
+    s.error_part = 0;
+    s.error_vertex = -1;
+    return 0;
+}
+
+# Binds the whole mesh to the first bone and then hands it on in `runs` random runs; what would need a fifth bone is
+# refused. How many were.
+fn tangle(s: *AyatsuriSkin, m: *KatachiMesh, runs): i64 {
+    var from: f64[3];
+    var to: f64[3];
+    var fours = 0;
+    ayatsuri_bind(s, AYATSURI_ALL, 1);
+    for (var i = 0; i < runs; i = i + 1) {
+        put(&from, within(3.0), within(3.0), within(3.0));
+        put(&to, within(3.0), within(3.0), within(3.0));
+        var n = ayatsuri_bones(s.rig);
+        var code = ayatsuri_bind_run(s, 1 + below(katachi_parts(m)), 1 + below(n), 1 + below(n), &from, &to);
+        if (code == AYATSURI_ERR_FOUR) {
+            fours = fours + 1;
+            forgive(s);
+        }
+    }
+    return fours;
+}
+
+# How many vertices of the skin break what every one of them has to keep: 4 bones at most, all of them the rig's and
+# none twice; weights above 0, the largest first and the bone that was made first before its equal; and a sum of 1. At
+# `far` the largest distance of a sum from 1, in f64 and with every weight rounded to f32, is added in.
+fn wrong_holds(s: *AyatsuriSkin, m: *KatachiMesh, far: *f64): i64 {
+    var bad = 0;
+    var bones: i64[4];
+    var weights: f64[4];
+    for (var p = 1; p <= katachi_parts(m); p = p + 1) {
+        for (var v = 0; v < katachi_part_vertices(m, p); v = v + 1) {
+            var n = ayatsuri_follows(s, p, v, &bones, &weights);
+            var ok = n >= 0 && n <= 4;
+            var sum: f64 = 0.0;
+            var sum32: f64 = 0.0;
+            for (var i = 0; i < n && ok == 1; i = i + 1) {
+                var w: f64 = weights[i];
+                if (bones[i] < 1 || bones[i] > ayatsuri_bones(s.rig) || !(w > 0.0)) { ok = 0; }
+                if (i > 0) {
+                    if (weights[i - 1] < w || (weights[i - 1] == w && bones[i - 1] >= bones[i])) { ok = 0; }
+                }
+                for (var k = 0; k < i; k = k + 1) { if (bones[k] == bones[i]) { ok = 0; } }
+                sum = sum + w;
+                var short: f64 = f32_to(f32_from(w));
+                sum32 = sum32 + short;
+            }
+            if (n > 0) {
+                far[0] = worse(far[0], sum - 1.0);
+                far[1] = worse(far[1], sum32 - 1.0);
+            }
+            if (ok == 0) { bad = bad + 1; }
+        }
+    }
+    return bad;
+}

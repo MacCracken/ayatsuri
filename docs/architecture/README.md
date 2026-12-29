@@ -15,3 +15,4 @@ Not decisions (those live in [`../adr/`](../adr/)) and not guides (those live in
 | [005](005-weights-are-solved-at-once.md) | The weights of all bones are one system, solved at once | weights by themselves |
 | [006](006-what-mine-carts-table-holds.md) | What mine-cart's table holds | the rider |
 | [007](007-what-f32-joints-cost.md) | What f32 joints cost | drawing, and files |
+| [008](008-a-folded-face-cant-be-written.md) | A folded face can't be written | a model in a pose |

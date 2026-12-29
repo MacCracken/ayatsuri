@@ -4,7 +4,7 @@ The methods that ayatsuri's code will follow, and those that its probes follow a
 
 | Method | Source | Phase |
 |---|---|---|
-| Skins, weights, keys, curves | Khronos Group, *glTF 2.0 Specification*, §3.7.3, §3.11 and appendix C | 1.2, 2.1, 2.2 |
+| Skins, weights, keys, curves | Khronos Group, *glTF 2.0 Specification*, §3.7.3, §3.11 and appendix C | 1.2, 1.3, 2.1, 2.2 |
 | Weights by the warmth of the bones | Baran and Popović, *Automatic Rigging and Animation of 3D Characters*, ACM Transactions on Graphics 26(3), 2007, section 4 (read) | M0, 3.1 |
 | The surface's Laplacian | Meyer, Desbrun, Schröder and Barr, *Discrete Differential-Geometry Operators for Triangulated 2-Manifolds*, 2003 | M0, 3.1 |
 | Its system of equations | Davis, *Direct Methods for Sparse Linear Systems*, SIAM 2006, chapter 4 | M0, 3.1 |

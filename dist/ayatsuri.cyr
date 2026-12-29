@@ -28,6 +28,12 @@ enum AyatsuriErrorCode {
     AYATSURI_ERR_LENGTH = 11;        # a movement whose length is not above zero, or too long
     AYATSURI_ERR_TIME = 12;          # a key outside of its movement, or a time that is no number
     AYATSURI_ERR_EASE = 13;          # there is no such easing
+    AYATSURI_ERR_MESH = 14;          # a mesh that has an error, or none of its vertices, or others than it had
+    AYATSURI_ERR_PART = 15;          # there is no such part in the mesh
+    AYATSURI_ERR_VERTEX = 16;        # there is no such vertex in the part
+    AYATSURI_ERR_WEIGHT = 17;        # a weight below 0 or not finite, a bone twice, or nothing above 0
+    AYATSURI_ERR_FOUR = 18;          # a vertex would follow more than four bones
+    AYATSURI_ERR_LINE = 19;          # a line that is shorter than a micrometre
 }
 
 # The text for a code, in lower case and without a full stop.
@@ -49,6 +55,12 @@ fn ayatsuri_error_text(code): cstring {
     if (code == AYATSURI_ERR_LENGTH) { return "a movement's length is not above zero, or too long"; }
     if (code == AYATSURI_ERR_TIME) { return "a key lies outside of its movement, or a time is no number"; }
     if (code == AYATSURI_ERR_EASE) { return "there is no such easing"; }
+    if (code == AYATSURI_ERR_MESH) { return "the mesh has an error, no vertices, or others than it had"; }
+    if (code == AYATSURI_ERR_PART) { return "there is no such part in the mesh"; }
+    if (code == AYATSURI_ERR_VERTEX) { return "there is no such vertex in the part"; }
+    if (code == AYATSURI_ERR_WEIGHT) { return "a weight is below 0 or not finite, a bone comes twice, or all are 0"; }
+    if (code == AYATSURI_ERR_FOUR) { return "a vertex would follow more than four bones"; }
+    if (code == AYATSURI_ERR_LINE) { return "a line is shorter than a micrometre"; }
     return "unknown error";
 }
 

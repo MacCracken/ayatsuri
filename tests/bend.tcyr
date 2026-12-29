@@ -1,0 +1,309 @@
+# bend.tcyr — a mesh in a pose: at rest it is the mesh, bit for bit; and a tube that is bent by 90 degrees has the
+# corners and the volume that geometry gives it.
+#
+# The tube. A vertex at (x, y, z) that follows the upper bone by t, with u = y - 1/2 above the joint, goes to
+# x' = (1 - t) x - t u, y' = 1/2 + (1 - t) u + t x, z' = z. All vertices with one z stay in one plane, so the volume is
+# the sum of flat polygons' areas over z. Between the rings k and k + 1 that is A/2 (d_k + d_k+1) x (c_k+1 - c_k), with
+# A the area of a ring at rest, c = u (-t, 1 - t) and d = (1 - t, t). For rings 5 cm apart and a run from 0.35 m to
+# 0.65 the sum is 341/360 of the volume at rest: the bend costs 5.3 %.
+
+include "tests/model.cyr"
+
+# Six times the volume of the pyramid from (0, 0, 0) to the triangle a, b, c.
+fn six(a: *f64, b: *f64, c: *f64): f64 {
+    return a[0] * (b[1] * c[2] - b[2] * c[1]) + a[1] * (b[2] * c[0] - b[0] * c[2]) + a[2] * (b[0] * c[1] - b[1] * c[0]);
+}
+
+# The volume of a part from what can be read of it. A face of four corners that isn't flat counts with the middle of its
+# two ways to be cut into triangles.
+fn volume(m: *KatachiMesh, part): f64 {
+    var sum: f64 = 0.0;
+    var at: f64[12];
+    for (var k = 0; k < katachi_part_faces(m, part); k = k + 1) {
+        var n = katachi_face_corners(m, part, k);
+        if (n == 4) {
+            for (var i = 0; i < 4; i = i + 1) {
+                katachi_vertex_place(m, part, katachi_face_vertex(m, part, k, i), &at + 24 * i);
+            }
+            sum = sum + (six(&at, &at + 24, &at + 48) + six(&at, &at + 48, &at + 72)
+              + six(&at, &at + 24, &at + 72) + six(&at + 24, &at + 48, &at + 72)) / 2.0;
+            continue;
+        }
+        katachi_vertex_place(m, part, katachi_face_vertex(m, part, k, 0), &at);
+        for (var i = 1; i < n - 1; i = i + 1) {
+            katachi_vertex_place(m, part, katachi_face_vertex(m, part, k, i), &at + 24);
+            katachi_vertex_place(m, part, katachi_face_vertex(m, part, k, i + 1), &at + 48);
+            sum = sum + six(&at, &at + 24, &at + 48);
+        }
+    }
+    return sum / 6.0;
+}
+
+# How many problems katachi finds.
+fn problems(m: *KatachiMesh): i64 {
+    var report: KatachiReport;
+    if (katachi_check(m, &report) != 0) { return -1; }
+    var n = katachi_problems(&report, KATACHI_ALL);
+    katachi_report_drop(&report);
+    return n;
+}
+
+# 1 when the mesh as a file has the same bytes as `file`.
+fn same_file(m: *KatachiMesh, file: *KatachiBuf): i64 {
+    var out: KatachiBuf;
+    katachi_buf_init(&out);
+    if (katachi_glb(m, &out, 0) != 0) { return -1; }
+    var same = out.len == file.len;
+    if (same == 1) { same = memeq(out.ptr, file.ptr, out.len); }
+    katachi_buf_drop(&out);
+    return same;
+}
+
+# A number that tells the bytes of the mesh's file from others (FNV-1a, 64 bits, cut to 52), to compare the targets by.
+fn print_of(m: *KatachiMesh): f64 {
+    var out: KatachiBuf;
+    katachi_buf_init(&out);
+    var h = 0xCBF29CE484222325;
+    if (katachi_glb(m, &out, 0) == 0) {
+        for (var i = 0; i < out.len; i = i + 1) { h = (h ^ load8(out.ptr + i)) * 0x100000001B3; }
+    }
+    katachi_buf_drop(&out);
+    return f64_from((h >> 12) & 0xFFFFFFFFFFFFF);
+}
+
+# Turns, moves and sizes the bones of the pose at random.
+fn wild(p: *AyatsuriPose, r: *AyatsuriRig) {
+    for (var i = 1; i <= ayatsuri_bones(r); i = i + 1) {
+        ayatsuri_turn_about(p, i, within(1.0), within(1.0), within(1.0), within(180.0));
+        ayatsuri_move(p, i, within(0.5), within(0.5), within(0.5));
+        ayatsuri_size(p, i, 1.0 + within(0.5), 1.0 + within(0.5), 1.0 + within(0.5));
+    }
+    return 0;
+}
+
+# Runs the suite.
+fn main() {
+    begin();
+    var r: AyatsuriRig;
+    var other: AyatsuriRig;
+    var p: AyatsuriPose;
+    var m: KatachiMesh;
+    var s: AyatsuriSkin;
+    var file: KatachiBuf;
+    var from: f64[3];
+    var to: f64[3];
+    var x: f64[3];
+    var y: f64[3];
+    ayatsuri_init(&r);
+    ayatsuri_init(&other);
+    katachi_init(&m);
+    katachi_buf_init(&file);
+
+    test_group("a tube, bent by 90 degrees");
+    var pipe = tube(&m, 21, 16);
+    var root = ayatsuri_bone(&r, "foot", 0, 0.0, 0.0, 0.0);
+    var joint = ayatsuri_bone(&r, "middle", root, 0.0, 0.5, 0.0);
+    ayatsuri_skin(&s, &r, &m);
+    ayatsuri_bind(&s, pipe, root);
+    put(&from, 0.0, 0.35, 0.0);
+    put(&to, 0.0, 0.65, 0.0);
+    ayatsuri_bind_run(&s, pipe, root, joint, &from, &to);
+    var whole: f64 = volume(&m, pipe);
+    # A ring is a polygon of 16 corners, 5 cm from its middle: 8 r^2 sin(22.5 degrees), and the tube is a metre long.
+    assert(f64_abs(whole - 0.02 * 0.38268343236508977) < 0.0000000000000001, "at rest its volume is a prism's");
+    assert_eq(problems(&m), 0, "katachi finds nothing wrong");
+    var n = katachi_part_vertices(&m, pipe);
+    var rest = fl_alloc(24 * n);
+    for (var v = 0; v < n; v = v + 1) { katachi_vertex_place(&m, pipe, v, rest + 24 * v); }
+    ayatsuri_pose(&p, &r);
+    ayatsuri_turn(&p, joint, AYATSURI_Z, 90.0);
+    assert_eq(ayatsuri_bend(&s, AYATSURI_ALL, &p), AYATSURI_ERR_NONE, "it bends");
+    var worst: f64 = 0.0;
+    for (var v = 0; v < n; v = v + 1) {
+        var was: *f64 = _ayatsuri_f64s(rest + 24 * v);
+        var u: f64 = was[1] - 0.5;
+        var t: f64 = (was[1] - 0.35) / (0.65 - 0.35);
+        if (t < 0.0) { t = 0.0; }
+        if (t > 1.0) { t = 1.0; }
+        katachi_vertex_place(&m, pipe, v, &x);
+        worst = worse(worst, x[0] - ((1.0 - t) * was[0] - t * u));
+        worst = worse(worst, x[1] - (0.5 + (1.0 - t) * u + t * was[0]));
+        worst = worse(worst, x[2] - was[2]);
+    }
+    told("a corner of the bent tube, against its formula", worst);
+    assert(worst < 0.0000000000000003, "every corner is where the formula puts it");
+    var less: f64 = volume(&m, pipe) / whole;
+    told("what is left of its volume", less);
+    assert(f64_abs(less - 341.0 / 360.0) < 0.00000000000001, "...and 341 / 360 of the volume is left");
+    assert_eq(problems(&m), 0, "katachi still finds nothing wrong");
+    told("the bent tube's file", print_of(&m));
+    fl_free(rest);
+    ayatsuri_pose_drop(&p);
+    ayatsuri_skin_drop(&s);
+
+    test_group("at rest it is the mesh, bit for bit");
+    katachi_drop(&m);
+    chain(&r, 6);
+    tube(&m, 21, 16);
+    rider(&m);
+    shapes(&m);
+    var loose = katachi_box(&m, "loose", 0.5, 0.5, 0.5);
+    katachi_sharpen(&m, KATACHI_ALL, 40.0);
+    assert_eq(katachi_glb(&m, &file, 0), 0, "nine parts, and their file");
+    ayatsuri_skin(&s, &r, &m);
+    tangle(&s, &m, 200);
+    ayatsuri_pose(&p, &r);
+    ayatsuri_bend(&s, AYATSURI_ALL, &p);
+    assert_eq(same_file(&m, &file), 1, "a pose at rest changes no byte of it");
+    wild(&p, &r);
+    ayatsuri_bend(&s, AYATSURI_ALL, &p);
+    assert_eq(same_file(&m, &file), 0, "a wild one does");
+    told("the file of nine parts in a wild pose", print_of(&m));
+    katachi_vertex_place(&m, 4, 3, &x);
+    ayatsuri_bend(&s, AYATSURI_ALL, &p);
+    katachi_vertex_place(&m, 4, 3, &y);
+    assert_eq(memeq(&x, &y, 24), 1, "bent again the same way it stays: a bend begins at rest");
+    ayatsuri_rest(&p);
+    ayatsuri_bend(&s, AYATSURI_ALL, &p);
+    assert_eq(same_file(&m, &file), 1, "back at rest it is the file it was");
+    wild(&p, &r);
+    ayatsuri_bend(&s, AYATSURI_ALL, &p);
+    assert_eq(ayatsuri_unbend(&s, AYATSURI_ALL), AYATSURI_ERR_NONE, "and without a pose");
+    assert_eq(same_file(&m, &file), 1, "...as well");
+
+    test_group("where the vertices go");
+    var bones: i64[4];
+    var weights: f64[4];
+    var all = fl_alloc(96 * 6);
+    ayatsuri_matrices(&p, all);
+    ayatsuri_bend(&s, AYATSURI_ALL, &p);
+    worst = 0.0;
+    for (var part = 1; part <= katachi_parts(&m); part = part + 1) {
+        for (var v = 0; v < katachi_part_vertices(&m, part); v = v + 1) {
+            var k = ayatsuri_follows(&s, part, v, &bones, &weights);
+            var was: *f64 = _ayatsuri_still_at(&s, katachi_vertex_number(&m, part, v));
+            katachi_vertex_place(&m, part, v, &x);
+            # As glTF writes it (§3.7.3.3): first the weighted sum of the matrices, then the place.
+            for (var row = 0; row < 3; row = row + 1) {
+                var sum: f64[4];
+                for (var c = 0; c < 4; c = c + 1) {
+                    sum[c] = 0.0;
+                    for (var i = 0; i < k; i = i + 1) {
+                        var one: *f64 = _ayatsuri_f64s(all + 96 * (bones[i] - 1));
+                        sum[c] = sum[c] + weights[i] * one[4 * row + c];
+                    }
+                }
+                worst = worse(worst, x[row] - (sum[0] * was[0] + sum[1] * was[1] + sum[2] * was[2] + sum[3]));
+            }
+        }
+    }
+    told("a vertex, against the sum of its bones' matrices, in metres", worst);
+    assert(worst < 0.0000000000001, "to the weighted sum of where its bones take it");
+    fl_free(all);
+    katachi_vertex_place(&m, 5, 7, &y);
+    ayatsuri_unbend(&s, 2);
+    katachi_vertex_place(&m, 2, 5, &x);
+    var stand: *f64 = _ayatsuri_still_at(&s, katachi_vertex_number(&m, 2, 5));
+    assert_eq(memeq(&x, stand, 24), 1, "one part goes back");
+    katachi_vertex_place(&m, 5, 7, &x);
+    stand = _ayatsuri_still_at(&s, katachi_vertex_number(&m, 5, 7));
+    assert(memeq(&x, &y, 24) == 1 && memeq(&x, stand, 24) == 0, "...and the others don't");
+    ayatsuri_unbend(&s, AYATSURI_ALL);
+    ayatsuri_bend(&s, 3, &p);
+    katachi_vertex_place(&m, 3, 0, &x);
+    stand = _ayatsuri_still_at(&s, katachi_vertex_number(&m, 3, 0));
+    assert_eq(memeq(&x, stand, 24), 0, "one part alone is bent");
+    ayatsuri_unbend(&s, 3);
+    assert_eq(same_file(&m, &file), 1, "...and goes back, and nothing else has moved");
+    ayatsuri_skin_drop(&s);
+    ayatsuri_skin(&s, &r, &m);
+    for (var part = 1; part < loose; part = part + 1) { ayatsuri_bind(&s, part, 1); }
+    ayatsuri_bend(&s, AYATSURI_ALL, &p);
+    var off = 0;
+    for (var part = 1; part < loose; part = part + 1) {
+        for (var v = 0; v < katachi_part_vertices(&m, part); v = v + 1) {
+            var was: *f64 = _ayatsuri_still_at(&s, katachi_vertex_number(&m, part, v));
+            katachi_vertex_place(&m, part, v, &x);
+            ayatsuri_follow(&p, 1, was[0], was[1], was[2], &y);
+            if (x[0] != y[0] || x[1] != y[1] || x[2] != y[2]) { off = off + 1; }
+        }
+    }
+    assert_eq(off, 0, "with one bone a vertex goes where ayatsuri_follow says, with the same bits");
+    katachi_vertex_place(&m, loose, 7, &x);
+    stand = _ayatsuri_still_at(&s, katachi_vertex_number(&m, loose, 7));
+    assert_eq(memeq(&x, stand, 24), 1, "what follows no bone stays behind");
+    ayatsuri_unbend(&s, AYATSURI_ALL);
+
+    test_group("a skin is bound to the model at rest");
+    ayatsuri_bend(&s, AYATSURI_ALL, &p);
+    put(&from, 0.0, 0.0, 0.0);
+    put(&to, 0.0, 1.0, 0.0);
+    ayatsuri_bind_run(&s, 1, 1, 2, &from, &to);
+    ayatsuri_follows(&s, 1, 0, &bones, &weights);
+    var first = bones[0];
+    var much: f64 = weights[0];
+    ayatsuri_unbend(&s, AYATSURI_ALL);
+    ayatsuri_bind(&s, 1, 1);
+    ayatsuri_bind_run(&s, 1, 1, 2, &from, &to);
+    ayatsuri_follows(&s, 1, 0, &bones, &weights);
+    assert(bones[0] == first && weights[0] == much, "also while it is bent");
+
+    test_group("a pose that katachi can't write");
+    var lid: KatachiMesh;
+    var folded: AyatsuriSkin;
+    katachi_init(&lid);
+    var log = katachi_cylinder(&lid, "log", 1.0, 1.0, 8);
+    ayatsuri_skin(&folded, &r, &lid);
+    ayatsuri_bind(&folded, log, 1);
+    for (var v = 0; v < katachi_part_vertices(&lid, log); v = v + 1) {
+        bones[0] = 2;
+        weights[0] = 1.0;
+        katachi_vertex_place(&lid, log, v, &x);
+        if (x[0] > 0.9) { ayatsuri_bind_vertex(&folded, log, v, 1, &bones, &weights); }
+    }
+    ayatsuri_rest(&p);
+    ayatsuri_move(&p, 2, -3.0, 0.0, 0.0);            # one corner of each lid goes across to the other side and beyond
+    assert_eq(ayatsuri_bend(&folded, log, &p), AYATSURI_ERR_NONE, "a lid can be folded over itself");
+    assert(problems(&lid) != 0, "...and katachi says so");
+    ayatsuri_skin_drop(&folded);
+    katachi_drop(&lid);
+
+    test_group("what is refused moves nothing");
+    chain(&other, 6);
+    var stranger: AyatsuriPose;
+    ayatsuri_pose(&stranger, &other);
+    ayatsuri_turn(&stranger, 1, AYATSURI_X, 30.0);
+    assert_eq(ayatsuri_bend(&s, AYATSURI_ALL, &stranger), AYATSURI_ERR_RIG, "a pose of another rig");
+    forgive(&s);
+    ayatsuri_pose_drop(&stranger);
+    ayatsuri_drop(&other);
+    ayatsuri_rest(&p);
+    ayatsuri_move(&p, 1, 1000000000.0, 0.0, 0.0);
+    assert_eq(ayatsuri_bend(&s, AYATSURI_ALL, &p), AYATSURI_ERR_PLACE, "a pose that leads out of the world");
+    assert(ayatsuri_skin_error_part(&s) >= 1 && ayatsuri_skin_error_vertex(&s) >= 0, "...with the first such vertex");
+    assert_eq(katachi_error(&m), 0, "the mesh has no error from it");
+    forgive(&s);
+    ayatsuri_rest(&p);
+    ayatsuri_turn(&p, 1, AYATSURI_X, 30.0);
+    assert_eq(ayatsuri_bend(&s, 77, &p), AYATSURI_ERR_PART, "a part that isn't there");
+    forgive(&s);
+    assert_eq(ayatsuri_unbend(&s, 77), AYATSURI_ERR_PART, "...for going back");
+    forgive(&s);
+    fl_fail_after(0);
+    var code = ayatsuri_bend(&s, AYATSURI_ALL, &p);
+    fl_fail_after(-1);
+    assert_eq(code, AYATSURI_ERR_MEMORY, "no memory");
+    forgive(&s);
+    assert_eq(same_file(&m, &file), 1, "after all of this the mesh is as it was");
+    katachi_plane(&m, "more", 1.0, 1.0);
+    assert_eq(ayatsuri_bend(&s, AYATSURI_ALL, &p), AYATSURI_ERR_MESH, "a mesh that got more vertices since");
+    ayatsuri_pose_drop(&p);
+    ayatsuri_skin_drop(&s);
+    katachi_buf_drop(&file);
+    katachi_drop(&m);
+    ayatsuri_drop(&r);
+    return verdict();
+}
+
+var r = main();
+sys_exit_group(r);

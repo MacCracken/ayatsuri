@@ -2,7 +2,7 @@
 
 **ayatsuri** (操り, Japanese: working a puppet by its strings) is a [Cyrius](https://github.com/MacCracken/cyrius) library that gives a model bones, bends its surface with them, and makes, mixes and exports its movements.
 
-> **Status: on the way to 0.1.0.** Bones and poses work ([guide](docs/guides/bones-and-a-pose.md)), and so do movements ([guide](docs/guides/movements.md)). Binding a surface to bones, and files, come next ([roadmap](docs/development/roadmap.md)). Nothing is released, and names may change.
+> **Status: on the way to 0.1.0.** Bones and poses work ([guide](docs/guides/bones-and-a-pose.md)), and so do movements ([guide](docs/guides/movements.md)), and a surface that follows the bones ([guide](docs/guides/binding-and-bending.md)). Files come next ([roadmap](docs/development/roadmap.md)). Nothing is released, and names may change.
 
 ![Five blocky figures in a row, standing on the right and ducked on the left](docs/images/riders.png)
 
@@ -36,9 +36,22 @@ ayatsuri_at(duck, 0.1, &p);                                           # the pose
 
 The [whole program](docs/examples/arm.cyr) of the arm also has [soorat](https://github.com/MacCracken/soorat) make the matrices for drawing.
 
+## Its surface
+
+A [katachi](https://github.com/MacCracken/katachi) model is a program, and so is what binds it to its bones:
+
+```cyrius
+ayatsuri_skin(&s, &r, &m);                                            # a rig and a mesh
+ayatsuri_bind(&s, sleeve, upper);                                     # the sleeve follows the upper arm,
+ayatsuri_bind_run(&s, sleeve, upper, fore, &before, &behind);         # and beyond the elbow the forearm
+ayatsuri_bend(&s, AYATSURI_ALL, &p);                                  # the mesh in this pose, for katachi to write or draw
+```
+
+This half is for making, and has a [bundle of its own](docs/adr/0004-two-bundles.md), `dist/ayatsuri-rig.cyr`.
+
 ## What it is to be
 
-A [katachi](https://github.com/MacCracken/katachi) model is a program. Its rig and its movements will be a few more lines in it, and one more call binds the surface to the bones. In a game the other half runs: which movements play, how much of each,
+A model's bones and movements go into its file with it. In a game the other half runs: which movements play, how much of each,
 and the matrices to draw with. It has a bundle of its own, without a modeler in it.
 
 ## What it promises
@@ -48,7 +61,7 @@ and the matrices to draw with. It has a bundle of its own, without a modeler in 
 - **At rest nothing moves**: a rig in its rest pose gives the model back, bit for bit.
 - **Files that others read** (to come): glTF 2.0, tried with more than one reader.
 
-The first three hold today, for bones, poses and movements. The gate checks them every time.
+The first three hold today, for bones, poses, movements and bent models. The gate checks them every time.
 
 ## Who does what
 

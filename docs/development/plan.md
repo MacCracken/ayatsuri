@@ -49,7 +49,7 @@ Checked in the sources of the local repositories on 2026-12-28.
 | A bent arm or leg from a target (IK) | sharira: two bones, and FABRIK for chains | bend directions for FABRIK, knees that only bend one way: its phase 2.3 |
 | Steps of a walk, run, trot, canter, gallop | sharira: when and where each foot is down | feet that don't slide, except in the trot: its phase 2.4 |
 | Skeletons for a body of a given mass | sharira: eight body plans | arms for the biped: it has two limbs. Names such as "knee"; they are `limb_0_lower` today |
-| A model to bend | katachi 0.1.0 | bones (out of scope there until 1.0); a public way to read a mesh (its phase 4.1) and to move a vertex, which that phase doesn't name yet (R2) |
+| A model to bend | katachi 0.1.2 | bones (out of scope there until 1.0). It can be read from outside and a vertex can be moved since 0.1.2 (R1, R2) |
 | **Which bone moves which vertex** | — | all |
 | Playing a movement from a glTF file | soorat 2.1.0: steps, straight lines and curves between keys | only the first skeleton in a file |
 | The matrices for drawing | soorat: up to 128 bones | — |
@@ -123,7 +123,7 @@ character that fades between two movements takes both for each: about 0.15 ms. *
 | G1 | The maintainer accepts §2 | met, 2026-12-28 |
 | G2 | One user agrees to use one real rig (D3) | met, 2026-12-28: cyrius-mine-cart's rider, with D3 |
 | G3 | sharira, soorat and katachi are released in Cyrius | met: 2.2.0, 2.1.0, 0.1.0 |
-| G4 | katachi can be read and moved from outside (R1, R2) | **open**: R1 is its phase 4.1, the next one on its roadmap. R2 isn't on it. Phase 1.1 needs neither; 1.2 needs R1, and 1.3 both |
+| G4 | katachi can be read and moved from outside (R1, R2) | **released** on 2026-12-29 in katachi 0.1.2, its phase 4.1. Phases 1.2 and 1.3 use them |
 
 **Priority.** The kiran port comes first, and before it raasta's audit and bridges. Nothing here blocks them. Until M7 nothing here waits for kiran.
 
@@ -177,8 +177,8 @@ Nothing has been filed. Each is checked against the target's issues first.
 
 | # | Where | Request | Needed by |
 |---|---|---|---|
-| R1 | katachi | **A public way to read a mesh**: planned already, its phase 4.1 | 1.2, and all that follows it |
-| R2 | katachi | **Move one vertex.** `katachi_move` moves whole parts. Phase 4.1 speaks of reading and choosing only, so this has to be added to it. Making the mesh anew from what was read isn't enough: the points where faces keep their own normals (`peak`) can't be set from outside | 1.3 |
+| R1 ✅ | katachi | **A public way to read a mesh**: its phase 4.1, written on 2026-12-29 (`katachi_part_vertices`, `katachi_vertex_place` and others) | 1.2, and all that follows it |
+| R2 ✅ | katachi | **Move one vertex.** `katachi_move` moves whole parts. Written with R1 as `katachi_vertex_to`; its tests read every vertex of a model and put it back, and the file has the same bytes. Making the mesh anew from what was read isn't enough: the points where faces keep their own normals (`peak`) can't be set from outside | 1.3 |
 | R3 ✅ | katachi | ~~Weights, bones and movements in its glTF writer~~ **Its writer carries numbers for every vertex, without knowing what they mean.** Decided and written on 2026-12-28, as `katachi_glb_with` in katachi 0.1.1. Animation stays out of its scope | 2.2 |
 | R4 | soorat | **Draw bent models**: hand out the weights (`JOINTS_0`, `WEIGHTS_0`) of a glTF, and a pipeline for `pbr_skinned.wgsl` | M7; also for a moving picture in `katachi-view` |
 | R5 | soorat | **Movements for more than the first skeleton** of a file: on its roadmap already | nothing yet. Until then one skeleton for each file |

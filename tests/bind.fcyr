@@ -1,0 +1,189 @@
+# bind.fcyr — random surfaces bound to random rigs with numbers that sometimes are none. Whatever is asked for, a call
+# either works or is refused with an error and changes nothing; and every vertex keeps what tests/model.cyr says of it.
+
+include "tests/model.cyr"
+
+# A random surface of one to three parts.
+fn surface(m: *KatachiMesh) {
+    for (var i = below(3); i >= 0; i = i - 1) {
+        var k = below(4);
+        if (k == 0) { tube(m, 2 + below(9), 3 + below(6)); }
+        if (k == 1) { rider(m); }
+        if (k == 2) { katachi_sphere(m, "ball", 1.0, 3 + below(9), 2 + below(6)); }
+        if (k == 3) { katachi_box(m, "box", 1.0, 2.0, 0.5); }
+    }
+    return 0;
+}
+
+# One random call on the skin: its error code.
+fn step(s: *AyatsuriSkin, m: *KatachiMesh, n): i64 {
+    var from: f64[3];
+    var to: f64[3];
+    var bones: i64[8];
+    var shares: f64[8];
+    var part = below(katachi_parts(m) + 2) - 1;
+    if (below(4) > 0) { part = 1 + below(katachi_parts(m)); }
+    if (part == 0 && below(2) == 0) { part = AYATSURI_ALL; }
+    var id = 1 + below(n);
+    var next = 1 + below(n);
+    if (below(40) == 0) { id = below(n + 3) - 1; }
+    if (below(40) == 0) { next = below(n + 3) - 1; }
+    var k = below(6);
+    if (k == 0) { return ayatsuri_bind(s, part, id); }
+    if (k < 4) {
+        for (var i = 0; i < 3; i = i + 1) {
+            from[i] = within(1.5);
+            to[i] = within(1.5);
+        }
+        if (below(8) == 0) { from[below(3)] = odd(); }
+        if (below(8) == 0) { to[below(3)] = odd(); }
+        if (below(30) == 0) { memcpy(&to, &from, 24); }
+        return ayatsuri_bind_run(s, part, id, next, &from, &to);
+    }
+    for (var i = 0; i < 8; i = i + 1) {
+        bones[i] = 1 + (id + i) % n;
+        shares[i] = f64_abs(within(1.0));
+        if (below(9) == 0) { shares[i] = odd(); }
+        if (below(30) == 0) { bones[i] = below(n + 3) - 1; }
+    }
+    return ayatsuri_bind_vertex(s, part, below(20) - 1, below(6), &bones, &shares);
+}
+
+# Says what went wrong: 1.
+fn broken(what: cstring): i64 {
+    print("fuzz: ", 6);
+    println(what);
+    return 1;
+}
+
+# A random pose of the rig: mostly one that bends the mesh, sometimes one that goes out of the world.
+fn posture(p: *AyatsuriPose, n) {
+    for (var i = below(6); i >= 0; i = i - 1) {
+        var id = 1 + below(n);
+        ayatsuri_turn_about(p, id, within(1.0), within(1.0), within(1.0), within(400.0));
+        if (below(3) == 0) { ayatsuri_move(p, id, within(2.0), within(2.0), within(2.0)); }
+        if (below(5) == 0) { ayatsuri_size(p, id, 1.5, 0.5, 1.0 + f64_abs(within(3.0))); }
+        if (below(20) == 0) { ayatsuri_move(p, id, 999999999.0, 0.0, 0.0); }
+        if (below(30) == 0) { ayatsuri_size(p, id, 1000000.0, 1000000.0, 1.0); }
+    }
+    return 0;
+}
+
+# Where all vertices of the mesh are, at `out`.
+fn places(m: *KatachiMesh, out) {
+    for (var p = 1; p <= katachi_parts(m); p = p + 1) {
+        for (var v = 0; v < katachi_part_vertices(m, p); v = v + 1) {
+            katachi_vertex_place(m, p, v, out + 24 * katachi_vertex_number(m, p, v));
+        }
+    }
+    return 0;
+}
+
+# Bends the mesh at random, straightens it, and looks after each step: 1, or 0 when a refused bend moved something, a
+# vertex got lost, or the mesh isn't what it was in the end.
+fn bends(s: *AyatsuriSkin, r: *AyatsuriRig, m: *KatachiMesh, n): i64 {
+    var size = 24 * katachi_vertices(m);
+    var still = fl_alloc(size);
+    var was = fl_alloc(size);
+    var now = fl_alloc(size);
+    var ok = 1;
+    places(m, still);
+    for (var i = 0; i < 4 && ok == 1; i = i + 1) {
+        var p: AyatsuriPose;
+        ayatsuri_pose(&p, r);
+        posture(&p, n);
+        places(m, was);
+        var part = AYATSURI_ALL;
+        if (below(3) == 0) { part = 1 + below(katachi_parts(m)); }
+        var bad = ayatsuri_bend(s, part, &p);
+        places(m, now);
+        if (bad != AYATSURI_ERR_NONE) {
+            far_off = far_off + 1;
+            ok = memeq(was, now, size);
+            forgive(s);
+        } else { bent = bent + 1; }
+        var at: *f64 = _ayatsuri_f64s(now);
+        for (var k = 0; k < 3 * katachi_vertices(m); k = k + 1) { if (!(f64_abs(at[k]) <= 1000000000.0)) { ok = 0; } }
+        if (katachi_error(m) != 0) { ok = 0; }
+        ayatsuri_pose_drop(&p);
+    }
+    ayatsuri_unbend(s, AYATSURI_ALL);
+    places(m, now);
+    if (memeq(still, now, size) == 0) { ok = 0; }
+    fl_free(still);
+    fl_free(was);
+    fl_free(now);
+    return ok;
+}
+var bent = 0;
+var far_off = 0;
+
+# Runs the rounds: 0, or 1 at the first broken promise.
+fn main(): i64 {
+    alloc_init();
+    var taken = 0;
+    var refused = 0;
+    var vertices = 0;
+    var far: f64[2];
+    far[0] = 0.0;
+    far[1] = 0.0;
+    var r: AyatsuriRig;
+    var m: KatachiMesh;
+    var s: AyatsuriSkin;
+    ayatsuri_init(&r);
+    katachi_init(&m);
+    for (var round = 0; round < 500; round = round + 1) {
+        var n = 1 + below(9);
+        chain(&r, n);
+        katachi_drop(&m);
+        surface(&m);
+        if (ayatsuri_skin(&s, &r, &m) != AYATSURI_ERR_NONE) { return broken("a skin was refused"); }
+        if (below(5) > 0) { ayatsuri_bind(&s, AYATSURI_ALL, 1); }
+        var size = katachi_vertices(&m) * sizeof(AyatsuriHold);
+        var was = fl_alloc(size);
+        var b: *AyatsuriBuf = _ayatsuri_holds(&s);
+        for (var i = below(12); i >= 0; i = i - 1) {
+            memcpy(was, b.ptr, size);
+            var bad = step(&s, &m, n);
+            if (bad != ayatsuri_skin_error(&s)) { return broken("an error wasn't noted"); }
+            if (bad == AYATSURI_ERR_NONE) {
+                taken = taken + 1;
+                continue;
+            }
+            refused = refused + 1;
+            if (memeq(was, b.ptr, size) == 0) { return broken("what was refused changed something"); }
+            forgive(&s);
+        }
+        if (wrong_holds(&s, &m, &far) != 0) { return broken("a vertex follows bones as none may"); }
+        if (!(far[0] < 0.0000000000000003 && far[1] <= 0.0000002)) { return broken("weights that don't sum to 1"); }
+        var left = 0;
+        var p, v = ayatsuri_loose_next(&s, 1, -1);
+        while (p > 0) {
+            left = left + 1;
+            p, v = ayatsuri_loose_next(&s, p, v);
+        }
+        if (left != ayatsuri_loose(&s, AYATSURI_ALL)) { return broken("loose vertices, counted in two ways"); }
+        if (bends(&s, &r, &m, n) == 0) { return broken("a bend that isn't right"); }
+        vertices = vertices + katachi_vertices(&m);
+        fl_free(was);
+        ayatsuri_skin_drop(&s);
+    }
+    katachi_drop(&m);
+    ayatsuri_drop(&r);
+    if (fl_live_count() != 0) { return broken("memory left behind"); }
+    print("fuzz: ", 6);
+    fmt_int(taken);
+    print(" bindings taken, ", 17);
+    fmt_int(refused);
+    print(" refused, ", 10);
+    fmt_int(vertices);
+    print(" vertices looked at, ", 21);
+    fmt_int(bent);
+    print(" bends, ", 8);
+    fmt_int(far_off);
+    println(" out of the world");
+    return 0;
+}
+
+var r = main();
+sys_exit_group(r);
