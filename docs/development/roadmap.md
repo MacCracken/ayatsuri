@@ -92,9 +92,8 @@ It starts when a figure needs soft skin: the rider's 20 triangles don't.
       by a second formula. That is without W3: how sharira is asked keeps clear of its gap ([note 010](../architecture/010-how-sharira-is-asked.md)). Joints keep to a range of their own, forwards and backwards, and a point out of reach is an error. A limb may have a half-turned bone in its joint.
 - [x] **4.2 Steps into a movement** (2026-12-29, [ADR 0021](../adr/0021-feet-stay-in-every-gait.md)). Keys where each foot is put down and lifted, and as many between them as it takes ([note 004](../architecture/004-what-keeps-a-foot-still.md)): 55 for each leg in a trot of 0.8 s, and a foot is never
       farther than 0.54 mm from where it was put down. The end is the beginning, bit for bit, and after ten hours it is the same. What the body does in the meantime, the legs allow for. A hand stays on a lever by the same way.
-- [ ] **4.3 sharira's bodies as rigs.** A skeleton for a body plan and a mass, with names that people use.
-  - *Done when* the skeletons of the four-legged plan and of the two-legged one stand as rigs with every bone named, for a cat's mass and a horse's, and the trot of 4.2 runs on both four-legged ones.
-  - *Waits for* 4.2. Two-legged figures have no arms until sharira gives them some (R10); then their legs are what is tested.
+- [x] **4.3 sharira's bodies as rigs** (2026-12-29, [ADR 0022](../adr/0022-shariras-bodies-stand-on-the-ground.md), [guide](../guides/steps.md)). A skeleton for two or four legs and a mass, every bone named. A cat, a horse and a person stand on the ground and do all their gaits, within a millimetre. sharira has the back of a
+      four-legged body upright and the legs of a two-legged one in the middle of its back; both are put right here. Two-legged figures have no arms until sharira gives them some (R10). The sample is a [horse](../examples/models/horse.cyr), whose finished file a reader plays that knows only the specification.
 - [x] **4.4 The other gaits** (2026-12-29, with 4.2): walk, canter and gallop, and a person's walk and run. All six keep the limit of 4.2, with 0.42 to 0.58 mm. W4 wasn't needed: sharira is told a stride with which its feet stay.
 - [ ] **Release 0.3.0**
 

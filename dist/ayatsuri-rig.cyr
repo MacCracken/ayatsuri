@@ -48,6 +48,7 @@ enum AyatsuriErrorCode {
     AYATSURI_ERR_FOLD = 30;          # a place for which the joint would bend farther than it may
     AYATSURI_ERR_CLOSE = 31;         # an end of a limb that has to stay nearer to its place than keys can keep it
     AYATSURI_ERR_GAIT = 32;          # no such gait, or one with a number out of range, or with other than its feet
+    AYATSURI_ERR_BODY = 33;          # a body on other than two or four legs, or with a mass or a height out of range
 }
 
 # The text for a code, in lower case and without a full stop.
@@ -88,6 +89,7 @@ fn ayatsuri_error_text(code): cstring {
     if (code == AYATSURI_ERR_FOLD) { return "a place is so near that the joint would bend farther than it may"; }
     if (code == AYATSURI_ERR_CLOSE) { return "it takes more than 10,000 keys a second to stay so near to a place"; }
     if (code == AYATSURI_ERR_GAIT) { return "there is no such gait, or a number of it is out of range"; }
+    if (code == AYATSURI_ERR_BODY) { return "there is no such body, or its mass or its height is out of range"; }
     return "unknown error";
 }
 
@@ -4536,6 +4538,158 @@ fn ayatsuri_steps(c: *AyatsuriClip, g: *AyatsuriGait, legs, n): i64 {
     }
     shar64_gait_drop(&steps);
     return bad;
+}
+
+# --- body.cyr ---
+
+# body.cyr — bodies of living things as rigs: a skeleton for something on two legs or on four, and the limbs for its
+# steps.
+#
+#     var legs: u8[512];                               # room for four AyatsuriLimb
+#     var pelvis = ayatsuri_body(&r, AYATSURI_FOUR_LEGS, 500.0, 1.3, &legs);           # a horse, its hips at 1.3 m
+#
+# **The body is sharira's** (ADR 0007): how many bones the back has, and how long they are. Three things are done to it
+# here (ADR 0022). Its bones get names that people use. It is put on the ground, looking along Z, with its left where X
+# is. And what sharira 2.2.0 has upright is laid down for four legs, while the legs of a body on two hang on its pelvis
+# and not in the middle of its back.
+
+enum AyatsuriBodyPlan {
+    AYATSURI_TWO_LEGS = 0;
+    AYATSURI_FOUR_LEGS = 1;
+}
+
+# The name of bone `i` of leg `leg`, both from 0, for a body on `n` legs: without its side.
+fn _ayatsuri_leg_name(n, leg, i): cstring {
+    if (n == 4 && leg < 2) {
+        if (i == 0) { return "upper arm"; }
+        if (i == 1) { return "forearm"; }
+        return "forefoot";
+    }
+    if (i == 0) { return "thigh"; }
+    if (i == 1) { return "shin"; }
+    if (n == 4) { return "hind foot"; }
+    return "foot";
+}
+
+# Writes the name of bone `i` of sharira's skeleton to `out`, room for 32 bytes. The first `trunk` bones are the pelvis,
+# the back and the head, and then there are three for each of `n` legs.
+fn _ayatsuri_body_name(i, trunk, n, out): i64 {
+    if (i == 0) { return memcpy(out, "pelvis", 7); }
+    if (i == trunk - 1) { return memcpy(out, "head", 5); }
+    if (i < trunk) {
+        memcpy(out, "spine ", 6);
+        return fmt_int_buf(i, out + 6);
+    }
+    var leg = (i - trunk) / 3;
+    var what = _ayatsuri_leg_name(n, leg, (i - trunk) % 3);
+    var at = 5;
+    memcpy(out, "left ", 5);
+    if (leg % 2 == 1) {
+        memcpy(out, "right ", 6);
+        at = 6;
+    }
+    return memcpy(out + at, what, strlen(what) + 1);
+}
+
+# Adds the bones of `s`, `by` times as large, for a body on `n` legs. Its place at the pelvis is `up` and `back`: the
+# number of the pelvis, or 0 with an error of the rig.
+fn _ayatsuri_body_bones(r: *AyatsuriRig, s: *Shar64Skeleton, n, by: f64, up: f64, back: f64, legs): i64 {
+    var places: f64[384];
+    var ids: i64[128];
+    var count = shar64_skeleton_bone_count(s);
+    var trunk = count - 3 * n;
+    for (var i = 0; i < count; i = i + 1) {
+        var b: *Shar64Bone = shar64_skeleton_bone_at(s, i);
+        var way: *Shar64Vec3 = _shar64_bone_local_position_at(b);
+        var above = b.parent;
+        if (n == 2 && i >= trunk && above < trunk) { above = 0; }        # sharira has it in the middle of the back
+        var parent = 0;
+        var x: f64 = 0.0;
+        var y: f64 = up;
+        var z: f64 = back;
+        if (above >= 0) {
+            parent = ids[above];
+            x = places[3 * above] - by * way.x;      # its left is where X is less
+            y = places[3 * above + 1];
+            z = places[3 * above + 2];
+            if (n == 4 && i < trunk) { z = z + by * way.y; } else { y = y + by * way.y; }
+        }
+        var name: u8[32];
+        _ayatsuri_body_name(i, trunk, n, &name);
+        places[3 * i] = x;
+        places[3 * i + 1] = y;
+        places[3 * i + 2] = z;
+        ids[i] = ayatsuri_bone(r, &name, parent, x, y, z);
+    }
+    for (var i = 0; i < n; i = i + 1) {
+        var l: *AyatsuriLimb = _ayatsuri_leg_at(legs, i);
+        var side: f64 = 1.0;                         # a knee points ahead, an elbow back
+        if (n == 4 && i < 2) { side = -1.0; }
+        ayatsuri_limb(l, r, ids[trunk + 3 * i], ids[trunk + 3 * i + 2], 0.0, 0.0, side);
+        ayatsuri_limb_range(l, 0.0, SHAR64_JOINT_HUMAN_KNEE_LIMITS_MAX_DEG);
+        ayatsuri_limb_level(l);
+    }
+    if (r.error != AYATSURI_ERR_NONE) { return 0; }
+    return ids[0];
+}
+
+# Adds the skeleton of a mammal of `mass` kilograms to the rig: its pelvis, or 0 when the rig has an error. It stands on
+# the ground with straight legs, in the middle between its feet, and looks along Z. hip: how high the legs begin, in
+# metres, or 0 for what sharira says for this mass, which is a lot: 2.3 m for a horse of 500 kg.
+#
+# legs: room for 2 or 4 AyatsuriLimb, which are made here in the order that ayatsuri_steps wants, with feet that stay
+# level. The bones are called "pelvis", "spine 1" and on, and "head"; "left thigh", "left shin" and "left foot"; and on
+# four legs "left upper arm", "left forearm", "left forefoot" and "left hind foot"; and the same on the right.
+fn ayatsuri_body(r: *AyatsuriRig, plan, mass: f64, hip: f64, legs): i64 {
+    if (r.error != AYATSURI_ERR_NONE) { return 0; }
+    var kind = SHAR_BODY_PLAN_BIPEDAL;
+    if (plan == AYATSURI_FOUR_LEGS) { kind = SHAR_BODY_PLAN_QUADRUPED; }
+    if ((plan != AYATSURI_TWO_LEGS && plan != AYATSURI_FOUR_LEGS) || !(mass >= 0.001 && mass <= 1000000.0)
+      || !(hip == 0.0 || (hip >= 0.001 && hip <= 1000.0))) {
+        _ayatsuri_blame(r, AYATSURI_ERR_BODY, 0, 0);
+        return 0;
+    }
+    var like: Shar64AllometricParams;
+    var s: Shar64Skeleton;
+    shar64_allometric_params_mammalian(&like);
+    var t, e = shar64_allometric_skeleton(&s, mass, kind, &like);
+    if (t == Err) {
+        _ayatsuri_blame(r, AYATSURI_ERR_MEMORY, 0, 0);
+        return 0;
+    }
+    var n = shar_body_plan_limb_count(kind);
+    # The first leg: its bones are as long as the way from the hip to the ground, and it begins below the back.
+    var first = shar64_skeleton_bone_count(&s) - 3 * n;
+    var upper: *Shar64Bone = shar64_skeleton_bone_at(&s, first);
+    var lower: *Shar64Bone = shar64_skeleton_bone_at(&s, first + 1);
+    var foot: *Shar64Bone = shar64_skeleton_bone_at(&s, first + 2);
+    var high: f64 = upper.length + lower.length + foot.length;
+    var below: *Shar64Vec3 = _shar64_bone_local_position_at(upper);
+    var by: f64 = 1.0;
+    if (hip != 0.0) { by = hip / high; }
+    # On four legs those in front hang on another bone of the back: half of the way to it lies behind the middle.
+    var back: f64 = 0.0;
+    if (n == 4) {
+        var i = upper.parent;
+        while (i > 0) {
+            var b: *Shar64Bone = shar64_skeleton_bone_at(&s, i);
+            var way: *Shar64Vec3 = _shar64_bone_local_position_at(b);
+            back = back - by * way.y / 2.0;
+            i = b.parent;
+        }
+    }
+    var pelvis = _ayatsuri_body_bones(r, &s, n, by, by * (high - below.y), back, legs);
+    shar64_skeleton_drop(&s);
+    return pelvis;
+}
+
+# How high above y = 0 the limb begins at rest, in metres: what ayatsuri_gait asks for.
+#must_use
+fn ayatsuri_limb_high(l: *AyatsuriLimb): f64 {
+    var at: f64[3];
+    at[1] = 0.0;
+    if (_ayatsuri_limb_of(l, l.rig) == 1) { _ayatsuri_rest(l.rig, l.upper, &at); }
+    return at[1];
 }
 
 # --- glb.cyr ---

@@ -40,6 +40,7 @@ enum AyatsuriErrorCode {
     AYATSURI_ERR_FOLD = 30;          # a place for which the joint would bend farther than it may
     AYATSURI_ERR_CLOSE = 31;         # an end of a limb that has to stay nearer to its place than keys can keep it
     AYATSURI_ERR_GAIT = 32;          # no such gait, or one with a number out of range, or with other than its feet
+    AYATSURI_ERR_BODY = 33;          # a body on other than two or four legs, or with a mass or a height out of range
 }
 
 # The text for a code, in lower case and without a full stop.
@@ -80,5 +81,6 @@ fn ayatsuri_error_text(code): cstring {
     if (code == AYATSURI_ERR_FOLD) { return "a place is so near that the joint would bend farther than it may"; }
     if (code == AYATSURI_ERR_CLOSE) { return "it takes more than 10,000 keys a second to stay so near to a place"; }
     if (code == AYATSURI_ERR_GAIT) { return "there is no such gait, or a number of it is out of range"; }
+    if (code == AYATSURI_ERR_BODY) { return "there is no such body, or its mass or its height is out of range"; }
     return "unknown error";
 }

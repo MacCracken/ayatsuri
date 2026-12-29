@@ -20,6 +20,7 @@ The methods that ayatsuri's code will follow, and those that its probes follow a
 | The bend of a limb of two bones | sharira's `shar64_solve_two_bone`, and the law of cosines; which way its bones turn, is ours ([ADR 0020](adr/0020-a-joint-has-one-side.md)) | 4.1 |
 | From a matrix to a quaternion | Shepperd, *Quaternion from Rotation Matrix*, Journal of Guidance and Control 1(3), 1978 | 4.1 |
 | When and where a foot is down, in six gaits | sharira 2.2.0; that its feet stay, by what it is told ([ADR 0021](adr/0021-feet-stay-in-every-gait.md)) | 4.2, 4.4 |
+| Skeletons for a body of a given mass | sharira 2.2.0, whose lengths go with mass^0.33; how they stand is ours ([ADR 0022](adr/0022-shariras-bodies-stand-on-the-ground.md)) | 4.3 |
 | Steps for a figure of another size | Alexander and Jayes, *A Dynamic Similarity Hypothesis for the Gaits of Quadrupedal Mammals*, Journal of Zoology 201(1), 1983 (only what others say of it was read) | 4.2 |
 | Whether that fits a horse with hips at 1.2 m | Griffin, Kram, Wickler and Hoyt, *Biomechanical and Energetic Determinants of the Walk–Trot Transition in Horses*, Journal of Experimental Biology 207(24), 2004 (the abstract) | 4.2 |
 | The middle of several turns | Markley, Cheng, Crassidis and Oshman, *Averaging Quaternions*, Journal of Guidance, Control, and Dynamics 30(4), 2007 | 5.1 |

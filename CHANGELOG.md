@@ -9,6 +9,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   half-turned bone in the joint belongs to it. A foot stays level (`ayatsuri_limb_level`, `ayatsuri_level`).
 - **Steps** (`ayatsuri_gait`, `ayatsuri_steps`): walk and run on two legs, and walk, trot, canter and gallop on four, for figures of any size. A foot that is down is within 0.6 mm of where it was put, and the movement gets as many keys as that takes
   ([ADR 0021](docs/adr/0021-feet-stay-in-every-gait.md)). How far the body has to go down for it (`ayatsuri_gait_low`), and how fast the figure goes (`ayatsuri_steps_speed`).
+- **Bodies** (`ayatsuri_body`): the skeleton of a mammal on two or four legs for a mass, from sharira, with names, on the ground and as tall as it is told, and with the limbs for its steps ([ADR 0022](docs/adr/0022-shariras-bodies-stand-on-the-ground.md)).
+- **A horse as a sample** ([horse.cyr](docs/examples/models/horse.cyr)) that walks, trots, canters and gallops, and a [guide](docs/guides/steps.md).
 - **A hand that stays where it is** while the body moves (`ayatsuri_hold`), within a distance that is asked for.
 
 ### Changed
