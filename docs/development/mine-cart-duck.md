@@ -2,6 +2,8 @@
 
 The change to the game that phase 1.4 made in a copy of cyrius-mine-cart 0.4.0 (`23bfd6a`) on 2026-12-29: [mine-cart-duck.patch](mine-cart-duck.patch). The game itself is the maintainer's to open.
 
+**It is in the game** since the same day, as its commit `bf609f7`, but without the six programs that have to be built again, so its CI fails until they are. Its roadmap says how.
+
 ```sh
 git -C ../cyrius-mine-cart apply "$PWD/docs/development/mine-cart-duck.patch"
 ```

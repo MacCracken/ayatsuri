@@ -18,7 +18,7 @@
 - **Phase 2.2 is done**: the model with its bones and movements as a glTF file ([guide](../guides/files.md)).
 - **Phase 2.3 is done**: soorat reads the files back to the last bit, and Blender plays them. It drops the slopes of soft keys, so there is a way to save for it ([ADR 0016](../adr/0016-straight-keys-for-those-who-need-them.md)).
 - **Phase 2.1b is done**: `build`, `pose` and `film` as commands of a model ([guide](../guides/a-model-with-commands.md)).
-- **Phase 1.4 is done** here: the [cart](../examples/models/cart.cyr) whose rider ducks, and its table for cyrius-mine-cart. The change to the game was tried in a copy and is [ready as a patch](mine-cart-duck.md).
+- **Phase 1.4 is done** here: the [cart](../examples/models/cart.cyr) whose rider ducks, and its table for cyrius-mine-cart. The change to the game is [a patch](mine-cart-duck.md), and it is in the game since 2026-12-29 (its `bf609f7`).
 - **0.1.0 is released.** It was tried from GitHub in two fresh projects, a game and a model.
 - **0.2.0, soft skin, is released** ([guide](../guides/soft-skin.md)). It was tried from GitHub in two fresh projects, a game and a model, on all three targets. A surface follows its bones by its shape ([note 005](../architecture/005-weights-are-solved-at-once.md)), and four of them at most, without a tear ([ADR 0017](../adr/0017-less-the-fifth-and-the-rest-by-squares.md)). What lies on it follows the same bones ([ADR 0018](../adr/0018-what-lies-on-a-body-is-bound-like-it.md)). `check` names four mistakes of a rig ([ADR 0019](../adr/0019-what-is-wrong-with-a-rig.md)). An arm in one skin bends by 120° at elbow and wrist. A whole figure can't be made with katachi yet; the tests have one of their own.
 - **0.3.0, movement by rules, is released** ([guide](../guides/steps.md)). It was tried from GitHub in two fresh projects, a game and a model, on all three targets. A hand or a foot goes to a place, and its joint bends to one side ([ADR 0020](../adr/0020-a-joint-has-one-side.md)). Feet stay where they are put down in all six gaits, and a hand stays on a lever ([ADR 0021](../adr/0021-feet-stay-in-every-gait.md)).
@@ -60,4 +60,4 @@ the [notes](../architecture/README.md).
 
 ## Users
 
-cyrius-mine-cart, once its [patch](mine-cart-duck.md) is in ([ADR 0002](../adr/0002-the-rider-first.md)). It holds the written table and doesn't depend on ayatsuri.
+cyrius-mine-cart, since its [patch](mine-cart-duck.md) is in ([ADR 0002](../adr/0002-the-rider-first.md)). It holds the written table and doesn't depend on ayatsuri.
