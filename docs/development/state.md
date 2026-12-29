@@ -7,7 +7,7 @@
 
 ## Version
 
-`VERSION` says **0.1.0**, which is not released. It comes after M2 ([roadmap](roadmap.md)).
+**0.1.0**, complete on 2026-12-29. The tag is the maintainer's.
 
 ## Where it stands
 
@@ -18,7 +18,8 @@
 - **Phase 2.2 is done**: the model with its bones and movements as a glTF file ([guide](../guides/files.md)).
 - **Phase 2.3 is done**: soorat reads the files back to the last bit, and Blender plays them. It drops the slopes of soft keys, so there is a way to save for it ([ADR 0016](../adr/0016-straight-keys-for-those-who-need-them.md)).
 - **Phase 2.1b is done**: `build`, `pose` and `film` as commands of a model ([guide](../guides/a-model-with-commands.md)).
-- **Next**: the rider in the game (1.4). The rider (1.4) also needs work in katachi's example and in cyrius-mine-cart, which are the maintainer's to open.
+- **Phase 1.4 is done** here: the [cart](../examples/models/cart.cyr) whose rider ducks, and its table for cyrius-mine-cart. The change to the game was tried in a copy and is [ready as a patch](mine-cart-duck.md).
+- **0.1.0 is complete** and can be tagged. After it comes 0.2.0, soft skin ([roadmap](roadmap.md#020--soft-skin)). 0.4.0, mixing, could also come first.
 - **Decided on 2026-12-28**: katachi's writer carries the numbers of bones and weights ([ADR 0010](../adr/0010-katachi-carries-the-numbers.md)). It is in katachi since 0.1.1, and so in the 0.1.2 that the second bundle takes.
 - **Open, for the maintainer**: does kiran's `AnimNode::once`, which plays for ever, go into its port plan as a conflict ([R7](plan.md#5-requests-to-other-projects))?
 
@@ -53,4 +54,4 @@ the [notes](../architecture/README.md).
 
 ## Users
 
-None yet. cyrius-mine-cart is to be the first ([ADR 0002](../adr/0002-the-rider-first.md)).
+cyrius-mine-cart, once its [patch](mine-cart-duck.md) is in ([ADR 0002](../adr/0002-the-rider-first.md)). It holds the written table and doesn't depend on ayatsuri.

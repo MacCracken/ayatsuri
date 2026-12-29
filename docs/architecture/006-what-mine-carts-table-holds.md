@@ -11,4 +11,5 @@ Measured with katachi 0.1.0 and its cart (`scripts/probes/src/poses.cyr`), and r
 - **The rig gives the game's own rows.** With the chest 0 and 52 cm down, the table is the one in the game, to the last row. But only when **the crown goes down by 56 cm**: the ducked rider's helmet is 4 cm lower
   against its shoulders than the standing one's. The game checks that height.
 - **mine-cart's check has room for 7 parts**, which means 5 riders (`tall: i64[8]` in `mc_cart_model_ok`), and asks for parts called `rider` and `ducked`. More riders need a change there.
+- **Five riders are what the game got** in phase 1.4 ([the change](../development/mine-cart-duck.md)): four steps down fit its check as it is, and 14 would need more room there.
 - **A log holds a hash of its last picture**, so recorded rides need a new revision (`RP_SIM_REV`).

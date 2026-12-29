@@ -9,7 +9,7 @@ this, and nothing here blocks it.
 | Release | Theme | Milestone | State |
 |---|---|---|---|
 | — | Preparation | M0 | done 2026-12-28 |
-| **0.1.0** | A rig, and movements in a file | M1 and M2 | 1.1 and 2.1 done 2026-12-29 |
+| **0.1.0** | A rig, and movements in a file | M1 and M2 | ready 2026-12-29 |
 | **0.2.0** | Soft skin | M3 | |
 | **0.3.0** | Movement by rules | M4 | |
 | **0.4.0** | Mixing | M5 | |
@@ -49,10 +49,8 @@ the maintainer's choice.
       at most four bones, the largest first; their weights sum to 1 within 2.2e-16, and within 4.1e-8 in f32, where glTF's validator allows 2e-7 for each. Weights are within 3.4e-16 of exact fractions. A vertex without a bone is counted and named.
 - [x] **1.3 A posed model** (2026-12-29). The mesh bent in f64, as a plain katachi mesh ([ADR 0014](../adr/0014-a-skin-bends-its-own-mesh.md)). At rest nine parts of every kind give the same file, byte for byte. The tube, bent by 90°, has every corner within 1.2e-16 m of its
       formula and 341/360 of its volume, which was worked out by hand; katachi's `check` finds nothing, and the file is the same on three targets.
-- [ ] **1.4 The rider.** Three bones in katachi's `examples/cart.cyr`, and mine-cart draws the picture that belongs to the tick of the crouch. The numbers are in [note 006](../architecture/006-what-mine-carts-table-holds.md): the crown goes down
-  by 56 cm and the chest by 52, and 24 riders fit.
-  - *Done when* the rig's two old poses give the game's present rows, to the last one; the new table has at least four riders and at most 38 triangles that face the viewer at once; `mine-cart --check` passes; and a beam hits at the same ticks as before.
-  - *Waits for* work in katachi's example and in cyrius-mine-cart: its check of heights holds five riders (R9), and recorded rides need a new revision. Both are the maintainer's repositories to open.
+- [x] **1.4 The rider** (2026-12-29). The cart of cyrius-mine-cart as a [model](../examples/models/cart.cyr) with four bones and one movement. Its two ends give the table that the game has, byte for byte; with five riders it has 128 rows, of which 38 face the viewer at once at most.
+      In a copy of the game `mine-cart --check` passes, and 168 beams hit at the same ticks as before. The change to the game is [ready as a patch](mine-cart-duck.md); applying it is the maintainer's.
 - [x] **2.1 Keys and easing** (2026-12-29, ahead of 1.2). Movements of keys, with five easings that glTF can hold ([guide](../guides/movements.md), [ADR 0012](../adr/0012-a-movement-is-what-gltf-can-hold.md)). At a key a movement gives the key, bit for bit.
       Between them even and held tracks give the nearest f32 of the specification's formulas, and soft ones are within 1 ulp of the largest key, by a second calculation in 60 digits. soorat's own player gives the same joints, bit for bit.
 - [x] **2.1b Pictures of a movement** (2026-12-29). `pose` and `film` as commands of a model, and `build` with its bones ([guide](../guides/a-model-with-commands.md)). Six pictures of the rider's duck, as plain models, have the same bytes on three targets, and the first and

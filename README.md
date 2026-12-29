@@ -2,12 +2,30 @@
 
 **ayatsuri** (操り, Japanese: working a puppet by its strings) is a [Cyrius](https://github.com/MacCracken/cyrius) library that gives a model bones, bends its surface with them, and makes, mixes and exports its movements.
 
-> **Status: on the way to 0.1.0.** Bones and poses work ([guide](docs/guides/bones-and-a-pose.md)), and so do movements ([guide](docs/guides/movements.md)), and a surface that follows the bones ([guide](docs/guides/binding-and-bending.md)). All of it goes into a glTF file ([guide](docs/guides/files.md)). Pictures of a movement and the first game come next ([roadmap](docs/development/roadmap.md)). Nothing is released, and names may change.
+> **Status: 0.1.0.** A rig with movements, bound to a [katachi](https://github.com/MacCracken/katachi) model, as pictures, as a glTF file with bones, and for playing in a game. Weights that come by themselves, reaching, steps and mixing are to come ([roadmap](docs/development/roadmap.md)).
+> Until 1.0.0 names may change.
 
 ![Five blocky figures in a row, standing on the right and ducked on the left](docs/images/riders.png)
 
-*Five riders from one rig of three bones, by a throwaway program, drawn by [katachi](https://github.com/MacCracken/katachi)'s viewer. The outermost two are those that cyrius-mine-cart has in its table today, to the last row. In the first
-release the game gets the ones in between.*
+*Five moments of one movement: a rider who ducks, drawn by katachi's viewer. The outermost two are the riders that cyrius-mine-cart had in its table before, to the last row. The [model](docs/examples/models/cart.cyr) also makes the ones in between.*
+
+## Getting it
+
+A game that plays movements takes the first bundle and soorat's core. In `cyrius.cyml`, then `cyrius deps`:
+
+```toml
+[deps.soorat]
+git = "https://github.com/MacCracken/soorat.git"
+tag = "2.1.0"
+modules = ["dist/soorat.cyr"]
+
+[deps.ayatsuri]
+git = "https://github.com/MacCracken/ayatsuri.git"
+tag = "0.1.0"
+modules = ["dist/ayatsuri.cyr"]
+```
+
+A program that makes models takes `dist/ayatsuri-rig.cyr` in place of `dist/ayatsuri.cyr`, and in front of it hisab 3.6.0 (`dist/hisab.cyr`) and katachi 0.1.2 (`dist/katachi.cyr`). [Getting started](docs/guides/getting-started.md#in-a-project) has both manifests whole.
 
 ## An arm
 
@@ -86,7 +104,7 @@ The gate checks all four every time. In Blender 5.3 a movement plays as it was w
 ## Build
 
 ```sh
-cyrius deps
+cyrius deps --features rig
 cyrius build programs/smoke.cyr build/ayatsuri-smoke
 cyrius test
 bash scripts/gates.sh       # everything CI runs, on three targets

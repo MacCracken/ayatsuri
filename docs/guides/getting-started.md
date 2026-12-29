@@ -14,6 +14,53 @@ blender -b --factory-startup -P scripts/blender.py -- build/gates/files/elf     
 The gate runs on x86_64, aarch64 (qemu-aarch64) and Windows (wine). It needs python3 with numpy, and Khronos's [glTF validator](https://github.com/KhronosGroup/glTF-Validator/releases) on the PATH or in `$GLTF_VALIDATOR`. At home what
 is missing is skipped by name; in CI it is a failure.
 
+## In a project
+
+A game, `cyrius.cyml`:
+
+```toml
+[deps]
+stdlib = ["string", "fmt", "alloc", "io", "vec", "str", "syscalls", "math", "ganita", "freelist", "sakshi", "fnptr", "result", "tagged"]
+
+[deps.soorat]
+git = "https://github.com/MacCracken/soorat.git"
+tag = "2.1.0"
+modules = ["dist/soorat.cyr"]
+
+[deps.ayatsuri]
+git = "https://github.com/MacCracken/ayatsuri.git"
+tag = "0.1.0"
+modules = ["dist/ayatsuri.cyr"]
+```
+
+A model with bones takes the second bundle, which has all of the first in it, and hisab and katachi in front of it:
+
+```toml
+[deps]
+stdlib = ["string", "fmt", "alloc", "io", "vec", "str", "syscalls", "math", "ganita", "freelist", "sakshi", "fnptr", "result", "tagged",
+    "float_text", "args", "sort"]
+
+[deps.soorat]
+git = "https://github.com/MacCracken/soorat.git"
+tag = "2.1.0"
+modules = ["dist/soorat.cyr"]
+
+[deps.hisab]
+git = "https://github.com/MacCracken/hisab.git"
+tag = "3.6.0"
+modules = ["dist/hisab.cyr"]
+
+[deps.katachi]
+git = "https://github.com/MacCracken/katachi.git"
+tag = "0.1.2"
+modules = ["dist/katachi.cyr"]
+
+[deps.ayatsuri]
+git = "https://github.com/MacCracken/ayatsuri.git"
+tag = "0.1.0"
+modules = ["dist/ayatsuri-rig.cyr"]
+```
+
 ## Layout
 
 - `src/` — the library. `src/lib.cyr` names the modules of the first bundle in the order of `[lib]` in `cyrius.cyml`, and `src/rig.cyr` those of the second in the order of `[lib.rig]`; the gate checks that they agree
