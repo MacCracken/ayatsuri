@@ -7,7 +7,7 @@
 
 ## Version
 
-**0.4.0**, ready for release. The last release is 0.3.0, of 2026-12-29.
+**0.4.0**, released on 2026-12-29.
 
 ## Where it stands
 
@@ -23,7 +23,7 @@
 - **0.2.0, soft skin, is released** ([guide](../guides/soft-skin.md)). It was tried from GitHub in two fresh projects, a game and a model, on all three targets. A surface follows its bones by its shape ([note 005](../architecture/005-weights-are-solved-at-once.md)), and four of them at most, without a tear ([ADR 0017](../adr/0017-less-the-fifth-and-the-rest-by-squares.md)). What lies on it follows the same bones ([ADR 0018](../adr/0018-what-lies-on-a-body-is-bound-like-it.md)). `check` names four mistakes of a rig ([ADR 0019](../adr/0019-what-is-wrong-with-a-rig.md)). An arm in one skin bends by 120° at elbow and wrist. A whole figure can't be made with katachi yet; the tests have one of their own.
 - **0.3.0, movement by rules, is released** ([guide](../guides/steps.md)). It was tried from GitHub in two fresh projects, a game and a model, on all three targets. A hand or a foot goes to a place, and its joint bends to one side ([ADR 0020](../adr/0020-a-joint-has-one-side.md)). Feet stay where they are put down in all six gaits, and a hand stays on a lever ([ADR 0021](../adr/0021-feet-stay-in-every-gait.md)).
   sharira's bodies stand as rigs ([ADR 0022](../adr/0022-shariras-bodies-stand-on-the-ground.md)). It was to wait for sharira's 2.3 and 2.4 in part, and doesn't: how sharira 2.2.0 is asked makes up for both.
-- **0.4.0, mixing, is ready** ([guide](../guides/mixing.md)). Several movements by weight, over a part of the body and on top ([ADR 0023](../adr/0023-the-middle-of-turns-is-even.md)); fades that play only the new movement ([ADR 0024](../adr/0024-a-fade-plays-one-movement.md)); time that doesn't drift, marks, movements in step, and where a figure is led
+- **0.4.0, mixing, is released** ([guide](../guides/mixing.md)). It was tried from GitHub in two fresh projects, a game and a model, on all three targets. Several movements by weight, over a part of the body and on top ([ADR 0023](../adr/0023-the-middle-of-turns-is-even.md)); fades that play only the new movement ([ADR 0024](../adr/0024-a-fade-plays-one-movement.md)); time that doesn't drift, marks, movements in step, and where a figure is led
   ([ADR 0025](../adr/0025-time-is-a-long-sum-and-steps-lie-between-marks.md)). All of it is in the bundle for games.
 - **Next** is 0.5.0, ready for the frontend, which waits for a decision that katachi, hada and ayatsuri share (W5), and 0.6.0, in the engine, which waits for kiran's port ([roadmap](roadmap.md)).
 - **Decided on 2026-12-28**: katachi's writer carries the numbers of bones and weights ([ADR 0010](../adr/0010-katachi-carries-the-numbers.md)). It is in katachi since 0.1.1, and so in the 0.1.2 that the second bundle takes.
@@ -35,7 +35,7 @@
 
 ## Tests
 
-- **Of the library**: twenty-three suites with 1,117 checks, on x86_64, aarch64 (qemu) and Windows (wine), and with checked array bounds. What they measure, 150 numbers, the bytes of four files among them, is the same on all of them to the last digit
+- **Of the library**: twenty-three suites with 1,117 checks, on x86_64, aarch64 and Windows (wine), and with checked array bounds. What they measure, 150 numbers, the bytes of four files among them, is the same on all of them to the last digit
 - a second calculation in 60 digits for poses and for movements, and in exact fractions for weights, `tests/reference/`, whose tables of expected values the gate checks
 - a second calculation in 60 digits for limbs that reach, which finds their bend by halving and turns nothing by quaternions
 - a second calculation in 45 digits for poses that are mixed and for poses in a fade, which has turns as matrices and no polynomials that are given
@@ -45,8 +45,9 @@
 - 16 models with bones and movements as files, a figure with belt and helmet among them: the same bytes on all three targets, no error and no warning from Khronos's validator, read back by soorat to the last bit, and played by a program that knows only the specification. The same models with straight keys, for Blender. What Blender 5.3.1 makes of all of them is looked at by hand, with `scripts/blender.py`. That was done for 0.1.0 and not again since, as the code that writes files is the same to the last letter
 - the commands of a model, by way of the cart: its files are the same on all three targets, 21 wrong command lines are refused, what `check` says of a sleeve with each of five mistakes is what it has to say, and a second program draws five riders from 20 places without a wrong pixel
 - four examples, the arm, a horse and a person with the output they must print. The horse's file is played by a program that knows only the specification, and its feet stand still there within 0.52 mm, in four gaits
-- **Of what the plan rests on**: four probes, on x86_64, aarch64 (qemu) and Windows (wine), with the same findings and the same 11 files on all three; three second calculations in Python; Khronos's validator and soorat on the files with bones.
-- `bash scripts/gates.sh` runs all of it in about a minute, or in two when the machine is busy. In CI a missing target or tool is a failure, not a skipped part. CI passes: for 0.3.0 on GitHub
+- **Of what the plan rests on**: four probes, on x86_64, aarch64 and Windows (wine), with the same findings and the same 11 files on all three; three second calculations in Python; Khronos's validator and soorat on the files with bones.
+- `bash scripts/gates.sh` runs all of it in about two minutes, most of which is qemu. In CI a missing target or tool is a failure, not a skipped part. CI passes: for 0.4.0 on GitHub
+- **On a real aarch64**: until 2026-12-29 that target was qemu alone. Then the whole section `aarch64` ran on a Raspberry Pi with the toolchain for it: 1,117 checks, and all 150 numbers and 106 files as on x86_64, to the last bit. Since then CI has a machine of that kind
 
 ## Speed
 

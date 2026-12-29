@@ -12,7 +12,7 @@ this, and nothing here blocks it.
 | **0.1.0** | A rig, and movements in a file | M1 and M2 | released 2026-12-29 |
 | **0.2.0** | Soft skin | M3 | released 2026-12-29 |
 | **0.3.0** | Movement by rules | M4 | released 2026-12-29 |
-| **0.4.0** | Mixing | M5 | ready 2026-12-29 |
+| **0.4.0** | Mixing | M5 | released 2026-12-29 |
 | **0.5.0** | Ready for the frontend | M6, ayatsuri's half | |
 | **0.6.0** | In the engine | M7 | after kiran's port |
 | **0.9.0** | Hardening | | |
@@ -114,7 +114,7 @@ For games, so all of it is in the first bundle, which has no katachi in it.
 - [x] **A person who walks, runs and waves** (2026-12-29), the goal of this release. A second player in Python reads the three movements from the finished file and plays them by these rules in 45 digits: 72 poses agree within 1.3e-7, and all 13 feet come down in the same ticks.
 - [x] **5.7 What it costs** (2026-12-29, `tests/go.bcyr`). A figure of 64 bones takes 54 µs in a tick with one movement, soorat's joints included, and 72 µs in a fade. soorat's part alone, one movement and the matrices for drawing, takes 72 µs beside it. A hundred figures that all fade take 7.2 ms, and with matrices about 10, of a frame's 16.7. Nothing is
       allocated from tick to tick, nor when a fade begins.
-- [ ] **Release 0.4.0**: everything is ready, tried through a tag in a clone. It waits for the maintainer to push and tag it
+- [x] **Release 0.4.0** (2026-12-29)
 
 ## 0.5.0 — Ready for the frontend
 

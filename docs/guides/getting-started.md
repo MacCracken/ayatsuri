@@ -5,14 +5,18 @@ How to use the library is in [bones and a pose](bones-and-a-pose.md), [movements
 ```sh
 cyrius deps --features rig                             # resolve the dependencies, with katachi and sharira for the second bundle
 cyrius test                                            # the suites on this machine
-bash scripts/gates.sh                                  # everything, on three targets, in about a minute
-bash scripts/gates.sh hygiene probes                   # some parts of it
+bash scripts/gates.sh                                  # everything, on three targets, in about two minutes
+bash scripts/gates.sh sources x86_64                   # some sections of it: also checked, aarch64, windows and same
+bash scripts/gates.sh hygiene suites                   # some parts
 bash scripts/probes/run.sh                             # what the plan rests on, on this machine
 blender -b --factory-startup -P scripts/blender.py -- build/gates/files/elf        # what Blender makes of the files, by hand
 ```
 
-The gate runs on x86_64, aarch64 (qemu-aarch64) and Windows (wine). It needs python3 with numpy, and Khronos's [glTF validator](https://github.com/KhronosGroup/glTF-Validator/releases) on the PATH or in `$GLTF_VALIDATOR`. At home what
+The gate runs on x86_64, aarch64 (qemu-aarch64, or as it is on such a machine) and Windows (wine). It needs python3 with numpy, and Khronos's [glTF validator](https://github.com/KhronosGroup/glTF-Validator/releases) on the PATH or in `$GLTF_VALIDATOR`. At home what
 is missing is skipped by name; in CI it is a failure.
+
+**On GitHub** each section has a machine of its own, and all of them run at the same time: `sources`, `x86_64`, `checked` for array bounds and fuzzers, `aarch64` on a real one, and `windows`. What each of them measured and wrote goes to a last job, `same`, which compares it to the last digit. A release looks first whether the version is the
+tag's, and whether CI has passed the commit on main. If it has, nothing is tested a second time.
 
 ## In a project
 

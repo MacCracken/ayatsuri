@@ -1,54 +1,88 @@
 #!/usr/bin/env bash
-# gates.sh — every check there is. CI runs this script whole.
+# gates.sh — every check there is. CI runs this script, a section on a machine.
 #
 #   bash scripts/gates.sh                  # everything; logs in build/gates/
-#   bash scripts/gates.sh hygiene elf      # some parts
+#   bash scripts/gates.sh x86_64           # a section
+#   bash scripts/gates.sh hygiene suites   # some parts
 #
-# The parts run at the same time: hygiene, elf, bounds, aarch64, pe and fuzz look at the library, files at what it writes
-# (the models of tests/files.cyr: the same bytes on every target, Khronos's validator, soorat, and a reader that knows
-# only the specification), and probes, probes-aarch64 and probes-pe find again what M0 found (scripts/probes/run.sh). It needs qemu-aarch64 and wine for the
-# other targets, python3 with numpy for the second calculations, and Khronos's gltf_validator, on the PATH or in
-# $GLTF_VALIDATOR. At home what is missing is skipped by name; with $CI set, as on GitHub, that is a failure.
+# The sections, each of which stands alone:
 #
-# After them, `same` compares what the suites measured on each target, to the last digit (ADR 0008).
+#   sources    hygiene: format, comments, links, examples, dist/, and the tables of expected values
+#   x86_64     suites, files, probes
+#   checked    bounds, fuzz: x86_64 once more with checked arrays, and the fuzzers with poisoned memory
+#   aarch64    suites-aarch64, files-aarch64, probes-aarch64: as they are on a machine of that kind, by qemu elsewhere
+#   windows    suites-windows, files-windows, probes-windows: by wine
+#   same       every number that the suites measured, and every file that the models wrote, is the same on each target
+#              to the last digit (ADR 0008). On its own it compares what is in build/gates/same
+#
+# The parts of all sections run at the same time. `files` is what the library writes: the models of tests/files.cyr and
+# of docs/examples/models, with Khronos's validator, soorat, and readers that know only the specification. `probes` find
+# again what M0 found (scripts/probes/run.sh). It needs qemu-aarch64 and wine for the other targets, python3 with numpy
+# for the second calculations, and Khronos's gltf_validator, on the PATH or in $GLTF_VALIDATOR. At home what is missing
+# is skipped by name; with $CI set, as on GitHub, that is a failure. $CORES says how many programs of a part run at the
+# same time, when that is to be other than the number of processors.
 set -u
 cd "$(dirname "$0")/.." || exit 2
 OUT=build/gates
-mkdir -p "$OUT"
+SAME=$OUT/same                                       # what `same` compares: <target>.told and <target>.sums
+mkdir -p "$SAME"
 export WINEDEBUG=-all
+CORES=${CORES:-$(nproc)}
+# How a program for aarch64 is made and run: as it is on such a machine, and by qemu on any other.
+ARM=qemu-aarch64
+ARM_FLAGS=(--aarch64)
+if [ "$(uname -m)" = aarch64 ]; then ARM=""; ARM_FLAGS=(); fi
 
 have() { command -v "$1" > /dev/null; }
 bad() { echo "FAILED: $*"; exit 1; }
 skip() { [ -z "${CI:-}" ] || bad "$* is needed here"; echo "SKIPPED: no $*"; }
 
-part_hygiene() {
-    local f
-    cyrius deps --verify > "$OUT/deps.log" 2>&1 || { tail -5 "$OUT/deps.log"; bad "cyrius.lock"; }
-    for f in src/*.cyr programs/*.cyr tests/*.*cyr tests/soorat/src/*.cyr docs/examples/models/*.cyr; do
-        cyrius fmt --check "$f" > /dev/null 2>&1 || bad "format of $f"
-        # The same as `cyrius audit` asks for: no line is too long, and every function has a comment. The probes are
-        # looked at by scripts/probes/run.sh, as they only compile from their own folder.
-        ! cyrius lint "$f" 2>&1 | grep -E 'warn line|NOT run' || bad "lint of $f"
-        ! cyrius doc --check "$f" 2>&1 | grep 'undocumented:' || bad "a function without a comment in $f"
+arm_ready() { [ -z "$ARM" ] || have "$ARM"; }
+
+each() { # each <function> <things>...: the function for every thing, $CORES of them at the same time
+    local what=$1 one jobs=() failed=0
+    shift
+    for one in "$@"; do
+        while [ "$(jobs -rp | wc -l)" -ge "$CORES" ]; do wait -n; done
+        "$what" "$one" & jobs+=($!)
     done
+    for one in "${jobs[@]}"; do wait "$one" || failed=1; done
+    [ $failed -eq 0 ] || exit 1
+}
+
+# ── the sources ─────────────────────────────────────────────────────────────────────────────────────────────────────
+
+clean() { # clean <file>: what `cyrius audit` asks for: its form, no line too long, and a comment for every function
+    cyrius fmt --check "$1" > /dev/null 2>&1 || bad "format of $1"
+    ! cyrius lint "$1" 2>&1 | grep -E 'warn line|NOT run' || bad "lint of $1"
+    ! cyrius doc --check "$1" 2>&1 | grep 'undocumented:' || bad "a function without a comment in $1"
+}
+example() { # example <file>: it prints what is written beside it
+    local made
+    made="$OUT/example-$(basename "$1" .cyr)"
+    cyrius fmt --check "$1" > /dev/null 2>&1 || bad "format of $1"
+    # Those that take the second bundle get hisab, katachi and sharira in front of it.
+    cyrius build --features rig "$1" "$made" > "$made.log" 2>&1 || { tail -5 "$made.log"; bad "building $1"; }
+    ! grep 'warning:' "$made.log" || bad "warnings in $1"
+    "$made" | diff - "${1%.cyr}.out" || bad "$1 prints something else"
+}
+table() { # table <script>: the table of expected values is what it writes
+    local said
+    said="$OUT/table-$(basename "$1").log"
+    python3 "$1" --check > "$said" || { cat "$said"; bad "a table of expected values"; }
+}
+part_hygiene() {
+    cyrius deps --verify > "$OUT/deps.log" 2>&1 || { tail -5 "$OUT/deps.log"; bad "cyrius.lock"; }
+    # The probes are looked at by scripts/probes/run.sh, as they only compile from their own folder.
+    each clean src/*.cyr programs/*.cyr tests/*.*cyr tests/soorat/src/*.cyr docs/examples/models/*.cyr
     # src/lib.cyr and [lib] name the same modules in the same order, and so do src/rig.cyr and [lib.rig].
     listed() { sed -n "/^\[$1\]/,/^\]/s/^    \"\(.*\)\",\$/\1/p" cyrius.cyml; }
     included() { sed -n 's/^include "\(.*\)"$/\1/p' "$1"; }
     diff <(included src/lib.cyr) <(listed lib) || bad "src/lib.cyr and [lib] differ"
     diff <(included src/lib.cyr; included src/rig.cyr | grep -v '^src/lib.cyr$') <(listed 'lib\.rig') \
         || bad "src/rig.cyr and [lib.rig] differ"
-    # The tables of expected values are what their scripts write.
-    for f in pose clip bind reach mix fade; do
-        python3 "tests/reference/$f.py" --check > "$OUT/reference.log" || { cat "$OUT/reference.log"; bad "a table of expected values"; }
-    done
-    # The examples print what is written beside them.
-    for f in docs/examples/*.cyr; do
-        cyrius fmt --check "$f" > /dev/null 2>&1 || bad "format of $f"
-        # Those that take the second bundle get hisab, katachi and sharira in front of it.
-        cyrius build --features rig "$f" "$OUT/example" > "$OUT/example.log" 2>&1 || { tail -5 "$OUT/example.log"; bad "building $f"; }
-        ! grep 'warning:' "$OUT/example.log" || bad "warnings in $f"
-        "$OUT/example" | diff - "${f%.cyr}.out" || bad "$f prints something else"
-    done
+    each table tests/reference/{pose,clip,bind,reach,mix,fade}.py
+    each example docs/examples/*.cyr
     cyrius distlib --all --features rig --check > "$OUT/dist.log" 2>&1 || { tail -5 "$OUT/dist.log"; bad "dist/ is not current"; }
     cyrius build programs/smoke.cyr "$OUT/smoke" > "$OUT/smoke.log" 2>&1 || { tail -5 "$OUT/smoke.log"; bad "the smoke program"; }
     ! grep 'warning:' "$OUT/smoke.log" || bad "warnings in the smoke program"
@@ -78,27 +112,32 @@ sys.exit(wrong > 0)
 PY
 }
 
-suites() { # suites <name> [flags...]: every suite at the same time, each with a log of its own
-    local name=$1 dir="$OUT/$1" f jobs=() names=() i
+# ── the suites ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+suites() { # suites <target> [flags...]: every suite, each with a log of its own
+    local target=$1 dir="$OUT/$1" f
     shift
-    rm -rf "$dir"                                    # a suite that is gone must not be counted
+    local flags=("$@")
+    rm -rf "${dir:?}"                                # a suite that is gone must not be counted
     mkdir -p "$dir"
-    : > "$OUT/$name.told"
-    for f in tests/*.tcyr; do
-        cyrius test "$@" "$f" > "$dir/$(basename "$f" .tcyr).log" 2>&1 & jobs+=($!)
-        names+=("$(basename "$f" .tcyr)")
-    done
-    for i in "${!jobs[@]}"; do
-        wait "${jobs[$i]}" || { grep -E 'FAIL|error' "$dir/${names[$i]}.log" | head -10; bad "${names[$i]} on $name"; }
-        grep -q 'passed, 0 failed (' "$dir/${names[$i]}.log" || { tail -5 "$dir/${names[$i]}.log"; bad "${names[$i]} didn't run on $name"; }
-        ! grep 'warning:' "$dir/${names[$i]}.log" || bad "warnings in ${names[$i]} on $name"
-        { echo "${names[$i]}"; tr -d '\r' < "$dir/${names[$i]}.log" | grep -E '^    .*: '; } >> "$OUT/$name.told"
-    done
+    suite() {
+        local log name
+        name=$(basename "$1" .tcyr)
+        log="$dir/$name.log"
+        cyrius test "${flags[@]}" "$1" > "$log" 2>&1 || { grep -E 'FAIL|error' "$log" | head -10; bad "$name on $target"; }
+        grep -q 'passed, 0 failed (' "$log" || { tail -5 "$log"; bad "$name didn't run on $target"; }
+        ! grep 'warning:' "$log" || bad "warnings in $name on $target"
+    }
+    each suite tests/*.tcyr
+    for f in "$dir"/*.log; do
+        basename "$f" .log
+        tr -d '\r' < "$f" | grep -E '^    .*: '
+    done > "$SAME/$target.told"
     cat "$dir"/*.log | tr -d '\r' | awk '/^[0-9]+ passed, [0-9]+ failed \([0-9]+ total\)/ { s += $1 } END { print s " checks" }'
 }
-part_elf() { suites elf; }
+part_suites() { suites elf; }
 part_bounds() { suites bounds --bounds; }
-part_aarch64() { if have qemu-aarch64; then suites aarch64 --aarch64; else skip qemu-aarch64; fi; }
+part_suites-aarch64() { if arm_ready; then suites aarch64 "${ARM_FLAGS[@]}"; else skip "$ARM"; fi; }
 
 # A Wine for one part, made once, with a server that stays until the part ends. When it leaves between two programs, the
 # next one can meet it on its way out, and then says nothing at all. Distributions keep the server in different places,
@@ -128,17 +167,19 @@ wine_ready() { # wine_ready <part>
         sleep 3
     fi
 }
-part_pe() { if have wine; then wine_ready pe; suites pe --win; else skip wine; fi; }
+part_suites-windows() { if have wine; then wine_ready pe; suites pe --win; else skip wine; fi; }
 part_fuzz() {
     cyrius fuzz --poison tests > "$OUT/fuzz.log" 2>&1 || { tail -5 "$OUT/fuzz.log"; bad "fuzzing"; }
     ! grep 'warning:' "$OUT/fuzz.log" || bad "warnings in the fuzzers"
     grep -oE 'fuzz: [a-z0-9].*' "$OUT/fuzz.log" | sed 's/fuzz: //'
 }
+# ── what the library writes ─────────────────────────────────────────────────────────────────────────────────────────
+
 # The sample models on one target: samples <name> <how to run> [flags...]. A program for Windows is found by its name.
 samples() {
     local dir="$OUT/files/$1" how=$2
     shift 2
-    rm -rf "$dir"
+    rm -rf "${dir:?}"
     mkdir -p "$dir"
     cyrius build --features rig "$@" tests/files.cyr "$dir.exe" > "$dir.log" 2>&1 || { tail -5 "$dir.log"; return 1; }
     ! grep 'warning:' "$dir.log" || return 1
@@ -157,7 +198,7 @@ samples() {
     mkdir -p "$dir/play"
     # shellcheck disable=SC2086 # nothing, or a command
     (cd "$dir/play" && $how "../../$(basename "$dir").play.exe") > "$dir.said" 2>&1 || { cat "$dir.said"; echo "the person who walks"; return 1; }
-    (cd "$dir" && find . -type f -exec sha256sum -- {} + | sort -k 2) > "$dir.sums"
+    (cd "$dir" && find . -type f -exec sha256sum -- {} + | sort -k 2) > "$SAME/$(basename "$dir").sums"
 }
 # The commands of a model, by way of the cart with its rider: into the folder "$dir/cart".
 commands() { # commands <dir> <how to run> [flags...]
@@ -241,16 +282,21 @@ commands_right() { # commands_right <dir>, on this machine
     [ -z "$(find "$dir/cart" -name 'none*' -o -name 'a.glb')" ] || { echo "a file that shouldn't be there"; return 1; }
     echo "the commands of a model: six pictures of a movement, katachi's two riders from one rig, five in the right order, 5 broken rigs named, and 21 wrong lines refused"
 }
+part_files-aarch64() {
+    arm_ready || { skip "$ARM"; return; }
+    samples aarch64 "$ARM" "${ARM_FLAGS[@]}" || bad "the sample models"
+    echo "$(wc -l < "$SAME/aarch64.sums") files of the sample models"
+}
+part_files-windows() {
+    have wine || { skip wine; return; }
+    wine_ready files
+    samples pe wine --win || bad "the sample models"
+    echo "$(wc -l < "$SAME/pe.sums") files of the sample models"
+}
 part_files() {
-    local validator=${GLTF_VALIDATOR:-$(command -v gltf_validator || true)} jobs=() names=(elf) t n
-    mkdir -p "$OUT/files"
-    samples elf "" & jobs+=($!)
-    if have qemu-aarch64; then samples aarch64 qemu-aarch64 --aarch64 & jobs+=($!); names+=(aarch64); else skip qemu-aarch64; fi
-    if have wine; then wine_ready files; samples pe wine --win & jobs+=($!); names+=(pe); else skip wine; fi
-    for t in "${jobs[@]}"; do wait "$t" || bad "the sample models"; done
-    n=$(find "$OUT/files/elf" -maxdepth 1 -name '*.txt' | wc -l)
-    for t in "${names[@]}"; do diff "$OUT/files/elf.sums" "$OUT/files/$t.sums" || bad "the bytes of the sample models on $t"; done
-    echo "$n models with bones, the same bytes on: ${names[*]}"
+    local validator=${GLTF_VALIDATOR:-$(command -v gltf_validator || true)} t
+    samples elf "" || bad "the sample models"
+    echo "$(find "$OUT/files/elf" -maxdepth 1 -name '*.txt' | wc -l) models with bones"
     commands_right "$OUT/files/elf" || bad "the commands of a model"
     python3 tests/reference/judge.py "$OUT/files/elf" 2> "$OUT/files/judge.log" || bad "what the files say"
     OPENBLAS_NUM_THREADS=${OPENBLAS_NUM_THREADS:-4} python3 tests/reference/warm.py "$OUT/files/elf" 2> "$OUT/files/warm.log" \
@@ -269,44 +315,77 @@ part_files() {
     done
     echo "Khronos's validator: no errors, no warnings"
 }
-part_probes() { bash scripts/probes/run.sh elf; }
-part_probes-aarch64() { if have qemu-aarch64; then bash scripts/probes/run.sh aarch64; else skip qemu-aarch64; fi; }
-part_probes-pe() { if have wine; then wine_ready probes; bash scripts/probes/run.sh pe; else skip wine; fi; }
+# ── what M0 found ───────────────────────────────────────────────────────────────────────────────────────────────────
 
-PARTS=("$@")
-[ $# -gt 0 ] || PARTS=(hygiene elf bounds aarch64 pe fuzz files probes probes-aarch64 probes-pe)
-cyrius deps --features rig > "$OUT/resolve.log" 2>&1 || { tail -5 "$OUT/resolve.log"; exit 1; }
-if [[ " ${PARTS[*]} " == *" probes"* ]]; then        # once for the three of them, which share its lib/
-    (cd scripts/probes && cyrius deps) > "$OUT/resolve-probes.log" 2>&1 || { tail -5 "$OUT/resolve-probes.log"; exit 1; }
+part_probes() { bash scripts/probes/run.sh elf; }
+part_probes-aarch64() { if arm_ready; then bash scripts/probes/run.sh aarch64; else skip "$ARM"; fi; }
+part_probes-windows() { if have wine; then wine_ready probes; bash scripts/probes/run.sh pe; else skip wine; fi; }
+
+# ── the same everywhere ─────────────────────────────────────────────────────────────────────────────────────────────
+
+# What a target measured (.told) or wrote (.sums) is what x86_64 did. A list that isn't there is left out at home.
+part_same() {
+    local one kind what failed=0
+    for one in bounds.told aarch64.told pe.told aarch64.sums pe.sums; do
+        kind=${one#*.}
+        what="numbers, to the last digit"
+        [ "$kind" = told ] || what="files, to the last byte"
+        if [ ! -s "$SAME/elf.$kind" ] || [ ! -s "$SAME/$one" ]; then skip "$one or elf.$kind"; continue; fi
+        if diff "$SAME/elf.$kind" "$SAME/$one" > "$OUT/$one.diff"; then
+            echo "${one%.*}: $(grep -cE '^    |^[0-9a-f]{64} ' "$SAME/$one") $what"
+        else
+            echo "FAILED: ${one%.*} differs from x86_64 in its ${what%%,*}"
+            head -6 "$OUT/$one.diff"
+            failed=1
+        fi
+    done
+    return $failed
+}
+
+report() { # report <part> <how it ended>: what it said
+    if [ "$2" = 0 ]; then echo "=== $1: ok"; else
+        echo "=== $1: FAILED"
+        FAILED=1
+        # On GitHub also as a note on the run, which can be read without signing in; the log can't.
+        [ -z "${GITHUB_ACTIONS:-}" ] || echo "::error title=$1::$(tail -12 "$OUT/$1.out" | tr -d '\r' | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')"
+    fi
+    sed 's/^/    /' "$OUT/$1.out"
+}
+
+FAILED=0
+PARTS=()
+SAME_TOO=0
+[ $# -gt 0 ] || set -- sources x86_64 checked aarch64 windows same
+for p in "$@"; do
+    case $p in
+        sources) PARTS+=(hygiene) ;;
+        x86_64) PARTS+=(suites files probes) ;;
+        checked) PARTS+=(bounds fuzz) ;;
+        aarch64 | windows) PARTS+=("suites-$p" "files-$p" "probes-$p") ;;
+        same) SAME_TOO=1 ;;
+        *) if declare -F "part_$p" > /dev/null; then PARTS+=("$p"); else echo "gates.sh: there is no section or part '$p'" >&2; exit 2; fi ;;
+    esac
+done
+if [ ${#PARTS[@]} -gt 0 ]; then
+    # So that nothing older is compared.
+    rm -f build/gates/same/elf.told build/gates/same/bounds.told build/gates/same/aarch64.told build/gates/same/pe.told
+    rm -f build/gates/same/elf.sums build/gates/same/aarch64.sums build/gates/same/pe.sums
+    cyrius deps --features rig > "$OUT/resolve.log" 2>&1 || { tail -5 "$OUT/resolve.log"; exit 1; }
+    if [[ " ${PARTS[*]} " == *" probes"* ]]; then    # once for all of them, which share its lib/
+        (cd scripts/probes && cyrius deps) > "$OUT/resolve-probes.log" 2>&1 || { tail -5 "$OUT/resolve-probes.log"; exit 1; }
+    fi
 fi
 PIDS=()
 for p in "${PARTS[@]}"; do
-    declare -F "part_$p" > /dev/null || { echo "gates.sh: there is no part '$p'" >&2; exit 2; }
     ("part_$p") > "$OUT/$p.out" 2>&1 &
     PIDS+=($!)
 done
-FAILED=0
-RAN=" ${PARTS[*]} "
 for i in "${!PARTS[@]}"; do
-    if wait "${PIDS[$i]}"; then echo "=== ${PARTS[$i]}: ok"; else
-        echo "=== ${PARTS[$i]}: FAILED"
-        FAILED=1
-        # On GitHub also as a note on the run, which can be read without signing in; the log can't.
-        [ -z "${GITHUB_ACTIONS:-}" ] || echo "::error title=${PARTS[$i]}::$(tail -12 "$OUT/${PARTS[$i]}.out" | tr -d '\r' | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')"
-    fi
-    sed 's/^/    /' "$OUT/${PARTS[$i]}.out"
+    wait "${PIDS[$i]}"
+    report "${PARTS[$i]}" $?
 done
-# Every number that a suite measured, on every target that ran just now.
-for t in bounds aarch64 pe; do
-    [[ $RAN == *" elf "* && $RAN == *" $t "* ]] || continue
-    ! grep -q SKIPPED "$OUT/$t.out" || continue
-    if [ -s "$OUT/elf.told" ] && diff "$OUT/elf.told" "$OUT/$t.told" > "$OUT/$t.diff"; then
-        echo "=== same on $t: $(grep -c '^    ' "$OUT/$t.told") numbers, to the last digit"
-    else
-        echo "=== same on $t: FAILED"
-        [ -z "${GITHUB_ACTIONS:-}" ] || echo "::error title=same on $t::$(head -5 "$OUT/$t.diff" | sed ':a;N;$!ba;s/\n/%0A/g')"
-        head -5 "$OUT/$t.diff"
-        FAILED=1
-    fi
-done
+if [ $SAME_TOO = 1 ]; then
+    (part_same) > "$OUT/same.out" 2>&1
+    report same $?
+fi
 exit $FAILED

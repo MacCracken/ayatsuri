@@ -2,7 +2,7 @@
 # run.sh — runs the probes and compares what they find with what is written in expected/.
 #
 #   bash scripts/probes/run.sh                    # on this machine, with the second calculations in Python
-#   bash scripts/probes/run.sh aarch64            # by qemu-aarch64
+#   bash scripts/probes/run.sh aarch64            # by qemu-aarch64, or as they are on a machine of that kind
 #   bash scripts/probes/run.sh pe                 # as Windows programs, by wine
 #   bash scripts/probes/run.sh record             # writes expected/ anew: look at the difference before you keep it
 #
@@ -20,7 +20,7 @@ FLAGS=""
 END=""
 case $TARGET in
     elf | record) ;;
-    aarch64) HOW=qemu-aarch64; FLAGS=--aarch64 ;;
+    aarch64) [ "$(uname -m)" = aarch64 ] || { HOW=qemu-aarch64; FLAGS=--aarch64; } ;;
     pe) HOW=wine; FLAGS=--win; END=.exe; export WINEDEBUG=-all ;;
     *) echo "run.sh: there is no target '$TARGET'" >&2; exit 2 ;;
 esac
@@ -43,7 +43,7 @@ sed -i -e 's/\b_katachi_\(glb_buf\|put[a-z0-9_]*\|accessor\|f32_at\|point\|primi
     -e 's/\b_KATACHI_POINT\b/_BONES_POINT/g' "$OUT/writer.cyr"
 for p in cart_parts writer; do mv "$OUT/$p.cyr" "build/$p.cyr"; done            # all at once, as another target may read it
 
-if [ -z "$HOW" ]; then
+if [ "$TARGET" = elf ] || [ "$TARGET" = record ]; then
     for f in src/*.cyr; do
         cyrius fmt --check "$f" > /dev/null 2>&1 || bad "format of $f"
         ! cyrius lint "$f" 2>&1 | grep -E 'warn line|NOT run' || bad "lint of $f"
@@ -82,7 +82,7 @@ JOBS=()
 all "${JOBS[@]}"
 (cd "$OUT/build" && sha256sum bones-*.glb poses-*.glb poses-*.table heat-*.bin) > "$OUT/files.txt"
 told files
-if [ -n "$HOW" ]; then echo "4 probes find the same on $TARGET, and write the same $(wc -l < "$OUT/files.txt") files"; exit 0; fi
+if [ "$TARGET" = aarch64 ] || [ "$TARGET" = pe ]; then echo "4 probes find the same on $TARGET, and write the same $(wc -l < "$OUT/files.txt") files"; exit 0; fi
 
 if ! python3 -c 'import numpy' 2> /dev/null; then
     [ -z "${CI:-}" ] || bad "python3 with numpy is needed here"

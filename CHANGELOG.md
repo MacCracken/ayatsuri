@@ -2,6 +2,12 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Changed
+- CI has a job for each platform, and they run at the same time. aarch64 is a real one and no longer qemu. A last job compares what each measured and wrote, to the last bit. A release checks its version first, and tests nothing again that CI has passed.
+- `scripts/gates.sh` runs in sections: `sources`, `x86_64`, `checked`, `aarch64`, `windows` and `same`.
+
 ## [0.4.0] - 2026-12-29
 
 ### Added
