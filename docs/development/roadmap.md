@@ -10,7 +10,7 @@ this, and nothing here blocks it.
 |---|---|---|---|
 | — | Preparation | M0 | done 2026-12-28 |
 | **0.1.0** | A rig, and movements in a file | M1 and M2 | released 2026-12-29 |
-| **0.2.0** | Soft skin | M3 | |
+| **0.2.0** | Soft skin | M3 | ready 2026-12-29 |
 | **0.3.0** | Movement by rules | M4 | |
 | **0.4.0** | Mixing | M5 | |
 | **0.5.0** | Ready for the frontend | M6, ayatsuri's half | |
@@ -82,7 +82,7 @@ It starts when a figure needs soft skin: the rider's 20 triangles don't.
 - [x] **3.5 The arm and the figure** (2026-12-29, [guide](../guides/soft-skin.md)). An [arm](../examples/models/arm.cyr) in one skin bends by 120° at elbow and wrist, and `check` finds nothing; without its two half-turned bones it finds four problems. The elbow loses as much volume as 0.70 radii of the arm have, and 1.13
       without help, which is what a formula says. The figure of the probe, with belt and helmet, raises an arm by 80° and takes a step, as a file that soorat reads and Khronos's validator accepts. **It still has a mesher of its own in the tests**: a whole figure in one closed skin takes katachi's bridges (its phase 4.3) or
       joined solids (its M6).
-- [ ] **Release 0.2.0**
+- [ ] **Release 0.2.0**: everything is ready, tried through a tag in a clone. It waits for the maintainer to push and tag it
 
 ## 0.3.0 — Movement by rules
 

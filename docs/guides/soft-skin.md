@@ -28,7 +28,7 @@ Every bone in turn is hot, and the others are cold. How warm the skin gets at a 
 - **The bones lie inside the skin**, about in its middle. That is what decides how good the weights are.
 - **The skin has room to bend**: around a joint it has several rings of vertices, half of the limb's radius apart or less.
 - **A vertex follows four bones at most.** In the trunk of a figure more would have a weight. They fade out before others take their place, so nothing tears ([ADR 0017](../adr/0017-less-the-fifth-and-the-rest-by-squares.md)).
-- **It takes** about 0.4 s for 10,000 vertices and 15 bones, and 0.2 s for a belt of 4,000 vertices on them.
+- **It takes** a quarter to half a second for 10,000 vertices and 15 bones, and 0.2 s for a belt of 4,000 vertices on them.
 
 A run (`ayatsuri_bind_run`) or single vertices can be changed afterwards. What was bound like the body has to be bound again when the body is.
 

@@ -7,7 +7,7 @@
 
 ## Version
 
-**0.1.0**, released on 2026-12-29.
+**0.2.0**, ready for release. The last release is 0.1.0, of 2026-12-29.
 
 ## Where it stands
 
@@ -20,7 +20,8 @@
 - **Phase 2.1b is done**: `build`, `pose` and `film` as commands of a model ([guide](../guides/a-model-with-commands.md)).
 - **Phase 1.4 is done** here: the [cart](../examples/models/cart.cyr) whose rider ducks, and its table for cyrius-mine-cart. The change to the game was tried in a copy and is [ready as a patch](mine-cart-duck.md).
 - **0.1.0 is released.** It was tried from GitHub in two fresh projects, a game and a model.
-- **0.2.0, soft skin, is begun** ([roadmap](roadmap.md#020--soft-skin)). Phases 3.1 to 3.4 are done: a surface follows its bones by its shape ([note 005](../architecture/005-weights-are-solved-at-once.md)), and four of them at most, without a tear ([ADR 0017](../adr/0017-less-the-fifth-and-the-rest-by-squares.md)). What lies on it follows the same bones ([ADR 0018](../adr/0018-what-lies-on-a-body-is-bound-like-it.md)). `check` names four mistakes of a rig ([ADR 0019](../adr/0019-what-is-wrong-with-a-rig.md)).
+- **0.2.0, soft skin, is ready** ([guide](../guides/soft-skin.md)). A surface follows its bones by its shape ([note 005](../architecture/005-weights-are-solved-at-once.md)), and four of them at most, without a tear ([ADR 0017](../adr/0017-less-the-fifth-and-the-rest-by-squares.md)). What lies on it follows the same bones ([ADR 0018](../adr/0018-what-lies-on-a-body-is-bound-like-it.md)). `check` names four mistakes of a rig ([ADR 0019](../adr/0019-what-is-wrong-with-a-rig.md)). An arm in one skin bends by 120° at elbow and wrist. A whole figure can't be made with katachi yet; the tests have one of their own.
+- **Next** is 0.3.0, movement by rules, or 0.4.0, mixing. Neither needs the other ([roadmap](roadmap.md)).
 - **Decided on 2026-12-28**: katachi's writer carries the numbers of bones and weights ([ADR 0010](../adr/0010-katachi-carries-the-numbers.md)). It is in katachi since 0.1.1, and so in the 0.1.2 that the second bundle takes.
 - **Open, for the maintainer**: does kiran's `AnimNode::once`, which plays for ever, go into its port plan as a conflict ([R7](plan.md#5-requests-to-other-projects))?
 
@@ -30,12 +31,13 @@
 
 ## Tests
 
-- **Of the library**: eleven suites with 315 checks, on x86_64, aarch64 (qemu) and Windows (wine), and with checked array bounds. What they measure, 25 numbers, the bytes of four files among them, is the same on all of them to the last digit
+- **Of the library**: fifteen suites with 493 checks, on x86_64, aarch64 (qemu) and Windows (wine), and with checked array bounds. What they measure, 63 numbers, the bytes of four files among them, is the same on all of them to the last digit
 - a second calculation in 60 digits for poses and for movements, and in exact fractions for weights, `tests/reference/`, whose tables of expected values the gate checks
-- three fuzzers under poisoned memory: 4,000 random rigs, posed with numbers that sometimes are none, and drawn by soorat; 600 random movements; and 500 random surfaces, bound, bent and written
-- 15 models with bones and movements as files: the same bytes on all three targets, no error and no warning from Khronos's validator, read back by soorat to the last bit, and played by a program that knows only the specification. The same models with straight keys, for Blender. What Blender 5.3.1 makes of all of them is looked at by hand, with `scripts/blender.py`, once for a release
-- the commands of a model, by way of the cart: its files are the same on all three targets, 19 wrong command lines are refused, and a second program draws five riders from 20 places without a wrong pixel
-- three examples with the output they must print
+- a second calculation for weights by the shape, down to four bones, and of what lies on a surface, for five models: within 1e-12
+- four fuzzers under poisoned memory: 4,000 random rigs, posed with numbers that sometimes are none, and drawn by soorat; 600 random movements; 500 random surfaces, bound, bent, checked and written; and 400 random surfaces and heaps of faces that follow random bones by their shape. Once 16,000 of the last
+- 16 models with bones and movements as files, a figure with belt and helmet among them: the same bytes on all three targets, no error and no warning from Khronos's validator, read back by soorat to the last bit, and played by a program that knows only the specification. The same models with straight keys, for Blender. What Blender 5.3.1 makes of all of them is looked at by hand, with `scripts/blender.py`. That was done for 0.1.0 and not again for 0.2.0, as the code that writes files is the same to the last letter
+- the commands of a model, by way of the cart: its files are the same on all three targets, 21 wrong command lines are refused, what `check` says of a sleeve with each of five mistakes is what it has to say, and a second program draws five riders from 20 places without a wrong pixel
+- three examples and the arm with the output they must print
 - **Of what the plan rests on**: four probes, on x86_64, aarch64 (qemu) and Windows (wine), with the same findings and the same 11 files on all three; three second calculations in Python; Khronos's validator and soorat on the files with bones.
 - `bash scripts/gates.sh` runs all of it in about a minute, or in two when the machine is busy. In CI a missing target or tool is a failure, not a skipped part. CI passes: for 0.1.0 on GitHub, with Ubuntu 26.04
 
@@ -43,7 +45,7 @@
 
 `cyrius bench tests` on one core of a Ryzen 7 5800H with a load of about 4 on 16 threads, 2026-12-29, for 64 bones: turned 18 µs, matrices in f64 17 µs, joints for soorat 10 µs, soorat's matrices 26 µs. With a load of 20, where those take 2.1 to 2.2 times as long, the pose of a movement in which all 64 bones turn takes 95 µs when it is
 even and 30 µs when it is soft; joints take 18 µs there since phase 2.1. A surface of 10,000 vertices, with a load of about 4: bound to a
-bone in 0.4 ms, a run over all of it 4.2 ms, a bend 2.4 ms. Its file takes katachi 0.46 s, as straight as it is, and bones add nothing that can be measured. What was measured for later phases is in
+bone in 0.4 ms, a run over all of it 4.2 ms, a bend 2.4 ms. Its file takes katachi 0.46 s, as straight as it is, and bones add nothing that can be measured. With a load of 7 to 8, a figure of 10,000 vertices and 15 bones finds its weights in 0.24 s (0.37 to 0.49 s with a load of 15 to 20), a belt of 4,000 vertices takes those of the figure in 0.19 s, and `check` looks at one pose of both in 23 ms. What was measured for later phases is in
 the [notes](../architecture/README.md).
 
 ## Dependencies

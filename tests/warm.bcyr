@@ -1,5 +1,6 @@
 # warm.bcyr — how long weights from the shape take for a figure of 10,000 vertices and 15 bones, and how long a belt of
-# 4,000 vertices takes to be bound like it. `cyrius bench tests` runs it.
+# 4,000 vertices takes to be bound like it; and how long it takes to look for mistakes in one pose of both.
+# `cyrius bench tests` runs it.
 
 include "tests/model.cyr"
 include "tests/figure.cyr"
@@ -17,6 +18,10 @@ fn main() {
     figure_rig(&r);
     ayatsuri_skin(&s, &r, &m);
     figure_ends(&s, 1);
+    var p: AyatsuriPose;
+    var report: AyatsuriReport;
+    ayatsuri_pose(&p, &r);
+    ayatsuri_turn(&p, UPPER_ARM, AYATSURI_Z, 80.0);
     var b = bench_new("warmth_10k");
     for (var i = 0; i < 10; i = i + 1) {
         var w: AyatsuriWarm;
@@ -31,6 +36,14 @@ fn main() {
     for (var i = 0; i < 10; i = i + 1) {
         bench_start(b);
         ayatsuri_bind_like(&s, 2, 1);
+        bench_stop(b);
+    }
+    bench_report(b);
+    ayatsuri_check(&s, &report);
+    b = bench_new("check_pose_14k");
+    for (var i = 0; i < 10; i = i + 1) {
+        bench_start(b);
+        ayatsuri_check_pose(&s, &p, &report);
         bench_stop(b);
     }
     bench_report(b);

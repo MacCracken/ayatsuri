@@ -1,0 +1,140 @@
+# warm.fcyr — random surfaces that follow random bones by their shape: smooth ones, and heaps of faces that cross, lie
+# flat or hang together by a corner. Whatever they are, a part is bound with weights that keep what tests/model.cyr says
+# of them, or it is refused with an error that says why, and then nothing of it is bound.
+
+include "tests/model.cyr"
+
+# A heap of random faces in one part: some of their corners lie in one place, on one line or far away.
+fn heap(m: *KatachiMesh) {
+    var part = katachi_part(m, "heap");
+    var n = 4 + below(30);
+    var last: f64[3];
+    put(&last, 0.0, 0.0, 0.0);
+    for (var i = 0; i < n; i = i + 1) {
+        if (below(6) > 0) { put(&last, within(1.0), within(1.0), within(1.0)); }
+        elif (below(2) == 0) { last[below(3)] = 0.0; }
+        elif (below(9) == 0) { last[below(3)] = within(100000.0); }
+        katachi_vertex(m, last[0], last[1], last[2]);
+    }
+    for (var f = 1 + below(60); f > 0; f = f - 1) {
+        var ids: i64[8];
+        var many = 3 + below(3);
+        var from = below(n);
+        var step = 1 + below(2);
+        if (many * step > n) { continue; }
+        for (var i = 0; i < many; i = i + 1) { ids[i] = (from + i * step) % n; }
+        if (below(2) == 0) {                         # and round the other way
+            var swap = ids[0];
+            ids[0] = ids[many - 1];
+            ids[many - 1] = swap;
+        }
+        katachi_face(m, &ids, many);
+    }
+    return part;
+}
+
+# A random surface of two or three parts.
+fn surface(m: *KatachiMesh) {
+    for (var i = 1 + below(2); i >= 0; i = i - 1) {
+        var k = below(7);
+        if (k == 0) { tube(m, 2 + below(20), 3 + below(9)); }
+        elif (k == 1) { katachi_sphere(m, "ball", 1.0, 3 + below(12), 2 + below(9)); }
+        elif (k == 2) { katachi_torus(m, "ring", 1.0, 0.3, 3 + below(12), 3 + below(6)); }
+        elif (k == 3) { katachi_plane(m, "plane", 2.0, 2.0); }
+        elif (k == 4) { rider(m); }
+        else { heap(m); }
+    }
+    return 0;
+}
+
+# Says what went wrong: 1.
+fn broken(what: cstring): i64 {
+    print("fuzz: ", 6);
+    println(what);
+    return 1;
+}
+
+var warm = 0;
+var alike = 0;
+var refused = 0;
+var problems_found = 0;
+
+# How many vertices of the part follow nothing.
+fn loose_in(s: *AyatsuriSkin, part): i64 { return ayatsuri_loose(s, part); }
+
+# Binds every part of the model, one way or the other, and looks at it: 1 when all of it is as it has to be.
+fn dress(s: *AyatsuriSkin, m: *KatachiMesh): i64 {
+    for (var part = 1; part <= katachi_parts(m); part = part + 1) {
+        var way = below(3);
+        var body = 1 + below(katachi_parts(m));
+        var code = AYATSURI_ERR_NONE;
+        if (way > 0) { code = ayatsuri_bind_warm(s, part); } else { code = ayatsuri_bind_like(s, part, body); }
+        if (code == AYATSURI_ERR_NONE) {
+            if (loose_in(s, part) > 0) { return 0; }
+            if (way > 0) { warm = warm + 1; } else { alike = alike + 1; }
+            continue;
+        }
+        refused = refused + 1;
+        if (loose_in(s, part) != katachi_part_vertices(m, part)) { return 0; }
+        if (way > 0 && code != AYATSURI_ERR_END && code != AYATSURI_ERR_COLD) { return 0; }
+        if (way == 0 && code != AYATSURI_ERR_LOOSE && code != AYATSURI_ERR_PART) { return 0; }
+        if (code == AYATSURI_ERR_COLD && ayatsuri_skin_error_vertex(s) >= katachi_part_vertices(m, part)) { return 0; }
+        forgive(s);
+    }
+    var far: f64[2];
+    far[0] = 0.0;
+    far[1] = 0.0;
+    if (wrong_holds(s, m, &far) > 0) { return 0; }
+    var report: AyatsuriReport;
+    if (ayatsuri_check(s, &report) != AYATSURI_ERR_NONE) { return 0; }
+    problems_found = problems_found + ayatsuri_problems(&report, AYATSURI_ALL);
+    ayatsuri_report_drop(&report);
+    return 1;
+}
+
+# Runs the fuzzer.
+fn main() {
+    alloc_init();
+    for (var round = 0; round < 400; round = round + 1) {
+        var m: KatachiMesh;
+        var r: AyatsuriRig;
+        var s: AyatsuriSkin;
+        katachi_init(&m);
+        ayatsuri_init(&r);
+        surface(&m);
+        var n = 1 + below(12);
+        for (var i = 0; i < n; i = i + 1) {
+            var name: u8[8];
+            fmt_int_buf(i, &name);
+            ayatsuri_bone(&r, &name, below(i + 1), within(1.0), within(1.0), within(1.0));
+        }
+        ayatsuri_clip(&r, "turn", 1.0);
+        ayatsuri_key_turn(ayatsuri_clip_at(&r, 1), 1 + below(n), 0.5, below(3), within(180.0));
+        ayatsuri_skin(&s, &r, &m);
+        for (var i = 1; i <= n; i = i + 1) {
+            if (below(12) == 0) { ayatsuri_cold(&s, i); }
+            elif (below(30) > 0) { ayatsuri_end(&s, i, within(1.0), within(1.0), within(1.0)); }
+        }
+        if (katachi_error(&m) != 0 || ayatsuri_error(&r) != 0 || ayatsuri_skin_error(&s) != 0) {
+            return broken("the model isn't right");
+        }
+        if (dress(&s, &m) == 0) { fmt_int(round); return broken(" a part that is neither bound right nor refused"); }
+        ayatsuri_skin_drop(&s);
+        ayatsuri_drop(&r);
+        katachi_drop(&m);
+    }
+    if (fl_live_count() != 0) { return broken("something wasn't freed"); }
+    print("fuzz: ", 6);
+    fmt_int(warm);
+    print(" parts bound by their shape, ", 29);
+    fmt_int(alike);
+    print(" like another, ", 15);
+    fmt_int(refused);
+    print(" refused, ", 10);
+    fmt_int(problems_found);
+    println(" problems found");
+    return 0;
+}
+
+var r = main();
+sys_exit_group(r);

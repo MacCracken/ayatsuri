@@ -2,7 +2,7 @@
 
 **ayatsuri** (操り, Japanese: working a puppet by its strings) is a [Cyrius](https://github.com/MacCracken/cyrius) library that gives a model bones, bends its surface with them, and makes, mixes and exports its movements.
 
-> **Status: 0.1.0.** A rig with movements, bound to a [katachi](https://github.com/MacCracken/katachi) model, as pictures, as a glTF file with bones, and for playing in a game. Weights that come by themselves, reaching, steps and mixing are to come ([roadmap](docs/development/roadmap.md)).
+> **Status: 0.2.0.** A rig with movements, bound to a [katachi](https://github.com/MacCracken/katachi) model part by part or [by its shape](docs/guides/soft-skin.md), as pictures, as a glTF file with bones, and for playing in a game. Reaching, steps and mixing are to come ([roadmap](docs/development/roadmap.md)).
 > Until 1.0.0 names may change.
 
 ![Five blocky figures in a row, standing on the right and ducked on the left](docs/images/riders.png)
@@ -21,7 +21,7 @@ modules = ["dist/soorat.cyr"]
 
 [deps.ayatsuri]
 git = "https://github.com/MacCracken/ayatsuri.git"
-tag = "0.1.0"
+tag = "0.2.0"
 modules = ["dist/ayatsuri.cyr"]
 ```
 
@@ -65,6 +65,18 @@ ayatsuri_bind_run(&s, sleeve, upper, fore, &before, &behind);         # and beyo
 ayatsuri_bend(&s, AYATSURI_ALL, &p);                                  # the mesh in this pose, for katachi to write or draw
 ayatsuri_save(&s, "arm.glb");                                         # the model with its bones and all its movements
 ```
+
+A figure in one closed skin finds its weights by itself, and what lies on it goes with it:
+
+```cyrius
+ayatsuri_end(&s, hand, 0.86, 1.40, 0.0);                              # where a bone ends on which no other hangs
+ayatsuri_bind_warm(&s, body);                                         # the body follows all bones, by its shape
+ayatsuri_bind_like(&s, belt, body);                                   # the belt goes where the body under it goes
+```
+
+![A figure raises an arm and takes a step, with a belt and a helmet](docs/images/figure.png)
+
+How that works, what helps an elbow that bends far, and what `check` says about a rig is in [a soft skin](docs/guides/soft-skin.md).
 
 This half is for making, and has a [bundle of its own](docs/adr/0004-two-bundles.md), `dist/ayatsuri-rig.cyr`.
 
