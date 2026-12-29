@@ -74,6 +74,154 @@ fn longer(s: *AyatsuriSkin, w: *AyatsuriWarm, p: *AyatsuriPose, cut): f64 {
     return most;
 }
 
+# Checks the nearest place to (x, y, z) on a triangle of 4 by 4: how much of it are the first two corners, and the
+# square of its distance.
+fn nearest_is(x: f64, y: f64, z: f64, first: f64, second: f64, far: f64, what: cstring) {
+    var corners: f64[9];
+    var p: f64[3];
+    var t: i64[3];
+    var spot: f64[2];
+    put(&corners, 0.0, 0.0, 0.0);
+    put(_ayatsuri_f64s(&corners + 24), 4.0, 0.0, 0.0);
+    put(_ayatsuri_f64s(&corners + 48), 0.0, 4.0, 0.0);
+    put(&p, x, y, z);
+    for (var i = 0; i < 3; i = i + 1) { t[i] = &corners + 24 * i; }
+    var square: f64 = _ayatsuri_nearest(&p, &t, &spot);
+    assert(spot[0] == first && spot[1] == second && square == far, what);
+    return 0;
+}
+
+# How far the vertices of `part` are above the surface of the part `body`, as the mesh is now, at `out`: below 0 for one
+# that is inside.
+fn above(s: *AyatsuriSkin, m: *KatachiMesh, body, part, out: *f64) {
+    var w: AyatsuriWarm;
+    memset(&w, 0, sizeof(AyatsuriWarm));
+    _ayatsuri_surface(&w, s, body);
+    w.at = _ayatsuri_f64s(_ayatsuri_take(&w, 3 * w.n));
+    for (var v = 0; v < w.n; v = v + 1) { katachi_vertex_place(m, body, v, w.at + 3 * v); }
+    for (var f = 0; f < w.faces; f = f + 1) {
+        for (var k = 0; k < 3; k = k + 1) {
+            var sum: f64 = 0.0;
+            for (var c = w.first[f]; c < w.first[f + 1]; c = c + 1) { sum = sum + w.at[3 * w.vertex[c] + k]; }
+            w.middle[3 * f + k] = sum / f64_from(w.first[f + 1] - w.first[f]);
+        }
+    }
+    var cubes: AyatsuriCubes;
+    _ayatsuri_cubes(&w, &cubes);
+    var ball: *f64 = _ayatsuri_balls(&w);
+    var last = 0;
+    for (var v = 0; v < katachi_part_vertices(m, part); v = v + 1) {
+        var p: f64[3];
+        var spot: f64[2];
+        var looks: f64[3];
+        var t: i64[3];
+        var side: f64[3];
+        katachi_vertex_place(m, part, v, &p);
+        last = _ayatsuri_on(&w, &cubes, ball, &p, last, &spot);
+        _ayatsuri_triangle(&w, last, &t);
+        _ayatsuri_cross(_ayatsuri_f64s(t[0]), _ayatsuri_f64s(t[1]), _ayatsuri_f64s(t[2]), &looks);
+        hvec3d_sub(&side, &p, _ayatsuri_f64s(t[0]));
+        out[v] = f64_sqrt(_ayatsuri_nearest(&p, &t, &spot));
+        if (hvec3d_dot(&side, &looks) < 0.0) { out[v] = -out[v]; }
+    }
+    _ayatsuri_warm_drop(&w);
+    return 0;
+}
+
+# How much nearer to the body, or farther from it, the vertices of `part` get in the pose p, at most, in millimetres;
+# and how near to it the nearest is then, below 0 when it is inside. Those are looked at that are less than a centimetre
+# away from the body at rest.
+fn strays(s: *AyatsuriSkin, m: *KatachiMesh, body, part, p: *AyatsuriPose): (f64, f64) {
+    var n = katachi_part_vertices(m, part);
+    var rest: *f64 = _ayatsuri_f64s(fl_alloc(8 * n));
+    var bent: *f64 = _ayatsuri_f64s(fl_alloc(8 * n));
+    var most: f64 = 0.0;
+    var least: f64 = 1000.0;
+    ayatsuri_unbend(s, AYATSURI_ALL);
+    above(s, m, body, part, rest);
+    ayatsuri_bend(s, AYATSURI_ALL, p);
+    above(s, m, body, part, bent);
+    ayatsuri_unbend(s, AYATSURI_ALL);
+    for (var v = 0; v < n; v = v + 1) {
+        if (rest[v] >= 0.01) { continue; }
+        most = worse(most, 1000.0 * (bent[v] - rest[v]));
+        if (1000.0 * bent[v] < least) { least = 1000.0 * bent[v]; }
+    }
+    fl_free(rest);
+    fl_free(bent);
+    return (most, least);
+}
+
+# How much the distance between two vertices of `part` changes in the pose p, at most, in millimetres.
+fn shape(s: *AyatsuriSkin, m: *KatachiMesh, part, p: *AyatsuriPose): f64 {
+    var n = katachi_part_vertices(m, part);
+    var bent: *f64 = _ayatsuri_f64s(fl_alloc(24 * n));
+    var most: f64 = 0.0;
+    ayatsuri_bend(s, part, p);
+    for (var v = 0; v < n; v = v + 1) { katachi_vertex_place(m, part, v, bent + 3 * v); }
+    ayatsuri_unbend(s, part);
+    var rest: *f64 = _ayatsuri_still_at(s, katachi_vertex_number(m, part, 0));
+    for (var a = 0; a < n; a = a + 1) {
+        for (var b = 0; b < a; b = b + 1) {
+            most = worse(most, 1000.0 * (apart(bent + 3 * a, bent + 3 * b) - apart(rest + 3 * a, rest + 3 * b)));
+        }
+    }
+    fl_free(bent);
+    return most;
+}
+
+# The most that `part` strays from the body in five poses; at near_it the nearest that it gets, and at off how much it
+# gets out of shape.
+fn wander(s: *AyatsuriSkin, m: *KatachiMesh, body, part, p: *AyatsuriPose, near_it: *f64, off: *f64): f64 {
+    var worst: f64 = 0.0;
+    near_it[0] = 1000.0;
+    off[0] = 0.0;
+    for (var i = 0; i < 5; i = i + 1) {
+        pose_it(p, i);
+        var most, least = strays(s, m, body, part, p);
+        worst = worse(worst, most);
+        if (least < near_it[0]) { near_it[0] = least; }
+        off[0] = worse(off[0], shape(s, m, part, p));
+    }
+    return worst;
+}
+
+# 1 when face f of the part lies on the belly.
+fn on_belly(m: *KatachiMesh, part, f): i64 {
+    var x: f64[3];
+    katachi_vertex_place(m, part, katachi_face_vertex(m, part, f, 0), &x);
+    return x[2] > 0.0 && x[0] * x[0] + (x[1] - 1.12) * (x[1] - 1.12) < 0.0036;
+}
+
+# Adds the faces of the part `part` of `from` to the last part of m, and the vertices that they need; with `hole` 1
+# without those on the belly. was: which vertex of `from` each new one was.
+fn copy(m: *KatachiMesh, from: *KatachiMesh, part, hole, was: *i64) {
+    var last = katachi_parts(m);
+    var n = katachi_part_vertices(from, part);
+    var is: *i64 = _ayatsuri_i64s(fl_alloc(8 * n));
+    for (var v = 0; v < n; v = v + 1) { is[v] = -1; }
+    for (var f = 0; f < katachi_part_faces(from, part); f = f + 1) {
+        if (hole == 1 && on_belly(from, part, f) == 1) { continue; }
+        for (var i = 0; i < 4; i = i + 1) { is[katachi_face_vertex(from, part, f, i)] = 0; }
+    }
+    for (var v = 0; v < n; v = v + 1) {
+        var x: f64[3];
+        if (is[v] < 0) { continue; }
+        katachi_vertex_place(from, part, v, &x);
+        is[v] = katachi_part_vertices(m, last);
+        was[is[v]] = v;
+        katachi_vertex(m, x[0], x[1], x[2]);
+    }
+    for (var f = 0; f < katachi_part_faces(from, part); f = f + 1) {
+        var ids: i64[4];
+        if (hole == 1 && on_belly(from, part, f) == 1) { continue; }
+        for (var i = 0; i < 4; i = i + 1) { ids[i] = is[katachi_face_vertex(from, part, f, i)]; }
+        katachi_face(m, &ids, 4);
+    }
+    fl_free(is);
+    return 0;
+}
+
 # Puts the figure into pose number `i`: its name.
 fn pose_it(p: *AyatsuriPose, i): cstring {
     ayatsuri_rest(p);
@@ -101,11 +249,6 @@ var out: f64[7];
 
 # The bones that vertex 0 follows when the 7 bones warm it by these hundredths: what its hold says of them.
 fn four_of(h: *AyatsuriHold, a, b, c, d, e, f, g) {
-    var w: AyatsuriWarm;
-    memset(&w, 0, sizeof(AyatsuriWarm));
-    w.n = 1;
-    w.bones = 7;
-    w.out = _ayatsuri_f64s(&out);
     out[0] = f64_from(a) / 100.0;
     out[1] = f64_from(b) / 100.0;
     out[2] = f64_from(c) / 100.0;
@@ -113,7 +256,7 @@ fn four_of(h: *AyatsuriHold, a, b, c, d, e, f, g) {
     out[4] = f64_from(e) / 100.0;
     out[5] = f64_from(f) / 100.0;
     out[6] = f64_from(g) / 100.0;
-    _ayatsuri_four(&w, 0, h);
+    _ayatsuri_four(&out, 1, 7, h);
     return 0;
 }
 
@@ -176,7 +319,119 @@ fn main() {
         _ayatsuri_warm_drop(&w);
     }
 
+    test_group("the nearest place on a triangle");
+    # Corners at (0, 0, 0), (4, 0, 0) and (0, 4, 0).
+    nearest_is(1.0, 1.0, 2.0, 0.5, 0.25, 4.0, "above it");
+    nearest_is(1.0, -3.0, 0.0, 0.75, 0.25, 9.0, "beyond the first side");
+    nearest_is(5.0, 3.0, 1.0, 0.0, 0.75, 9.0, "beyond the second");
+    nearest_is(-2.0, 1.0, 0.0, 0.75, 0.0, 4.0, "beyond the third");
+    nearest_is(-1.0, -1.0, 0.0, 1.0, 0.0, 2.0, "at the first corner");
+    nearest_is(6.0, 0.0, 0.0, 0.0, 1.0, 4.0, "at the second");
+    nearest_is(0.0, 7.0, 0.0, 0.0, 0.0, 9.0, "at the third");
+
+    test_group("a belt and a helmet");
+    ayatsuri_skin_drop(&s);
+    ayatsuri_drop(&r);
+    katachi_drop(&m);
+    var body = figure(&m, 0.045, 0);
+    var around = belt(&m);
+    var hat = helmet(&m);
+    figure_rig(&r);
+    ayatsuri_skin(&s, &r, &m);
+    figure_ends(&s, 1);
+    ayatsuri_bind_warm(&s, body);
+    ayatsuri_bind(&s, hat, HEAD);
+    ayatsuri_pose(&p, &r);
+    var near_it: f64[1];
+    var off: f64[1];
+    ayatsuri_bind_like(&s, around, body);
+    var worst: f64 = wander(&s, &m, body, around, &p, &near_it, &off);
+    told("a belt bound like the body strays, in millimetres, by", worst);
+    told("and is as near to it as", near_it[0]);
+    assert(worst < 2.5 && near_it[0] > 4.5, "it keeps its half centimetre in five poses");
+    ayatsuri_bind_warm(&s, around);
+    wander(&s, &m, body, around, &p, &near_it, &off);
+    told("bound by its own shape it gets as near as", near_it[0]);
+    assert(near_it[0] < -5.0, "...and into the thigh");
+    worst = wander(&s, &m, body, hat, &p, &near_it, &off);
+    told("a helmet bound to the head strays by", worst);
+    told("and gets as near as", near_it[0]);
+    assert(near_it[0] > 3.0 && worst < 15.0, "the head stays in it");
+    assert(off[0] < 0.000001, "...and it keeps its shape");
+    ayatsuri_bind_like(&s, hat, body);
+    worst = wander(&s, &m, body, hat, &p, &near_it, &off);
+    told("bound like the body it strays by", worst);
+    told("and gets out of shape by", off[0]);
+    assert(worst < 0.6 && off[0] < 11.0, "or it stays with the head, and bends a little");
+    var far: f64[2];
+    far[0] = 0.0;
+    far[1] = 0.0;
+    assert_eq(wrong_holds(&s, &m, &far), 0, "four bones at most there, too");
+
+    test_group("a skin with a hole, and one in two pieces");
+    var whole: AyatsuriWarm;
+    var open: AyatsuriWarm;
+    var hole: KatachiMesh;
+    var other: AyatsuriSkin;
+    _ayatsuri_warmth(&whole, &s, body);
+    katachi_init(&hole);
+    katachi_part(&hole, "open");
+    var was: *i64 = _ayatsuri_i64s(fl_alloc(8 * katachi_vertices(&m)));
+    copy(&hole, &m, body, 1, was);
+    assert(katachi_part_faces(&hole, 1) < katachi_part_faces(&m, body) - 4, "a hole of 12 cm in the belly");
+    ayatsuri_skin(&other, &r, &hole);
+    figure_ends(&other, 1);
+    assert_eq(_ayatsuri_warmth(&open, &other, 1), AYATSURI_ERR_NONE, "it has weights");
+    var by: f64 = 0.0;
+    for (var v = 0; v < open.n; v = v + 1) {
+        for (var b = 0; b < open.bones; b = b + 1) {
+            by = worse(by, whole.out[b * whole.n + was[v]] - open.out[b * open.n + v]);
+        }
+    }
+    told("the hole changes a weight by", by);
+    assert(by < 0.15, "...at its rim, and less elsewhere");
+    _ayatsuri_warm_drop(&whole);
+    _ayatsuri_warm_drop(&open);
+    ayatsuri_skin_drop(&other);
+    katachi_drop(&hole);
+    katachi_part(&hole, "body and belt");
+    copy(&hole, &m, body, 0, was);
+    copy(&hole, &m, around, 0, was);
+    fl_free(was);
+    ayatsuri_skin(&other, &r, &hole);
+    figure_ends(&other, 1);
+    assert_eq(ayatsuri_bind_warm(&other, 1), AYATSURI_ERR_COLD, "a belt in the same part sees no bone");
+    assert_eq(ayatsuri_skin_error_part(&other), 1, "...and is named: the part,");
+    assert_eq(ayatsuri_skin_error_vertex(&other), katachi_part_vertices(&m, body), "and its first vertex");
+    assert_eq(ayatsuri_loose(&other, 1), katachi_vertices(&hole), "...and nothing is bound by guessing");
+    ayatsuri_skin_drop(&other);
+    katachi_drop(&hole);
+    ayatsuri_pose_drop(&p);
+
     test_group("what is refused changes nothing");
+    assert_eq(ayatsuri_bind_like(&s, body, body), AYATSURI_ERR_PART, "a part like itself");
+    forgive(&s);
+    assert_eq(ayatsuri_bind_like(&s, around, 4), AYATSURI_ERR_PART, "like a part that isn't there");
+    ayatsuri_skin_drop(&s);
+    ayatsuri_skin(&s, &r, &m);
+    assert_eq(ayatsuri_bind_like(&s, around, body), AYATSURI_ERR_LOOSE, "like a body that isn't bound");
+    assert(ayatsuri_skin_error_part(&s) == body && ayatsuri_skin_error_vertex(&s) == 0, "...which it names");
+    forgive(&s);
+    ayatsuri_bind(&s, body, SPINE);
+    for (var steps = 0; steps < 60; steps = steps + 1) {
+        var live = fl_live_count();
+        fl_fail_after(steps);
+        var code = ayatsuri_bind_like(&s, around, body);
+        fl_fail_after(-1);
+        if (fl_live_count() != live || (code != 0 && code != AYATSURI_ERR_MEMORY)) { steps = 1000; }
+        if (code == 0) {
+            assert(steps > 8, "memory refused at every step, and nothing left behind");
+            break;
+        }
+        assert_eq(ayatsuri_loose(&s, around), katachi_part_vertices(&m, around), "...or bound");
+        forgive(&s);
+    }
+    assert_eq(ayatsuri_loose(&s, around), 0, "then the belt is bound");
     anew(&s, &r, &m, 0.08);
     var bones: i64[4];
     var weights: f64[4];

@@ -165,3 +165,48 @@ fn figure(m: *KatachiMesh, h: f64, cut): i64 {
     fl_free(cube);
     return part;
 }
+
+# A ring of `round` pieces around the Y axis with `n` corners in its cross-section, 2 f64 each at `outline`: how far out
+# and how high. Its part. With the outline going around to the left as seen with the axis on the left, it looks outward.
+fn ring(m: *KatachiMesh, name: cstring, outline: *f64, n, round): i64 {
+    var part = katachi_part(m, name);
+    for (var i = 0; i < round; i = i + 1) {
+        var turn: f64 = 6.283185307179586 * f64_from(i) / f64_from(round);
+        for (var j = 0; j < n; j = j + 1) {
+            katachi_vertex(m, outline[2 * j] * ganita_f64_cos_cr(turn), outline[2 * j + 1],
+              -outline[2 * j] * ganita_f64_sin_cr(turn));
+        }
+    }
+    var ids: i64[4];
+    for (var i = 0; i < round; i = i + 1) {
+        for (var j = 0; j < n; j = j + 1) {
+            ids[0] = i * n + j;
+            ids[1] = (i + 1) % round * n + j;
+            ids[2] = (i + 1) % round * n + (j + 1) % n;
+            ids[3] = i * n + (j + 1) % n;
+            katachi_face(m, &ids, 4);
+        }
+    }
+    return part;
+}
+
+# A belt around the figure's waist, 4 cm high and 1 cm thick, half a centimetre away from it: its part.
+fn belt(m: *KatachiMesh): i64 { return ring(m, "belt", &belt_outline, 4, 40); }
+var belt_outline: f64[8] = { 0.145, 1.03, 0.155, 1.03, 0.155, 1.07, 0.145, 1.07 };
+
+# A helmet with a hole at the top, half a centimetre away from the figure's head: its part.
+fn helmet(m: *KatachiMesh): i64 {
+    var outline: f64[24];
+    for (var i = 0; i < 12; i = i + 1) {             # up along the outside and down along the inside
+        var up = i;
+        var far: f64 = 0.115;
+        if (i > 5) {
+            up = 11 - i;
+            far = 0.105;
+        }
+        var turn: f64 = 1.4 * f64_from(up) / 5.0;
+        outline[2 * i] = far * ganita_f64_cos_cr(turn);
+        outline[2 * i + 1] = 1.70 + far * ganita_f64_sin_cr(turn);
+    }
+    return ring(m, "helmet", &outline, 12, 24);
+}

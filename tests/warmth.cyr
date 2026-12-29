@@ -5,12 +5,51 @@
 # <name>.warm holds words: how many vertices, faces, corners, bones and lines; then three f64 a vertex, the first corner
 # of each face and one more, the vertex of each corner, six f64 a line, whose each is, a row of weights for each bone,
 # and then what each vertex follows once it is bound: four bones, or 0, and four weights.
+#
+# on.like holds words, too: how many vertices and faces a body has, how many vertices lie on it, and how many bones
+# there are; then the body's places, its faces with 4 vertices each, and what each vertex follows; and then the places
+# of those that lie on it, and what they follow.
 
 include "lib/assert.cyr"
 include "tests/model.cyr"
 include "tests/figure.cyr"
 
 var bad = 0;
+
+# Writes where the vertices of a part are, and with `bound` 1 what they follow, to `to`: what comes after them.
+fn row_of(to, s: *AyatsuriSkin, m: *KatachiMesh, part, bound): i64 {
+    var n = katachi_part_vertices(m, part);
+    for (var v = 0; v < n && bound == 0; v = v + 1) { katachi_vertex_place(m, part, v, to + 24 * v); }
+    if (bound == 0) { return to + 24 * n; }
+    memset(to, 0, 64 * n);
+    for (var v = 0; v < n; v = v + 1) { ayatsuri_follows(s, part, v, to + 64 * v, _ayatsuri_f64s(to + 64 * v + 32)); }
+    return to + 64 * n;
+}
+
+# Writes on.like: a belt and a helmet, each bound like the body.
+fn keep_like(s: *AyatsuriSkin, r: *AyatsuriRig, m: *KatachiMesh) {
+    var n = katachi_part_vertices(m, 1);
+    var faces = katachi_part_faces(m, 1);
+    var all = katachi_vertices(m);
+    var words = 4 + 11 * all + 4 * faces;
+    if (ayatsuri_skin_error(s) != AYATSURI_ERR_NONE) { bad = bad + 1; }
+    var p = fl_alloc(8 * words);
+    store64(p, n);
+    store64(p + 8, faces);
+    store64(p + 16, all - n);
+    store64(p + 24, ayatsuri_bones(r));
+    var to = row_of(p + 32, s, m, 1, 0);
+    for (var i = 0; i < 4 * faces; i = i + 1) { store64(to + 8 * i, katachi_face_vertex(m, 1, i / 4, i % 4)); }
+    to = row_of(to + 32 * faces, s, m, 1, 1);
+    to = row_of(row_of(to, s, m, 2, 0), s, m, 3, 0);
+    row_of(row_of(to, s, m, 2, 1), s, m, 3, 1);
+    if (file_write_atomic("on.like", p, 8 * words) != 0) { bad = bad + 1; }
+    fl_free(p);
+    ayatsuri_skin_drop(s);
+    ayatsuri_drop(r);
+    katachi_drop(m);
+    return 0;
+}
 
 # Works out the weights of the only part and writes all of it.
 fn keep(name: cstring, s: *AyatsuriSkin, r: *AyatsuriRig, m: *KatachiMesh) {
@@ -98,7 +137,18 @@ fn main() {
     ayatsuri_end(&s, up, 0.5, 1.8, 0.1);
     ayatsuri_end(&s, along, 1.7, 0.45, -0.1);
     keep("bracket.warm", &s, &r, &m);
-    println("4 surfaces with their weights");
+    # The figure with its belt and its helmet.
+    figure(&m, 0.05, 0);
+    belt(&m);
+    helmet(&m);
+    figure_rig(&r);
+    ayatsuri_skin(&s, &r, &m);
+    figure_ends(&s, 1);
+    ayatsuri_bind_warm(&s, 1);
+    ayatsuri_bind_like(&s, 2, 1);
+    ayatsuri_bind_like(&s, 3, 1);
+    keep_like(&s, &r, &m);
+    println("4 surfaces with their weights, and what lies on one");
     return bad > 0;
 }
 

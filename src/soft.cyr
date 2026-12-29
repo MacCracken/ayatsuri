@@ -1,7 +1,8 @@
 # soft.cyr — a soft skin: a surface that follows its bones by its shape, without a weight set by hand.
 #
 #     ayatsuri_end(&s, hand, 0.86, 1.40, 0.0);         # where the bones end on which no other hangs
-#     ayatsuri_bind_warm(&s, body);                    # and the body follows them all
+#     ayatsuri_bind_warm(&s, body);                    # and the body follows them all,
+#     ayatsuri_bind_like(&s, belt, body);              # and the belt goes where the body under it goes
 #
 # The weights are those of src/warm.cyr. In the trunk of a figure more than four bones have some there, and a vertex may
 # follow four. The four largest alone would tear the surface: two neighbours can keep different ones. So the fifth is
@@ -12,8 +13,9 @@
 # A weight below this isn't kept. In a file it could become a bone with a weight of 0, which glTF doesn't allow.
 const _AYATSURI_FAINT = 0.000001;
 
-# Lets h follow the four bones that count most of those that warm vertex v.
-fn _ayatsuri_four(w: *AyatsuriWarm, v, h: *AyatsuriHold): i64 {
+# Lets h follow the four that count most of the first `bones` bones, whose weights lie at `of`, `step` f64 from one to
+# the next. One of them is above 0.
+fn _ayatsuri_four(of: *f64, step, bones, h: *AyatsuriHold): i64 {
     var most: f64[5];                                # the five largest, the largest first; of equal ones the first bone
     var bone: i64[5];
     var all: f64 = 0.0;
@@ -21,8 +23,8 @@ fn _ayatsuri_four(w: *AyatsuriWarm, v, h: *AyatsuriHold): i64 {
         most[i] = 0.0;
         bone[i] = 0;
     }
-    for (var b = 0; b < w.bones; b = b + 1) {
-        var x: f64 = w.out[b * w.n + v];
+    for (var b = 0; b < bones; b = b + 1) {
+        var x: f64 = of[b * step];
         if (!(x > 0.0)) { continue; }                # on a coarse mesh it can swing below 0 a little
         all = all + x;
         var i = 5;
@@ -71,9 +73,179 @@ fn ayatsuri_bind_warm(s: *AyatsuriSkin, part): i64 {
     var bad = _ayatsuri_warmth(&w, s, part);
     if (bad == AYATSURI_ERR_NONE) {
         for (var v = 0; v < w.n; v = v + 1) {
-            _ayatsuri_four(&w, v, _ayatsuri_hold_at(s, katachi_vertex_number(s.mesh, part, v)));
+            _ayatsuri_four(w.out + v, w.n, w.bones, _ayatsuri_hold_at(s, katachi_vertex_number(s.mesh, part, v)));
         }
     }
     _ayatsuri_warm_drop(&w);
     return bad;
+}
+
+# ── what lies on a surface ──────────────────────────────────────────────────────────────────────────────────────────
+
+# The place on the triangle t nearest to p: how much of it are its first and its second corner, the rest being its
+# third, at `out`; and the square of the distance. t: the addresses of its corners. A triangle without area is a line.
+fn _ayatsuri_nearest(p: *f64, t: *i64, out: *f64): f64 {
+    var best: f64 = -1.0;
+    var a: *f64 = _ayatsuri_f64s(t[0]);
+    var b: *f64 = _ayatsuri_f64s(t[1]);
+    var c: *f64 = _ayatsuri_f64s(t[2]);
+    # Above or below it: the place is as much of each corner as the triangle of p and the other two is of the whole.
+    var looks: f64[3];
+    _ayatsuri_cross(a, b, c, &looks);
+    var of_c: f64 = _ayatsuri_with(a, b, p, &looks);
+    var of_a: f64 = _ayatsuri_with(b, c, p, &looks);
+    var of_b: f64 = _ayatsuri_with(c, a, p, &looks);
+    if (of_a > 0.0 && of_b > 0.0 && of_c > 0.0) {
+        var far: f64 = (p[0] - a[0]) * looks[0] + (p[1] - a[1]) * looks[1] + (p[2] - a[2]) * looks[2];
+        out[0] = of_a;
+        out[1] = of_b;
+        return far * far / (looks[0] * looks[0] + looks[1] * looks[1] + looks[2] * looks[2]);
+    }
+    for (var side = 0; side < 3; side = side + 1) {
+        var line: f64[6];
+        var spot: f64[3];
+        memcpy(&line, t[side], 24);
+        memcpy(&line + 24, t[(side + 1) % 3], 24);
+        var far: f64 = _ayatsuri_away(p, &line, &spot);
+        if (best >= 0.0 && far >= best) { continue; }
+        best = far;
+        var way: f64[3];
+        hvec3d_sub(&way, _ayatsuri_f64s(&line + 24), _ayatsuri_f64s(&line));
+        var long: f64 = hvec3d_dot(&way, &way);
+        var part: f64 = 0.0;
+        if (long > 0.0) { part = _ayatsuri_along(p, &line, &way, long); }
+        out[0] = 0.0;
+        out[1] = 0.0;
+        if (side == 0) {
+            out[0] = 1.0 - part;
+            out[1] = part;
+        }
+        elif (side == 1) { out[1] = 1.0 - part; }
+        else { out[0] = part; }
+    }
+    return best;
+}
+
+# A ball around each triangle, by the corner where it begins: its middle and its radius, 4 f64. Or 0 when memory is
+# refused.
+fn _ayatsuri_balls(w: *AyatsuriWarm): *f64 {
+    var ball: *f64 = _ayatsuri_f64s(_ayatsuri_take(w, 4 * w.corners));
+    for (var c = 0; c < w.corners && w.failed == 0; c = c + 1) {
+        var t: i64[3];
+        var o: *f64 = ball + 4 * c;
+        if (_ayatsuri_triangle(w, c, &t) == 0) { continue; }
+        for (var i = 0; i < 3; i = i + 1) {
+            var x: *f64 = _ayatsuri_f64s(t[i]);
+            for (var k = 0; k < 3; k = k + 1) { o[k] = o[k] + x[k] / 3.0; }
+        }
+        for (var i = 0; i < 3; i = i + 1) {
+            var x: *f64 = _ayatsuri_f64s(t[i]);
+            var way: f64[3];
+            hvec3d_sub(&way, x, o);
+            var far: f64 = hvec3d_dot(&way, &way);
+            if (far > o[3]) { o[3] = far; }
+        }
+        o[3] = f64_sqrt(o[3]) * 1.000001;
+    }
+    return ball;
+}
+
+# The triangle of the surface that is nearest to p, by the corner where it begins; and at `out` which place on it, as
+# _ayatsuri_nearest tells it. last: a triangle to begin with, best the one that was nearest to a neighbour of p. When
+# that is far away the cubes around p are looked at first; and then all those that are no farther than the best so far.
+fn _ayatsuri_on(w: *AyatsuriWarm, cubes: *AyatsuriCubes, ball: *f64, p: *f64, last, out: *f64): i64 {
+    var t: i64[3];
+    var from: i64[3];
+    var to: i64[3];
+    var spot: f64[2];
+    _ayatsuri_triangle(w, last, &t);
+    var best: f64 = _ayatsuri_nearest(p, &t, out);
+    for (var pass = 0; pass < 2; pass = pass + 1) {
+        var near: f64 = f64_sqrt(best) * 1.000001;
+        if (pass == 0) {
+            if (near <= cubes.wide) { continue; }
+            near = cubes.wide;
+        }
+        for (var k = 0; k < 3; k = k + 1) {
+            from[k] = _ayatsuri_cube(cubes, p[k] - near, k);
+            to[k] = _ayatsuri_cube(cubes, p[k] + near, k);
+        }
+        for (var z = from[2]; z <= to[2]; z = z + 1) {
+            for (var y = from[1]; y <= to[1]; y = y + 1) {
+                for (var x = from[0]; x <= to[0]; x = x + 1) {
+                    var i = x + cubes.n[0] * (y + cubes.n[1] * z);
+                    for (var j = cubes.first[i]; j < cubes.first[i + 1]; j = j + 1) {
+                        var o: *f64 = ball + 4 * cubes.list[j];
+                        var way: f64 = (p[0] - o[0]) * (p[0] - o[0]) + (p[1] - o[1]) * (p[1] - o[1])
+                        + (p[2] - o[2]) * (p[2] - o[2]);
+                        if (way > (near + o[3]) * (near + o[3])) { continue; }
+                        _ayatsuri_triangle(w, cubes.list[j], &t);
+                        var far: f64 = _ayatsuri_nearest(p, &t, &spot);
+                        if (far >= best) { continue; }
+                        best = far;
+                        near = f64_sqrt(best) * 1.000001;
+                        last = cubes.list[j];
+                        out[0] = spot[0];
+                        out[1] = spot[1];
+                    }
+                }
+            }
+        }
+    }
+    return last;
+}
+
+# Adds `share` of what the vertex of the mesh with the number `at` follows to `mix`, an f64 for each bone.
+fn _ayatsuri_stir(s: *AyatsuriSkin, at, share: f64, mix: *f64): i64 {
+    var h: *AyatsuriHold = _ayatsuri_hold_at(s, at);
+    for (var i = 0; i < h.many; i = i + 1) { mix[h.bone[i] - 1] = mix[h.bone[i] - 1] + share * h.weight[i]; }
+    return 0;
+}
+
+# Lets the vertices of `part` follow what the surface of another part, `body`, follows where it is nearest to them at
+# rest: a belt, a pocket, a strap. It then keeps its distance in every pose. The body is bound already, by whichever
+# way, and when it is bound anew, so has to be what lies on it. An error code: AYATSURI_ERR_LOOSE when a vertex of the
+# body follows no bone, AYATSURI_ERR_PART for a body without faces. What is refused changes nothing.
+fn ayatsuri_bind_like(s: *AyatsuriSkin, part, body): i64 {
+    if (_ayatsuri_bindable(s) == 0) { return s.error; }
+    if (part < 1 || part > katachi_parts(s.mesh) || body < 1 || body > katachi_parts(s.mesh) || body == part) {
+        return _ayatsuri_slip(s, AYATSURI_ERR_PART, 0, -1);
+    }
+    if (katachi_part_faces(s.mesh, body) == 0) { return _ayatsuri_slip(s, AYATSURI_ERR_PART, body, -1); }
+    var first = katachi_vertex_number(s.mesh, body, 0);
+    for (var v = 0; v < katachi_part_vertices(s.mesh, body); v = v + 1) {
+        var h: *AyatsuriHold = _ayatsuri_hold_at(s, first + v);
+        if (h.many == 0) { return _ayatsuri_slip(s, AYATSURI_ERR_LOOSE, body, v); }
+    }
+    var w: AyatsuriWarm;
+    memset(&w, 0, sizeof(AyatsuriWarm));
+    var cubes: AyatsuriCubes;
+    var ball: *f64 = 0;
+    if (_ayatsuri_surface(&w, s, body) == 1 && _ayatsuri_cubes(&w, &cubes) == 1) { ball = _ayatsuri_balls(&w); }
+    if (w.failed == 1) {
+        _ayatsuri_warm_drop(&w);
+        return _ayatsuri_slip(s, AYATSURI_ERR_MEMORY, 0, -1);
+    }
+    var last = 0;
+    for (var v = 0; v < katachi_part_vertices(s.mesh, part); v = v + 1) {
+        var at = katachi_vertex_number(s.mesh, part, v);
+        var p: *f64 = _ayatsuri_still_at(s, at);
+        var spot: f64[2];
+        last = _ayatsuri_on(&w, &cubes, ball, p, last, &spot);
+        var mix: f64[AYATSURI_MOST_BONES];
+        for (var b = 0; b < AYATSURI_MOST_BONES; b = b + 1) { mix[b] = 0.0; }
+        var f = w.face[last];
+        var n = w.first[f + 1] - w.first[f];
+        var next = _ayatsuri_next_corner(&w, last);
+        var rest: f64 = 1.0 - spot[0] - spot[1];
+        _ayatsuri_stir(s, first + w.vertex[last], spot[0], &mix);
+        _ayatsuri_stir(s, first + w.vertex[next], spot[1], &mix);
+        for (var c = w.first[f]; c < w.first[f + 1]; c = c + 1) {
+            if (n > 3) { _ayatsuri_stir(s, first + w.vertex[c], rest / f64_from(n), &mix); }
+            elif (c != last && c != next) { _ayatsuri_stir(s, first + w.vertex[c], rest, &mix); }
+        }
+        _ayatsuri_four(&mix, 1, ayatsuri_bones(s.rig), _ayatsuri_hold_at(s, at));
+    }
+    _ayatsuri_warm_drop(&w);
+    return AYATSURI_ERR_NONE;
 }

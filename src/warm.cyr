@@ -480,10 +480,10 @@ fn _ayatsuri_cube_of(q: *AyatsuriCubes, t: *i64, k, way): i64 {
 
 # The cube along axis k in which x lies, the nearest one when that is outside.
 fn _ayatsuri_cube(q: *AyatsuriCubes, x: f64, k): i64 {
-    var i = f64_to((x - q.low[k]) / q.wide);
-    if (i < 0) { return 0; }
-    if (i >= q.n[k]) { return q.n[k] - 1; }
-    return i;
+    var i: f64 = (x - q.low[k]) / q.wide;
+    if (!(i > 0.0)) { return 0; }
+    if (i >= f64_from(q.n[k])) { return q.n[k] - 1; }
+    return f64_to(i);
 }
 
 # Sorts the triangles into cubes, about as many as there are corners: 1, or 0 when memory is refused.

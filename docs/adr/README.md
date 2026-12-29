@@ -38,3 +38,4 @@ Decisions about ayatsuri — what we chose, the context, and the consequences we
 | [0015](0015-bones-are-added-to-a-finished-file.md) | Bones are added to katachi's finished file | R3 |
 | [0016](0016-straight-keys-for-those-who-need-them.md) | Straight keys, for programs that need them | D7 |
 | [0017](0017-less-the-fifth-and-the-rest-by-squares.md) | Down to four bones: less the fifth, and the rest by squares | D6 |
+| [0018](0018-what-lies-on-a-body-is-bound-like-it.md) | What lies on a body is bound like it | D6 |

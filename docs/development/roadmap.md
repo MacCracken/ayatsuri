@@ -75,9 +75,8 @@ It starts when a figure needs soft skin: the rider's 20 triangles don't.
       with quads. A second program works them out again for four surfaces, a figure with 15 bones among them, and differs by less than 1e-14. 10,000 vertices take 0.37 s. The weights have the same bits on three targets.
 - [x] **3.2 Down to four without a tear** (2026-12-29, [ADR 0017](../adr/0017-less-the-fifth-and-the-rest-by-squares.md)). The fifth weight is taken off, and what is missing goes to the four by squares. On the figure of the probe no edge gets longer than 1.60 times what it gets with all bones when an arm
       is raised by 80°, and 1.19 times with a leg forward by 60°. With three times as many vertices it is 1.45 and 1.18.
-- [ ] **3.3 What the warmth can't reach.** A mesh in several pieces, such as a belt or a helmet, and one with holes. Such a piece has no bone that it can see, and the system has no answer for it.
-  - *Done when* a figure with a helmet and a belt bends without either going its own way, and a piece that gets no weights is named and not guessed.
-  - *Waits for* 3.1.
+- [x] **3.3 What the warmth can't reach** (2026-12-29, [ADR 0018](../adr/0018-what-lies-on-a-body-is-bound-like-it.md)). A belt takes the weights of the body under it, and stays between 4.7 and 7.4 mm away in five poses; a helmet follows the head alone and never touches it. A skin with a hole works as it
+      is. A piece that no bone sees is named by its part and first vertex, and nothing is bound.
 - [ ] **3.4 `check` for rigs**: a vertex without a bone, more than four bones, a joint that gets too thin, a joint that bends too far.
   - *Done when* each has a rig that fails it and one that just passes, and the message names the bone and the part.
   - *Waits for* 1.3.

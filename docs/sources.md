@@ -13,7 +13,7 @@ The methods that ayatsuri's code will follow, and those that its probes follow a
 | The order of its unknowns | George, *Nested Dissection of a Regular Finite Element Mesh*, SIAM Journal on Numerical Analysis 10(2), 1973 | M0, 3.1 |
 | Whether a bone can be seen | Möller and Trumbore, *Fast, Minimum Storage Ray/Triangle Intersection*, Journal of Graphics Tools 2(1), 1997 | M0, 3.1 |
 | Down to four bones: less the fifth, and the rest by squares | ours ([ADR 0017](adr/0017-less-the-fifth-and-the-rest-by-squares.md)); what else there is: Landreneau and Schaefer, *Poisson-Based Weight Reduction of Animated Meshes*, Computer Graphics Forum 29(6), 2010 (only the abstract was read) | 3.2 |
-| Weights for meshes with holes | Dionne and de Lasa, *Geodesic Voxel Binding for Production Character Meshes*, SCA 2013 | 3.3 |
+| Weights of what lies on a surface: those of the nearest place | ours ([ADR 0018](adr/0018-what-lies-on-a-body-is-bound-like-it.md)); not chosen: Dionne and de Lasa, *Geodesic Voxel Binding for Production Character Meshes*, SCA 2013 | 3.3 |
 | The probe's figure | Gibson, *Constrained Elastic Surface Nets*, MICCAI 1998 | M0 |
 | Turns between two keys | Shoemake, *Animating Rotation with Quaternion Curves*, SIGGRAPH 1985; as in the specification's appendix C | M0, 2.1 |
 | Easings | the cubic curves of Hermite, as in the specification's appendix C.5; which slopes, is ours ([ADR 0012](adr/0012-a-movement-is-what-gltf-can-hold.md)) | 2.1 |

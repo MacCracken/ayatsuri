@@ -7,6 +7,8 @@ whole, its matrix comes from the slopes of the functions that are 1 at one corne
 cotangents, and is brought back to the vertices by the matrix that says what a middle is the mean of. Whether the way
 to a bone stays inside is asked of every triangle, by the signs of volumes. And the system is a full one, solved by LAPACK.
 
+What lies on a surface is looked up again, too: the nearest place on each triangle by its two sides' normal equations.
+
     python3 tests/reference/warm.py build/gates/files/elf
 """
 import pathlib
@@ -29,10 +31,9 @@ def read(path):
         at += size
     assert at == len(raw)
     points, first, vertex, line, whose, out, follows = parts
-    follows = follows.reshape(n, 8)
     return (points.view("<f8").reshape(n, 3), [vertex[a:b] for a, b in zip(first, first[1:])],
             line.view("<f8").reshape(lines, 2, 3), whose, out.view("<f8").reshape(bones, n),
-            follows[:, :4], follows[:, 4:].copy().view("<f8"))
+            follows.reshape(n, 8))
 
 
 def four(weights):
@@ -47,7 +48,7 @@ def four(weights):
 
 def again(path):
     """How many vertices and how many of them don't see their bone, and the largest difference of a weight."""
-    points, faces, lines, whose, given, bones, kept = read(path)
+    points, faces, lines, whose, given, follows = read(path)
     n = len(points)
     back = np.zeros((n + len(faces), n))                                         # what each point of the finer surface is
     back[:n] = np.eye(n)
@@ -98,10 +99,46 @@ def again(path):
 
     source = area * heat
     found = np.linalg.solve(stiff + np.diag(source), source[:, None] * share / count[:, None]).T
-    follows = np.zeros((n, len(given) + 1))                                      # column 0 is where no bone is
-    np.put_along_axis(follows, bones, kept, axis=1)
     return (n, hidden, np.abs(found - given).max(), np.abs(given.sum(axis=0) - 1).max(), given.min(),
-            np.abs(follows[:, 1:] - four(found.T)).max())
+            np.abs(spread(follows, len(given)) - four(found.T)).max())
+
+
+def spread(follows, bones):
+    """A row of weights for each vertex, with a column for every bone, from its four bones and four weights."""
+    full = np.zeros((len(follows), bones + 1))                                    # column 0 is where no bone is
+    np.put_along_axis(full, follows[:, :4], follows[:, 4:].copy().view("<f8"), axis=1)
+    return full[:, 1:]
+
+
+def like(path):
+    """How many vertices lie on the surface, and the largest difference of a weight that they got from it."""
+    raw = np.fromfile(path, dtype="<i8")
+    n, faces, on, bones = (int(x) for x in raw[:4])
+    body, face, held, place, given = np.split(raw[4:], np.cumsum([3 * n, 4 * faces, 8 * n, 3 * on]))
+    body, place = body.view("<f8").reshape(n, 3), place.view("<f8").reshape(on, 3)
+    face, held = face.reshape(faces, 4), spread(held.reshape(n, 8), bones)
+    middle, mixed = body[face].mean(axis=1), held[face].mean(axis=1)
+    first, second = face.ravel(), np.roll(face, -1, axis=1).ravel()
+    a, b, c = body[first], body[second], np.repeat(middle, 4, axis=0)
+    of = np.stack([held[first], held[second], np.repeat(mixed, 4, axis=0)], 1)
+    u, v = b - a, c - a
+    uu, uv, vv = (np.einsum("ij,ij->i", *two) for two in ((u, u), (u, v), (v, v)))
+    worst = 0
+    for p, got in zip(place, spread(given.reshape(on, 8), bones)):
+        x, y = u @ p - np.einsum("ij,ij->i", u, a), v @ p - np.einsum("ij,ij->i", v, a)
+        s, t = (vv * x - uv * y) / (uu * vv - uv ** 2), (uu * y - uv * x) / (uu * vv - uv ** 2)
+        part = [np.stack([1 - s - t, s, t], 1)]
+        for i, (e, f) in enumerate(((a, b), (b, c), (c, a))):
+            q = np.clip(np.einsum("ij,ij->i", p - e, f - e) / np.einsum("ij,ij->i", f - e, f - e), 0, 1)
+            side = np.zeros((len(a), 3))
+            side[:, i], side[:, (i + 1) % 3] = 1 - q, q
+            part.append(side)
+        part = np.stack(part)
+        far = np.linalg.norm(np.einsum("wki,kij->wkj", part, np.stack([a, b, c], 1)) - p, axis=2)
+        far[(part < 0).any(axis=2)] = np.inf
+        way, k = np.unravel_index(far.argmin(), far.shape)
+        worst = max(worst, np.abs(four((part[way, k] @ of[k])[None])[0] - got).max())
+    return on, worst
 
 
 def main():
@@ -112,7 +149,10 @@ def main():
         worst = max(worst, off, bound)
         print(f"{path.name}: {n} vertices, {hidden} hidden, {off:.1e} off, sums within {whole:.1e}, least {least:.1e},"
               f" with four bones {bound:.1e} off", file=sys.stderr)
-    print(f"weights from the shape of {len(files)} surfaces, and down to four, by a second calculation: {'within 1e-12' if worst < 1e-12 else worst}")
+    on, off = like(pathlib.Path(sys.argv[1]) / "on.like")
+    worst = max(worst, off)
+    print(f"on.like: {on} vertices on a body, {off:.1e} off", file=sys.stderr)
+    print(f"weights from the shape of {len(files)} surfaces, down to four, and of what lies on one, by a second calculation: {'within 1e-12' if worst < 1e-12 else worst}")
     return not (files and worst < 1e-12)
 
 
