@@ -15,6 +15,7 @@ this, and nothing here blocks it.
 | **0.4.0** | Mixing | M5 | released 2026-12-29 |
 | **0.5.0** | Ready for the frontend | M6, ayatsuri's half | released 2026-12-29 |
 | **0.6.0** | In the engine | M7 | after kiran's port |
+| **0.7.0** | Hair on a figure | M8 | asked for on 2026-12-30; 8.1 and 8.2 wait for nothing |
 | **0.9.0** | Hardening | | |
 | **1.0.0** | Stable | | |
 
@@ -32,6 +33,8 @@ What a phase waits for that isn't in our hands. None of it is worked on from her
 | **W6** The frontend's first window | a repository of its own | nothing here: a program without a window stands in for it | not begun |
 | **W7** kiran in Cyrius | kiran's port | 0.6.0 | begun on 2026-12-29 |
 | **W8** Draw a bent model (R4) | soorat | 7.2 | not planned there |
+| **W10** Strands that move | tawami, its 0.7.0 | 8.3 | planned there, since 2026-12-30 |
+| **W11** Draw strands (R13) | soorat | nothing here: 8.1 to 8.3 are tested by their numbers | not planned there |
 | **W9** ✅ A writer that carries numbers for each vertex (R3) | katachi 0.1.1 | — | open since 2026-12-29: katachi 0.1.2 has it, too |
 
 **What needs what here.** 0.5.0 waits for nothing, and 0.6.0 for kiran's port (W7).
@@ -149,6 +152,27 @@ It waits for **W7**, kiran's port. When that is done earlier, this comes earlier
   - *Waits for* tawami's 0.6.0.
 - [ ] **Release 0.6.0**
 
+## 0.7.0 — Hair on a figure
+
+Asked for by the maintainer on 2026-12-30, for games. How hair **moves** is tawami's (its 0.7.0, phases 8.1 to 8.5), and drawing it is soorat's (R13). Here is what hair has to do with a figure: where it grows, how it is combed, and what it must not go
+through. The first two phases need nobody else, so they can be done before 0.6.0.
+
+*Done when* a figure with a ponytail and one with loose hair turn their heads and walk: every root stays on the skin, no hair is in the head, neck or shoulders by tawami's own count, and the ponytail is in a `.glb` that soorat plays today.
+
+- [ ] **8.1 Where it grows.** A root is a place on the surface: a face, and where on it. When the figure is posed it goes along with that face, and so does the way in which the hair leaves the skin, for all roots in one call and without memory from tick to tick. What is there: `ayatsuri_follow` for one place on a bone, and
+      the weights of every vertex; a root has those of the three around it.
+  - *Done when* a root lies on the bent mesh of 1.3 within 1e-12 m in every pose of the samples, and 300 of them take less than 0.1 ms.
+- [ ] **8.2 A ponytail, a braid, a fringe: hair as bones.** A chain of bones with a skin on it, that a rope of tawami leads: the points of the rope become the turns of the bones. It is drawn as any figure is, with the picture of hair on it, and it can be written into a movement and a `.glb`. **This is hair for games that needs no new
+      drawing**, and what a far figure gets later, too. tawami 0.4.0 has all that it takes (`tawami_rope`, `tawami_lead`, `tawami_capsule`).
+  - *Done when* a ponytail of eight bones hangs, swings when the head turns and lies on the back without going in, and from its file another player shows the same within 1e-6 m.
+- [ ] **8.3 Loose hair, combed.** Some hundreds of leading strands on the roots of 8.1. How they are made: from a few that are drawn by hand and the others between them, with length, parting and waves, each step in the list of a window and in its file ([ADR 0026](../adr/0026-programs-and-lists.md)). In a game their roots go to tawami in every
+      tick, and with them the bodies of 7.3: head, neck, shoulders.
+  - *Done when* the goal above holds, and a combed head from a program, a CYML file and a TOML file is the same, bit for bit.
+  - *Waits for* **W10** and 7.3.
+- [ ] **Release 0.7.0**
+
+Left out on purpose: beards and fur all over a body, hair that is cut or combed while a game runs, and hair in a `.glb` as strands, for which glTF has no words.
+
 ## 0.9.0 — Hardening
 
 - [ ] **9.1 Names and shapes of the calls are settled.** Whatever is to change changes here, with a guide for rigs written before.
@@ -192,5 +216,5 @@ It waits for **W7**, kiran's port. When that is done earlier, this comes earlier
 - Falling limp: kiran or the game, with impetus
 - Faces by mixed shapes: soorat doesn't play them
 - Recorded movement, choosing from large libraries of it, and learned movement
-- Cloth: [tawami](https://github.com/MacCracken/tawami). Hair: on kiran's list
+- Cloth, and how hair moves: [tawami](https://github.com/MacCracken/tawami). Hair on a figure is 0.7.0
 - A window with a timeline: the frontend, or salai

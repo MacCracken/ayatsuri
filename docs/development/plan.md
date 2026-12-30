@@ -143,6 +143,7 @@ Each ends with its tests on x86_64, aarch64 and Windows, `cyrius audit`, benchma
 | **M5 Mixing** | several movements by weight, by part of the body, or added on top; once or in a loop; fades; movements of different length in step; where a movement leads; marks such as "the foot is down" | a figure walks, then runs, and waves meanwhile. Each result agrees with a second calculation |
 | **M6 Ready for the frontend**, this library's half | a rig, a key and a weight changed by one call each, which can be taken back; a pose in memory within a frame; handles that move several bones | the frontend turns a bone with the mouse, and the surface follows |
 | **M7 In the engine** | kiran's `AnimState` mixes through this library, soorat draws the result; after kiran's port, with R4 | a scene in kiran shows a figure that walks where it is told |
+| **M8 Hair on a figure** (added 2026-12-30, by the maintainer) | roots that stay on the skin; a ponytail as a chain of bones that a rope of tawami leads; loose hair, combed by a list of steps | a figure with a ponytail and one with loose hair turn their heads and walk, and no hair is in the body ([roadmap](roadmap.md#070--hair-on-a-figure)) |
 | 0.9.0, 1.0.0 | hardening and stable, as in katachi's roadmap | two users: mine-cart, and kiran or the frontend |
 
 **Releases:** 0.1.0 M1 and M2, 0.2.0 M3, 0.3.0 M4, 0.4.0 M5, 0.5.0 M6, 0.6.0 M7. The [roadmap](roadmap.md) cuts them into phases, 0.1.0 among them.
@@ -189,6 +190,7 @@ Nothing has been filed. Each is checked against the target's issues first.
 | R10 | sharira | **Arms for the biped, legs on its pelvis, and a back that lies on four legs.** Its two-legged body has two limbs, in the middle of its back, and the back of a four-legged one goes straight up. Names, too: they are `limb_0` and on. Not on its roadmap | nothing: 4.3 puts it right and gives names. Arms, for figures that use them |
 | R11 ✅ | soorat | **A read beyond the end** in its glTF loader: 16-bit and 8-bit indices were first read as 32-bit ones. Found on 2026-12-28 by katachi's fuzzer, repaired in soorat 2.1.1, released on 2026-12-29. The pin here is 2.1.0; the core that this library takes has no loader in it | — |
 | R12 | soorat | **The exact part of the way between two keys for cubic tracks, too.** Its even tracks take it exactly, and give the nearest f32. For CUBICSPLINE it is rounded to an f32 first, which makes a result up to 1 ulp of the largest key wrong (`_sr_cubic_bracket`) | nothing: 1 ulp is what was promised |
+| R13 | soorat | **Draw strands**: rows of points with a thickness, as ribbons that face the viewer, with the light of hair. tawami asks for the same (its S7) | nothing here: a ponytail (8.2) is drawn as a figure is, and loose hair (8.3) is tested by its numbers |
 
 Until R4, movements are checked as rows of plain models in `katachi-view`, which needs nothing new.
 
@@ -211,7 +213,7 @@ Until R4, movements are checked as rows of plain models in `katachi-view`, which
 - **Moving a rig's movement to another body** (retargeting): when there is a second figure that needs it. Between bodies of the same build it is small.
 - **Faces by mixed shapes** (morph targets): soorat doesn't play them.
 - **Recorded movement** (BVH, FBX), choosing movements from a large library (motion matching), and learned movement.
-- **Cloth**, clothes on a figure among them: [tawami](https://github.com/MacCracken/tawami), its M7. Hair is on kiran's list.
+- **Cloth**, clothes on a figure among them: [tawami](https://github.com/MacCracken/tawami), its M7. How hair moves is tawami's as well, its M8; where it grows and how it is combed is M8 here, since 2026-12-30.
 - **A window.** That is the frontend's.
 
 ---
