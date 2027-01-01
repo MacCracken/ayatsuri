@@ -16,7 +16,8 @@ this, and nothing here blocks it.
 | **0.5.0** | Ready for the frontend | M6, ayatsuri's half | released 2026-12-29 |
 | **0.6.0** | In the engine | M7 | released 2026-12-31 |
 | **0.7.0** | Hair on a figure | M8 | released 2026-12-31 |
-| **0.9.0** | Hardening | | |
+| **0.8.0** | Hardening | | begun 2026-12-31 |
+| **0.9.0** | The freeze: names and calls are settled | | |
 | **1.0.0** | Stable | | |
 
 ## Gates in other projects
@@ -170,17 +171,23 @@ through.
 
 Left out on purpose: fur all over a body, hair that is cut or combed while a game runs, and strands that other programs show, for which glTF has no words.
 
-## 0.9.0 — Hardening
+## 0.8.0 — Hardening
 
-- [ ] **9.1 Names and shapes of the calls are settled.** Whatever is to change changes here, with a guide for rigs written before.
-  - *Done when* the list of public calls is written down, and the gate fails when it changes.
-- [ ] **9.2 The hardening pass** (P(-1)): cleanliness, tests, benchmarks before and after, dead code. Every request that was worked around is gone or still has its reason.
+The maintainer's word of 2026-12-31: first everything that is there is made sound, and then its names are frozen. No name and no call changes here.
+
+- [ ] **8.4 The hardening pass** (P(-1)): cleanliness, tests, benchmarks before and after, dead code. Every request that was worked around is gone or still has its reason.
   - *Done when* its report is in `docs/audit/`, and nothing in it is open.
-- [ ] **9.3 Security audit** in `docs/audit/`: rigs, weights and movements from a program that got them from a stranger; sizes that overflow; numbers that are none.
+- [ ] **8.5 Security audit** in `docs/audit/`: rigs, weights, movements and hair from a program that got them from a stranger; sizes that overflow; numbers that are none.
   - *Done when* fuzzers under poisoned memory cover every call that takes an array or a file, and no finding is open.
-- [ ] **9.4 Documents**: every public function, and the guides read against the code.
+- [ ] **8.6 Documents**: every public function, and the guides read against the code.
   - *Done when* every example in them is compiled and run by the gate.
-- [ ] **Release 0.9.0**, then only repairs. *Waits for* 0.5.0 and 0.6.0.
+- [ ] **Release 0.8.0**
+
+## 0.9.0 — The freeze
+
+- [ ] **9.1 Names and shapes of the calls are settled.** Whatever is to change changes here, with a guide for rigs written before. What there is to decide is gathered during 0.8.0 and asked all at once.
+  - *Done when* the list of public calls is written down, and the gate fails when it changes.
+- [ ] **Release 0.9.0**, then only repairs.
 
 ## 1.0.0 — Stable
 

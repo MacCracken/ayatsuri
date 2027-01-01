@@ -37,7 +37,7 @@
   - A root goes along with its triangle of the skin ([ADR 0032](../adr/0032-a-root-goes-along-with-its-triangle.md)).
   - A row of bones lies along points: a ponytail that a rope of tawami swings, which any player of glTF shows ([ADR 0033](../adr/0033-a-tail-is-a-row-of-bones.md)).
   - Loose hair is combed by a few locks, in a program or in a window ([ADR 0035](../adr/0035-hair-is-combed-by-a-few-locks.md)), and lies in the `.glb` as a chunk of its own ([ADR 0034](../adr/0034-hair-is-a-chunk-of-its-own.md)). What kiran has to do to show it is [R17](plan.md#r17-in-full).
-- **Next** is 0.9.0, hardening ([roadmap](roadmap.md#090--hardening)).
+- **Next** is 0.8.0, hardening ([roadmap](roadmap.md#080--hardening)), and then 0.9.0, which freezes the names.
 - **Known limits of 0.7.0**
   - Loose hair was never drawn by soorat here, only measured, and painted by a script: the component for that is kiran's (R17).
   - Hair was moved with tawami 0.6.0, whose bodies stand still in their world. That is right for a trunk that carries all of it and a head that turns. Arms that swing under long hair take the bodies that can be led, of tawami's next release.

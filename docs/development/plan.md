@@ -146,7 +146,7 @@ Each ends with its tests on x86_64, aarch64 and Windows, `cyrius audit`, benchma
 | **M6 Ready for the frontend**, this library's half | a rig, a key and a weight changed by one call each, which can be taken back; a pose in memory within a frame; handles that move several bones | the frontend turns a bone with the mouse, and the surface follows |
 | **M7 In the engine** | kiran's `AnimState` mixes through this library, soorat draws the result; after kiran's port, with R4 | a scene in kiran shows a figure that walks where it is told |
 | **M8 Hair on a figure** (added 2026-12-30, by the maintainer) | roots that stay on the skin; a ponytail as a chain of bones that a rope of tawami leads; loose hair, combed by a list of steps | a figure with a ponytail and one with loose hair turn their heads and walk, and no hair is in the body ([roadmap](roadmap.md#070--hair-on-a-figure)) |
-| 0.9.0, 1.0.0 | hardening and stable, as in katachi's roadmap | two users: mine-cart, and kiran or the frontend |
+| 0.8.0, 0.9.0, 1.0.0 | hardening, the freeze of all names, and stable | two users: mine-cart, and kiran or the frontend |
 
 **Releases:** 0.1.0 M1 and M2, 0.2.0 M3, 0.3.0 M4, 0.4.0 M5, 0.5.0 M6, 0.6.0 M7, 0.7.0 M8. The [roadmap](roadmap.md) cuts them into phases, 0.1.0 among them.
 
