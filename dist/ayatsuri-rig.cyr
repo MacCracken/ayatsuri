@@ -8266,52 +8266,49 @@ fn _ayatsuri_comb(w: *AyatsuriCombing, g: *AyatsuriGlb, b: *AyatsuriBuf): i64 {
     return AYATSURI_ERR_NONE;
 }
 
+# Divides the memory for combing head `hair` of the skin: how many bytes that takes, for w.memory = 0 and the same with
+# the memory there.
+fn _ayatsuri_comb_room(w: *AyatsuriCombing): i64 {
+    var s: *AyatsuriSkin = w.skin;
+    var c: *AyatsuriComb = w.comb;
+    var locks: *AyatsuriBuf = _ayatsuri_comb_locks(c);
+    var triangles = 0;
+    for (var f = 0; f < katachi_part_faces(s.mesh, c.part); f = f + 1) {
+        triangles = triangles + katachi_face_corners(s.mesh, c.part, f) - 2;
+    }
+    # In this order, and the bytes of the marks last. A face that is named twice is one patch.
+    w.normals = w.memory;
+    w.patches = w.normals + 24 * katachi_part_vertices(s.mesh, c.part);
+    w.seeds = w.patches + triangles * sizeof(AyatsuriPatch);
+    w.guides = w.seeds + w.sown * sizeof(AyatsuriSeed);
+    var ways = w.guides + locks.len * sizeof(AyatsuriGuide);
+    w.knots = ways + locks.len * 32 * c.links;       # the links of the locks, and how far off the skin they are
+    w.scales = w.knots + 24 * (AYATSURI_MOST_POINTS + 3) + 8 * locks.len;
+    w.branches = w.scales + triangles * sizeof(AyatsuriScale);
+    w.marks = w.branches + 2 * triangles * sizeof(AyatsuriBranch);
+    for (var i = 0; i < locks.len && w.memory != 0; i = i + 1) {
+        var g: *AyatsuriGuide = _ayatsuri_guide_at(w, i);
+        g.ways = ways + 32 * c.links * i;
+        g.off = g.ways + 24 * c.links;
+    }
+    return w.marks + katachi_part_faces(s.mesh, c.part) - w.memory;
+}
+
 # Adds head `hair` of the skin, which is there, to a block. An error code.
 fn _ayatsuri_comb_one(s: *AyatsuriSkin, hair, g: *AyatsuriGlb, b: *AyatsuriBuf): i64 {
     var w: AyatsuriCombing;
     var c: *AyatsuriComb = _ayatsuri_comb_at(s, hair);
-    var faces: *AyatsuriBuf = _ayatsuri_comb_faces(c);
     var locks: *AyatsuriBuf = _ayatsuri_comb_locks(c);
     if (locks.len == 0 && c.length == 0.0) { return AYATSURI_ERR_BALD; }
     memset(&w, 0, sizeof(AyatsuriCombing));
     w.skin = s;
     w.comb = c;
     w.sown = 8 * c.strands;
-    var corners = 0;
-    for (var i = 0; i < faces.len; i = i + 1) {
-        corners = corners + katachi_face_corners(s.mesh, c.part, load64(faces.ptr + 8 * i));
-    }
-    # In this order, and the bytes of the marks last.
-    var normals = 24 * katachi_part_vertices(s.mesh, c.part);
-    var patches = corners * sizeof(AyatsuriPatch);
-    var seeds = w.sown * sizeof(AyatsuriSeed);
-    var guides = locks.len * sizeof(AyatsuriGuide);
-    var ways = locks.len * 32 * c.links;             # and how far off the skin
-    var knots = 24 * (AYATSURI_MOST_POINTS + 3) + 8 * locks.len;
-    var triangles = 0;
-    for (var f = 0; f < katachi_part_faces(s.mesh, c.part); f = f + 1) {
-        triangles = triangles + katachi_face_corners(s.mesh, c.part, f) - 2;
-    }
-    var scales = triangles * sizeof(AyatsuriScale);
-    var branches = 2 * triangles * sizeof(AyatsuriBranch);
-    var all = normals + patches + seeds + guides + ways + knots + scales + branches;
-    all = all + katachi_part_faces(s.mesh, c.part);
+    var all = _ayatsuri_comb_room(&w);
     w.memory = fl_alloc(all);
     if (w.memory == 0) { return AYATSURI_ERR_MEMORY; }
     memset(w.memory, 0, all);
-    w.normals = w.memory;
-    w.patches = w.normals + normals;
-    w.seeds = w.patches + patches;
-    w.guides = w.seeds + seeds;
-    w.knots = w.guides + guides + ways;
-    w.scales = w.knots + knots;
-    w.branches = w.scales + scales;
-    w.marks = w.branches + branches;
-    for (var i = 0; i < locks.len; i = i + 1) {
-        var g: *AyatsuriGuide = _ayatsuri_guide_at(&w, i);
-        g.ways = w.guides + guides + 32 * c.links * i;
-        g.off = g.ways + 24 * c.links;
-    }
+    _ayatsuri_comb_room(&w);
     var bad = _ayatsuri_comb(&w, g, b);
     fl_free(w.memory);
     if (g.failed == 1) { bad = AYATSURI_ERR_MEMORY; }

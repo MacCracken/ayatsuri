@@ -381,6 +381,41 @@ fn kept() {
     return 0;
 }
 
+# How much memory combing takes, also for a list that names one face again and again.
+fn room(c: *Scalp): i64 {
+    var w: AyatsuriCombing;
+    memset(&w, 0, sizeof(AyatsuriCombing));
+    w.skin = skin_of(c);
+    w.comb = _ayatsuri_comb_at(skin_of(c), ayatsuri_skin_hairs(skin_of(c)));
+    w.sown = 80;
+    return _ayatsuri_comb_room(&w);
+}
+
+# Hair on the same face many times over is hair on that face.
+fn repeated() {
+    var c: Scalp;
+    var h: AyatsuriHair;
+    test_group("a face that is named a hundred thousand times");
+    scalp(&c, 0, 10, 4);
+    var faces: *i64 = _ayatsuri_i64s(fl_alloc(800000));
+    for (var i = 0; i < 100000; i = i + 1) { faces[i] = 5; }
+    ayatsuri_hair(skin_of(&c), "once", c.part, faces, 1, 10, 4);
+    var once = room(&c);
+    ayatsuri_hair(skin_of(&c), "often", c.part, faces, 100000, 10, 4);
+    assert_eq(room(&c), once, "takes as much memory as once");
+    ayatsuri_hair_length(skin_of(&c), 1, 0.1);
+    ayatsuri_hair_length(skin_of(&c), 2, 0.1);
+    ayatsuri_hair_length(skin_of(&c), 3, 0.1);
+    assert_eq(ayatsuri_hair_grow(&h, skin_of(&c)), 0, "and can be combed");
+    var a: *AyatsuriTress = ayatsuri_hair_at(&h, 2);
+    var b: *AyatsuriTress = ayatsuri_hair_at(&h, 3);
+    assert_eq(memeq(a.places, b.places, 24 * 10 * 5), 1, "into the same hair");
+    ayatsuri_hair_drop(&h);
+    fl_free(faces);
+    bare(&c);
+    return 0;
+}
+
 # What is refused changes nothing.
 fn refused() {
     var c: Scalp;
@@ -444,6 +479,7 @@ fn main() {
     drawn();
     waves();
     kept();
+    repeated();
     refused();
     return verdict();
 }
