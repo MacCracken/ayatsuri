@@ -16,7 +16,7 @@ this, and nothing here blocks it.
 | **0.5.0** | Ready for the frontend | M6, ayatsuri's half | released 2026-12-29 |
 | **0.6.0** | In the engine | M7 | released 2026-12-31 |
 | **0.7.0** | Hair on a figure | M8 | released 2026-12-31 |
-| **0.8.0** | Hardening | | cut 2026-12-31 |
+| **0.8.0** | Hardening | | released 2026-12-31 |
 | **0.9.0** | The freeze: names and calls are settled | | |
 | **1.0.0** | Stable | | |
 

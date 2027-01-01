@@ -7,7 +7,7 @@
 
 ## Version
 
-**0.8.0**, cut on 2026-12-31. Its tag is the maintainer's to set. 0.7.0 is the last one on GitHub until then.
+**0.8.0**, released on 2026-12-31.
 
 ## Where it stands
 
@@ -37,7 +37,7 @@
   - A root goes along with its triangle of the skin ([ADR 0032](../adr/0032-a-root-goes-along-with-its-triangle.md)).
   - A row of bones lies along points: a ponytail that a rope of tawami swings, which any player of glTF shows ([ADR 0033](../adr/0033-a-tail-is-a-row-of-bones.md)).
   - Loose hair is combed by a few locks, in a program or in a window ([ADR 0035](../adr/0035-hair-is-combed-by-a-few-locks.md)), and lies in the `.glb` as a chunk of its own ([ADR 0034](../adr/0034-hair-is-a-chunk-of-its-own.md)). What kiran has to do to show it is [R17](plan.md#r17-in-full).
-- **0.8.0, hardening, is done**: a [hardening pass](../audit/2026-12-31-hardening.md) and a [security audit](../audit/2026-12-31-security.md), with nothing open. What a stranger's file can ask for has limits, every public call is fuzzed and run by a suite, and every example of the guides is compiled and run. It was tried from a clone in five fresh projects on all three targets.
+- **0.8.0, hardening, is released**: a [hardening pass](../audit/2026-12-31-hardening.md) and a [security audit](../audit/2026-12-31-security.md), with nothing open. What a stranger's file can ask for has limits, every public call is fuzzed and run by a suite, and every example of the guides is compiled and run. It was tried from GitHub in five fresh projects on all three targets.
 - **Next** is 0.9.0, the freeze ([roadmap](roadmap.md#090--the-freeze)): [seven questions](freeze.md) about names and calls are for the maintainer.
 - **Known limits since 0.7.0**
   - Loose hair was never drawn by soorat here, only measured, and painted by a script: the component for that is kiran's (R17).
@@ -82,7 +82,7 @@
 - a ninth fuzzer: 400 models with random hair, combed while memory is refused at times, and 8,000 files of it that are torn
 - a seventh fuzzer: 60 windows with 9,600 changes and pulls while memory is refused at times, and 3,000 lists with bytes changed, cut and doubled; once forty times as many
 - **Of what the plan rests on**: four probes, on x86_64, aarch64 and Windows (wine), with the same findings and the same 11 files on all three; three second calculations in Python; Khronos's validator and soorat on the files with bones.
-- `bash scripts/gates.sh` runs all of it in about two minutes, most of which is qemu. In CI a missing target or tool is a failure, not a skipped part. CI passes: for 0.7.0 on GitHub, in four minutes, with a real aarch64. The release after it took 42 seconds
+- `bash scripts/gates.sh` runs all of it in about two minutes, most of which is qemu. In CI a missing target or tool is a failure, not a skipped part. CI passes: for 0.8.0 on GitHub, in four minutes, with a real aarch64. The release after it took 38 seconds
 - **On a real aarch64**: until 2026-12-29 that target was qemu alone. Then the whole section `aarch64` ran on a Raspberry Pi with the toolchain for it: 1,117 checks, and all 150 numbers and 106 files as on x86_64, to the last bit. Since then CI has a machine of that kind
 
 ## Speed
