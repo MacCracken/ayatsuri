@@ -14,7 +14,7 @@ this, and nothing here blocks it.
 | **0.3.0** | Movement by rules | M4 | released 2026-12-29 |
 | **0.4.0** | Mixing | M5 | released 2026-12-29 |
 | **0.5.0** | Ready for the frontend | M6, ayatsuri's half | released 2026-12-29 |
-| **0.6.0** | In the engine | M7 | begun 2026-12-31 |
+| **0.6.0** | In the engine | M7 | done 2026-12-31 |
 | **0.7.0** | Hair on a figure | M8 | asked for on 2026-12-30; 8.1 and 8.2 wait for nothing |
 | **0.9.0** | Hardening | | |
 | **1.0.0** | Stable | | |
@@ -147,14 +147,14 @@ It waited for **W7**, kiran's port. kiran 2.0.0 is out since 2026-12-31, and the
       **The goal of this release**: sent along a path by kiran's walkers, at 0.6, 1.0 and 1.4 m/s, a figure walks there, its feet slip by less than 0.2 mm while they are down, and it stands still where it was told to go.
   - The bundle for it belongs to kiran and is handed over as a file that is tried here (R15). Until a release of kiran has it, a game takes that file.
 - [x] **7.2 On the screen** (2026-12-31). kiran draws the figure, bent by its bones on the graphics card, and beside it the mesh that 1.3 has bent, as a plain model: an arm at 120°, a horse in its gallop and the cart's rider. 0 of 10,000 pixels differ, where 25 were allowed. The arm a tenth of a second earlier differs in 376. `scripts/gates.sh screen` draws them again, on a machine with a card.
-- [ ] **7.3 What a body is for others.** Where its bones are and how fast they move, as simple bodies: for clothes in tawami (its phase 7.3) and hits in impetus.
-  - *Done when* a cloth of tawami hangs on a walking figure and stays outside of it, by tawami's own count.
-  - *Waits for* tawami's 0.6.0.
-- [ ] **Release 0.6.0**
+- [x] **7.3 What a figure is for others** (2026-12-31, [ADR 0031](../adr/0031-a-figure-is-capsules-for-others.md), [guide](../guides/clothes-and-hits.md)). A capsule for each bone, with its place, its turn, its speed and its spin in every tick: measured by the surface, whose vertices all lie in it, or told by hand. For tawami's phase 7.3 and for hits in impetus.
+      A person walks and runs for 10.8 m in a cape of tawami's, and in 360 frames no thread and no face of it is in the figure, by tawami's own measure and by a second one. With capsules that don't go along it would be 8 mm deep. As bodies of impetus, led by speed and spin alone, they are where the figure is within 1e-17 m, and a ball in the way flies off.
+  - tawami has bodies that move since its 0.7.0, which isn't released yet, so that was tried with its working copy (`scripts/gates.sh clothes`). It joins the gate with that release.
+- [x] **Release 0.6.0**, ready on 2026-12-31: the maintainer tags it
 
 ## 0.7.0 — Hair on a figure
 
-Asked for by the maintainer on 2026-12-30, for games. How hair **moves** is tawami's (its 0.7.0, phases 8.1 to 8.5), and drawing it is soorat's (R13). Here is what hair has to do with a figure: where it grows, how it is combed, and what it must not go
+Asked for by the maintainer on 2026-12-30, for games. How hair **moves** is tawami's (its 0.6.0, phases 8.1 to 8.5, released on 2026-12-30), and drawing it is soorat's (R13, since its 2.3.0). Here is what hair has to do with a figure: where it grows, how it is combed, and what it must not go
 through. The first two phases need nobody else, so they can be done before 0.6.0.
 
 *Done when* a figure with a ponytail and one with loose hair turn their heads and walk: every root stays on the skin, no hair is in the head, neck or shoulders by tawami's own count, and the ponytail is in a `.glb` that soorat plays today.
@@ -166,9 +166,9 @@ through. The first two phases need nobody else, so they can be done before 0.6.0
       drawing**, and what a far figure gets later, too. tawami 0.4.0 has all that it takes (`tawami_rope`, `tawami_lead`, `tawami_capsule`).
   - *Done when* a ponytail of eight bones hangs, swings when the head turns and lies on the back without going in, and from its file another player shows the same within 1e-6 m.
 - [ ] **8.3 Loose hair, combed.** Some hundreds of leading strands on the roots of 8.1. How they are made: from a few that are drawn by hand and the others between them, with length, parting and waves, each step in the list of a window and in its file ([ADR 0026](../adr/0026-programs-and-lists.md)). In a game their roots go to tawami in every
-      tick, and with them the bodies of 7.3: head, neck, shoulders.
+      tick, and with them the capsules of 7.3: head, neck, shoulders.
   - *Done when* the goal above holds, and a combed head from a program, a CYML file and a TOML file is the same, bit for bit.
-  - *Waits for* **W10** and 7.3.
+  - It waited for W10 and 7.3, and both are there.
 - [ ] **Release 0.7.0**
 
 Left out on purpose: beards and fur all over a body, hair that is cut or combed while a game runs, and hair in a `.glb` as strands, for which glTF has no words.

@@ -1,5 +1,6 @@
 # go.bcyr — what a figure of 64 bones costs in a tick, beside what soorat takes for its part: one movement, a fade into
-# another, two in step, an arm over it, and a hundred figures that all fade. `cyrius bench tests` runs it.
+# another, two in step, an arm over it, and a hundred figures that all fade; the same figure from a file; and its
+# capsules. `cyrius bench tests` runs it.
 
 include "src/lib.cyr"
 
@@ -127,6 +128,70 @@ fn main() {
     for (var i = 0; i < 100; i = i + 1) {
         bench_start(b);
         for (var k = 0; k < FIGURES; k = k + 1) { turn(plays + k * sizeof(AyatsuriPlay), &p, &joints); }
+        bench_stop(b);
+    }
+    bench_report(b);
+
+    # The same figure as soorat has it when it has loaded it: here it is already loaded, as its own rig says it.
+    var l: AyatsuriRig;
+    var g: AyatsuriPlay;
+    var both: SrAnimationClip[2];
+    ayatsuri_rest(&p);
+    ayatsuri_joints(&p, &joints);
+    memcpy(&both, ayatsuri_clip_for_soorat(walk), sizeof(SrAnimationClip));
+    memcpy(&both + sizeof(SrAnimationClip), ayatsuri_clip_for_soorat(run), sizeof(SrAnimationClip));
+    var file = alloc(64 * sizeof(SrJoint));
+    memcpy(file, &joints, 64 * sizeof(SrJoint));
+    s.joints = file;
+    b = bench_new("a rig of 64 bones from a file");
+    for (var i = 0; i < 200; i = i + 1) {
+        bench_start(b);
+        ayatsuri_from_soorat(&l, &s, 0, &both, 2);
+        bench_stop(b);
+        if (i < 199) { ayatsuri_drop(&l); }
+    }
+    bench_report(b);
+    var o: AyatsuriPose;
+    ayatsuri_pose(&o, &l);
+    ayatsuri_play(&g, &l);
+    ayatsuri_go(&g, ayatsuri_clip_at(&l, 1), 0.0);
+    ayatsuri_ticks(&g, 1, 7);
+    ayatsuri_go(&g, ayatsuri_clip_at(&l, 2), 1000.0);
+    b = bench_new("64 bones from a file, in a fade");
+    for (var i = 0; i < 2000; i = i + 1) {
+        bench_start(b);
+        turn(&g, &o, &joints);
+        bench_stop(b);
+    }
+    bench_report(b);
+    # Its surface: 10,000 vertices around the bones.
+    var c: AyatsuriCapsules;
+    var skin = alloc(10000 * sizeof(SrSkinnedVertex3D));
+    memset(skin, 0, 10000 * sizeof(SrSkinnedVertex3D));
+    for (var i = 0; i < 10000; i = i + 1) {
+        var v = skin + i * sizeof(SrSkinnedVertex3D);
+        var k = i % 64;
+        store32(v, f32_from(0.01 * f64_from(k) + 0.05 * f64_sin(f64_from(i))));
+        store32(v + 4, f32_from(0.02 * f64_from(k) + 0.001 * f64_from(i % 97)));
+        store32(v + 8, f32_from(0.05 * f64_cos(f64_from(i))));
+        store32(v + offsetof(SrSkinnedVertex3D, joints), k);
+        store32(v + offsetof(SrSkinnedVertex3D, weights), f32_from(1.0));
+    }
+    b = bench_new("64 capsules measured by 10,000 vertices");
+    for (var i = 0; i < 20; i = i + 1) {
+        ayatsuri_capsules(&c, &l);
+        bench_start(b);
+        ayatsuri_capsules_fit(&c, skin, 10000);
+        bench_stop(b);
+        if (i < 19) { ayatsuri_capsules_drop(&c); }
+    }
+    bench_report(b);
+    b = bench_new("64 capsules in a tick");
+    for (var i = 0; i < 2000; i = i + 1) {
+        ayatsuri_ticks(&g, 1, 60);
+        ayatsuri_show(&g, &o);
+        bench_start(b);
+        ayatsuri_capsules_tick(&c, &o, 0, 0.016666666666666666);
         bench_stop(b);
     }
     bench_report(b);

@@ -51,3 +51,4 @@ Decisions about ayatsuri — what we chose, the context, and the consequences we
 | [0028](0028-a-handle-leaves-keys.md) | A handle leaves keys, and nothing else | M6 |
 | [0029](0029-a-rig-from-a-file-keeps-its-numbers.md) | A rig from a file keeps the file's numbers | M7 |
 | [0030](0030-in-kiran-one-call-moves-all-figures.md) | In kiran one call moves all figures, and steps keep up with the game | D10 |
+| [0031](0031-a-figure-is-capsules-for-others.md) | For others a figure is capsules, measured by its surface or told by hand | M7 |

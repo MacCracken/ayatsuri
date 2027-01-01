@@ -1,0 +1,103 @@
+# hit.cyr — the sample person runs into a ball: the capsules of ayatsuri are bodies of impetus that somebody moves. Each
+# of them gets the speed and the spin that its capsule says, and after a step of impetus it has to be where the capsule
+# is. And the ball flies off, as it is hit by something that moves.
+#
+#     hit person.glb
+
+include "build/ayatsuri.cyr"
+include "build/tell.cyr"
+include "src/figure.cyr"
+
+const DT = 0.016666666666666666;
+
+# Runs it.
+fn main(): i64 {
+    alloc_init();
+    args_init();
+    var f: *Figure = _figure(alloc(sizeof(Figure)));
+    memset(f, 0, sizeof(Figure));
+    if (argc() < 2) { return wrong("hit <file>"); }
+    if (figure(f, argv(1)) != 0) { return 1; }
+    var g = play_of(f);
+    var p = pose_of(f);
+    var c = capsules_of(f);
+    var place: f64[4];
+    var how: ImWorldConfig = ImWorldConfig_default();
+    how.timestep = DT;
+    how.gravity = ImVec3_new(0.0, 0.0, 0.0);
+    var w: ImPhysicsWorld = ImPhysicsWorld_new(how);
+    var bad = 0;
+    ayatsuri_go(g, ayatsuri_clip_at(rig_of(f), 2), 0.0);
+    ayatsuri_show(g, p);
+    ayatsuri_led(g, &place);
+    ayatsuri_capsules_tick(c, p, &place, 0.0);
+    for (var id = 1; id <= ayatsuri_bones(rig_of(f)); id = id + 1) {
+        var it: *AyatsuriCapsule = ayatsuri_capsule_at(c, id);
+        f.body[id] = -1;
+        if (it == 0) { continue; }
+        var d: ImBodyDesc = ImBodyDesc_default();
+        d.body_type = IM_BODY_KINEMATIC;
+        f.body[id] = w.add_body(d);
+        var s: ImColliderDesc = ImColliderDesc_new(ImColliderShape_capsule(it.half, it.round));
+        var t, v = w.add_collider(f.body[id], s);
+        bad = bad + (is_ok(t) == 0);
+        var is: ImBodyState;
+        t, v = w.get_body_state(f.body[id], &is);
+        is.position = ImVec3_new(it.at[0], it.at[1], it.at[2]);
+        is.rotation = ImQuat_new(it.turn[0], it.turn[1], it.turn[2], it.turn[3]);
+        t, v = w.set_body_state(f.body[id], is);
+        bad = bad + (is_ok(t) == 0);
+    }
+    var b: ImBodyDesc = ImBodyDesc_default();        # a football, 3 m ahead, in the way of a shin
+    b.body_type = IM_BODY_DYNAMIC;
+    b.position = ImVec3_new(0.27, 0.25, 3.0);
+    var ball = w.add_body(b);
+    var t, v = w.add_collider(ball, ImColliderDesc_new(ImColliderShape_ball(0.11)));
+    bad = bad + (is_ok(t) == 0);
+
+    var far: f64 = 0.0;
+    var turned: f64 = 0.0;
+    var at: ImBodyState;
+    for (var tick = 1; tick <= 120; tick = tick + 1) {
+        ayatsuri_tick(g, DT);
+        ayatsuri_show(g, p);
+        ayatsuri_led(g, &place);
+        ayatsuri_capsules_tick(c, p, &place, DT);
+        for (var id = 1; id <= ayatsuri_bones(rig_of(f)); id = id + 1) {
+            var it: *AyatsuriCapsule = ayatsuri_capsule_at(c, id);
+            if (f.body[id] < 0) { continue; }
+            t, v = w.get_body_state(f.body[id], &at);
+            at.linear_velocity = ImVec3_new(it.speed[0], it.speed[1], it.speed[2]);
+            at.angular_velocity = ImVec3_new(it.spin[0], it.spin[1], it.spin[2]);
+            t, v = w.set_body_state(f.body[id], at);
+            bad = bad + (is_ok(t) == 0);
+        }
+        w.step();
+        for (var id = 1; id <= ayatsuri_bones(rig_of(f)); id = id + 1) {
+            var it: *AyatsuriCapsule = ayatsuri_capsule_at(c, id);
+            if (f.body[id] < 0) { continue; }
+            t, v = w.get_body_state(f.body[id], &at);
+            far = worse(far, at.position.x - it.at[0]);
+            far = worse(far, at.position.y - it.at[1]);
+            far = worse(far, at.position.z - it.at[2]);
+            var same: f64 = at.rotation.x * it.turn[0] + at.rotation.y * it.turn[1] + at.rotation.z * it.turn[2];
+            same = same + at.rotation.w * it.turn[3];
+            turned = worse(turned, 1.0 - f64_abs(same));
+        }
+    }
+    t, v = w.get_body_state(ball, &at);
+    w.free();
+    test_group("a person who runs, as bodies of impetus");
+    assert_eq(bad, 0, "each capsule is one");
+    told("after two seconds by speed and spin alone they are off by, in metres", far);
+    told("and turned otherwise by", turned);
+    assert(far < 0.000000001 && turned < 0.000000001, "they are where the figure is");
+    told("the ball, which lay 3 m ahead, is at", at.position.z);
+    told("and flies ahead with, in metres a second", at.linear_velocity.z);
+    assert(at.position.z > 4.0 && at.linear_velocity.z > 2.0, "a ball in the way flies off");
+    figure_drop(f);
+    return assert_summary() > 0;
+}
+
+var r = main();
+sys_exit_group(r);

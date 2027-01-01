@@ -203,10 +203,10 @@ Until R4, movements were checked as rows of plain models in `katachi-view`, whic
 
 Decided by the maintainer on 2026-12-31 ([ADR 0030](../adr/0030-in-kiran-one-call-moves-all-figures.md)): one call moves all figures, the game leads, and steps keep up.
 
-1. **A file, [`movement.cyr`](../../tests/kiran/src/movement.cyr)**, as `src/movement.cyr`, and a bundle for it, `[lib.movement]`, that goes behind `kiran-models.cyr` and ayatsuri's `dist/ayatsuri.cyr`, with `[deps.ayatsuri]`, tag 0.6.0, optional. It is written in kiran's way and calls what is inside of the bundle for models: `_kiran_stage_model`, `_kiran_shelf_model`, `_kiran_floats_of`, `_kiran_f32_bits`, `_kiran_as`, the `_kiran_fail` family, and `KiranFigure.one` and `.places`.
+1. **A file, [`movement.cyr`](../../tests/kiran/src/movement.cyr)**, as `src/movement.cyr`, and a bundle for it, `[lib.movement]`, that goes behind `kiran-models.cyr` and ayatsuri's `dist/ayatsuri.cyr`, with `[deps.ayatsuri]`, tag 0.6.0, optional. It is written in kiran's way and calls what is inside of the bundle for models: `_kiran_stage_model` (with the arguments of 2.0.0; since then it takes the world as well), `_kiran_shelf_model`, `_kiran_floats_of`, `_kiran_f32_bits`, `_kiran_as`, the `_kiran_fail` family, and `KiranFigure.one` and `.places`.
 2. **A field in `KiranStage`**, `mover`, 0 at first: the address of a function for whoever poses figures in kiran's place, as `KiranShelf.filter` is one for pictures. `kiran_movement_start` sets it to `&kiran_movement_show`.
 3. **A question in `_kiran_stage_move`** (`src/stage.cyr`): when `mover` isn't 0, `callptr(s.mover, w, a.entity, a.figure)` comes before `kiran_figure_pose`. For 1 the figure has its pose already, and only its boxes and the number of the pose are made anew, as after `kiran_figure_pose`. For 0 all goes on as before. The function takes the stage for that as well. Without this, a game draws by [`shim.cyr`](../../tests/kiran/src/shim.cyr), which does the same from outside and then isn't needed any more.
-4. **Tried**: [`scene.cyr`](../../tests/kiran/src/scene.cyr), 73 checks with kiran 2.0.0's bundles on x86_64, aarch64 and Windows, and [`screen.cyr`](../../tests/kiran/src/screen.cyr) on a graphics card. Both can go along as its tests.
+4. **Tried**: [`scene.cyr`](../../tests/kiran/src/scene.cyr), 80 checks with kiran 2.0.0's bundles on x86_64, aarch64 and Windows, and [`screen.cyr`](../../tests/kiran/src/screen.cyr) on a graphics card. Both can go along as its tests.
 
 Two things that kiran may want to know, and that nobody waits for:
 

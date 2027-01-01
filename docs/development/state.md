@@ -3,11 +3,11 @@
 > Refreshed every release. CLAUDE.md is preferences/process/procedures
 > (durable); this file is **state** (volatile).
 
-**Last updated**: 2026-12-29
+**Last updated**: 2026-12-31
 
 ## Version
 
-**0.5.0**, released on 2026-12-29. Work rests until kiran's port is done.
+**0.6.0**, ready since 2026-12-31 and not tagged yet: the maintainer does that. The last release is 0.5.0, of 2026-12-29.
 
 ## Where it stands
 
@@ -28,12 +28,20 @@
 - **0.5.0, ready for the frontend, is released** ([guide](../guides/in-a-window.md)). It was tried from GitHub in two fresh projects, a game and a model, on all three targets. A window changes a rig by a list of steps, takes them back bit for bit, and saves them as CYML, as TOML or as a program ([ADR 0026](../adr/0026-programs-and-lists.md), [ADR 0027](../adr/0027-taking-back-is-putting-back.md)); handles move several bones and leave keys
   ([ADR 0028](../adr/0028-a-handle-leaves-keys.md)). There is no window yet: [a program](../examples/models/window.cyr) stands in for it. It is all in the second bundle, which needs `bayan` of the stdlib now.
 - **Decided on 2026-12-29**: what is written is a program, and what a window makes is a list of steps. That is hada's answer as well, and it goes for katachi's models, too (W5).
-- **ayatsuri waits for kiran's port now**, by the maintainer's word of 2026-12-29. When kiran is ready it gives the work on 0.6.0, in the engine, to an agent of its own ([roadmap](roadmap.md)). What that one should know:
-  - First comes a rig, with movements, made from a file that soorat has loaded. Without it kiran can mix only what a program makes. It belongs in the bundle for games, and what a file says is in soorat's records already: joints with their parents and places, and the keys that `src/play.cyr` makes as well.
-  - Then kiran's `AnimState` ([ADR 0009](../adr/0009-kirans-animstate-is-ported-as-it-is.md)), with the question below. How a game plays, fades and marks is in the [guide](../guides/mixing.md) and in [stroll.cyr](../examples/stroll.cyr).
-  - soorat has to draw a bent model (W8) before anything is on the screen.
+- **0.6.0, in the engine, is ready**. kiran 2.0.0 is out since 2026-12-31, and the maintainer gave the word the same day. It was tried in this repository and not yet from GitHub.
+  - A rig with its movements from a file that soorat has loaded ([guide](../guides/figures-from-files.md), [ADR 0029](../adr/0029-a-rig-from-a-file-keeps-its-numbers.md)).
+  - kiran's figures move through this library ([guide](../guides/in-kiran.md), [ADR 0030](../adr/0030-in-kiran-one-call-moves-all-figures.md)). The bundle for that is kiran's and is handed over: `tests/kiran/src/movement.cyr` and [R15](plan.md#r15-in-full). Until kiran has it, a game takes that file and the shim beside it.
+  - On a graphics card, 0 of 10,000 pixels differ between what the card bends and what is bent here.
+  - Capsules, for clothes and hits ([guide](../guides/clothes-and-hits.md), [ADR 0031](../adr/0031-a-figure-is-capsules-for-others.md)).
+- **Next** is 0.7.0, hair on a figure ([roadmap](roadmap.md#070--hair-on-a-figure)). What it waited for is there: tawami's strands, soorat's drawing and the capsules.
+- **Known limits of 0.6.0**
+  - Bones of a file have no names until a game gives them some: soorat doesn't hand them out (R14).
+  - Hands and feet of a figure from a file don't reach for anything: that is in the second bundle, which refuses such a rig.
+  - soorat takes about 1 ms for the matrices of a person who walks straight on, where ayatsuri takes 0.02 ms: a bone that turns about one axis, beside the middle, goes a long way there (R16). It costs a game with ten such figures 10 ms a frame, with kiran alone as well.
+  - A cape on a walking figure was tried with tawami's working copy of 2026-12-31, as no release of it has bodies that move. When its 0.7.0 is out, `tests/others` takes that, and the part `clothes` joins the gate.
+  - CI needs kiran's tag 2.0.0 on GitHub for the part `kiran`.
 - **Decided on 2026-12-28**: katachi's writer carries the numbers of bones and weights ([ADR 0010](../adr/0010-katachi-carries-the-numbers.md)). It is in katachi since 0.1.1, and so in the 0.1.2 that the second bundle takes.
-- **Open, for the maintainer**: does kiran's `AnimNode::once`, which plays for ever, go into its port plan as a conflict ([R7](plan.md#5-requests-to-other-projects))?
+- **Open, for the maintainer**: nothing.
 
 ## Toolchain
 
@@ -41,7 +49,7 @@
 
 ## Tests
 
-- **Of the library**: twenty-seven suites with 1,385 checks, on x86_64, aarch64 and Windows (wine), and with checked array bounds. What they measure, 154 numbers, the bytes of four files among them, is the same on all of them to the last digit
+- **Of the library**: thirty-one suites with 1,526 checks, on x86_64, aarch64 and Windows (wine), and with checked array bounds. What they measure, 168 numbers, the bytes of four files among them, is the same on all of them to the last digit
 - a second calculation in 60 digits for poses and for movements, and in exact fractions for weights, `tests/reference/`, whose tables of expected values the gate checks
 - a second calculation in 60 digits for limbs that reach, which finds their bend by halving and turns nothing by quaternions
 - a second calculation in 45 digits for poses that are mixed and for poses in a fade, which has turns as matrices and no polynomials that are given
@@ -53,6 +61,12 @@
 - four examples, the arm, a horse, a person and what stands in for a window, with the output they must print. The horse's file is played by a program that knows only the specification, and its feet stand still there within 0.52 mm, in four gaits
 - 10,000 random changes to a rig by way of the list, taken back, done again and taken back once more, with every byte of the rig compared after each; every direct change against a rig that was made like that from the beginning; handles by where the bones are afterwards; and 29 files that are wrong, with what is said about each
 - 1,200 random changes that make the same rig from a CYML file, a TOML file and a written program, whose bytes are the same on all three targets
+- rigs from 250 random files, as soorat's loader hands them out: bones in any order, turned, sized and mirrored at rest. At 3,000 moments the joints are those of soorat's own player, bit for bit. And 40 figures that are made here, each from a file as well, with its bones turned in any way: 16,000 ticks of a game in which both look alike within 1.2e-6
+- time that goes back and forth at any speed for 300,000 ticks: the nearest f64 to the exact sum
+- **in a world of kiran 2.0.0**, by its released bundles, on all three targets (`tests/kiran`, `tests/others`): one movement as kiran has shown it before, and four fades as this library gives them by itself, both bit for bit; a person who is sent along a path at three speeds, whose feet slip by less than 0.2 mm; one whom its steps lead, for 300 m and around a circle; one that is loaded in the middle of a fade; and one that runs into a ball of impetus's
+- **by hand**, as they need more than a machine of CI has: `scripts/gates.sh screen` draws an arm, a horse and the cart on a graphics card, and `scripts/gates.sh clothes` lets a person walk and run in a cape
+- capsules measured for 400 heaps of vertices: each holds all of its own, and takes at most 3 % more room than what the vertices were laid on
+- an eighth fuzzer: 6,000 files, half of them spoiled, and capsules of any numbers; once 200,000
 - a seventh fuzzer: 60 windows with 9,600 changes and pulls while memory is refused at times, and 3,000 lists with bytes changed, cut and doubled; once forty times as many
 - **Of what the plan rests on**: four probes, on x86_64, aarch64 and Windows (wine), with the same findings and the same 11 files on all three; three second calculations in Python; Khronos's validator and soorat on the files with bones.
 - `bash scripts/gates.sh` runs all of it in about two minutes, most of which is qemu. In CI a missing target or tool is a failure, not a skipped part. CI passes: for 0.5.0 on GitHub, in under three minutes, of which Windows takes the most. The release after it took 35 seconds
@@ -60,7 +74,7 @@
 
 ## Speed
 
-`cyrius bench tests` on one core of a Ryzen 7 5800H with a load of about 4 on 16 threads, 2026-12-29, for 64 bones: turned 18 µs, matrices in f64 17 µs, joints for soorat 10 µs, soorat's matrices 26 µs. With a load of 20, where those take 2.1 to 2.2 times as long, the pose of a movement in which all 64 bones turn takes 95 µs when it is
+`cyrius bench tests` on one core of a Ryzen 7 5800H with a load of about 4 on 16 threads, 2026-12-29, for 64 bones: turned 18 µs, matrices in f64 17 µs, joints for soorat 10 µs, soorat's matrices 26 µs. With a load of 20 to 25, on 2026-12-31: a rig of 64 bones from a file 0.18 ms, its tick in a fade 138 µs, where the same rig made here takes 152; its capsules 0.12 ms in a tick, and 0.12 s, once, to measure them by 10,000 vertices. With a load of 20, where those take 2.1 to 2.2 times as long, the pose of a movement in which all 64 bones turn takes 95 µs when it is
 even and 30 µs when it is soft; joints take 18 µs there since phase 2.1. A surface of 10,000 vertices, with a load of about 4: bound to a
 bone in 0.4 ms, a run over all of it 4.2 ms, a bend 2.4 ms. Its file takes katachi 0.46 s, as straight as it is, and bones add nothing that can be measured. With a load of 7 to 8, a figure of 10,000 vertices and 15 bones finds its weights in 0.24 s (0.37 to 0.49 s with a load of 15 to 20), a belt of 4,000 vertices takes those of the figure in 0.19 s, and `check` looks at one pose of both in 23 ms. A limb reaches for a place in 6 µs, and a horse gets its trot in 9 ms. In a game a figure of 64 bones takes 54 µs in a tick with one movement and 72 µs in a fade, with soorat's joints; a fade begins in 0.21 ms, two movements in step take 0.14 ms, and a hundred figures in fades 7.2 ms (load 16, `tests/go.bcyr`). In a window (load 30, `tests/list.bcyr`), on a surface of 10,000 vertices with 15 bones: one move of the mouse 7.7 ms with the bent surface, a key taken back 1.2 µs, a stroke over 200 vertices 2.2 ms, a bone taken out and put back 2.8 ms; a list of 1,000 keys is read in 16 ms. What was measured for later phases is in
 the [notes](../architecture/README.md).
@@ -68,8 +82,9 @@ the [notes](../architecture/README.md).
 ## Dependencies
 
 - stdlib — see `cyrius.cyml`
-- soorat 2.1.0, its core: joints and matrices ([ADR 0006](../adr/0006-soorats-bones-and-keys.md))
+- soorat 2.1.0, its core: joints and matrices ([ADR 0006](../adr/0006-soorats-bones-and-keys.md)). 0.6.0 needs no newer one, and is tried with 2.4.1 as well, which kiran 2.0.0 has
 - For the second bundle only, behind the feature `rig`: katachi 0.1.2 with hisab 3.6.0, and sharira 2.2.0 in f64 for reaching and steps
+- `tests/kiran` and `tests/others` have manifests of their own, with kiran 2.0.0 and what it is released with: soorat 2.4.1, hisab 3.6.2, raasta 2.1.1, impetus 2.1.1, chitra 1.5.0, sankoch 2.10.2, and mabda 4.5.4 for the graphics card
 - The probes have a manifest of their own with all four, and katachi 0.1.0 in it
 
 ## Users

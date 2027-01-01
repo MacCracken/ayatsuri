@@ -1,0 +1,209 @@
+# cape.cyr — a person who walks and runs in a cape: the capsules of ayatsuri are the bodies that a cloth of tawami lies
+# on. The cloth hangs on the shoulders by its upper edge, the limbs swing under it, and it stays outside of them, by
+# tawami's own count of how near each place of it is to each body.
+#
+#     cape person.glb carried|led                      # the sample person; see `main` for the two ways
+
+include "build/ayatsuri.cyr"
+include "build/tawami.cyr"
+include "build/tell.cyr"
+include "src/figure.cyr"
+
+const ACROSS = 22;                                   # meshes from shoulder to shoulder, and down
+const DOWN = 26;
+const WIDE = 0.66;                                   # metres
+const LONG = 1.0;
+const CHEST = 8;                                     # the bone that the cape hangs on: joint 7, below the neck
+const THREAD = 0.00022;                              # half as thick as the wool is
+
+# Makes a body of tawami for each capsule, and says how many.
+fn bodies(f: *Figure, w: *TawamiWorld): i64 {
+    var many = 0;
+    for (var id = 1; id <= ayatsuri_bones(rig_of(f)); id = id + 1) {
+        var it: *AyatsuriCapsule = ayatsuri_capsule_at(capsules_of(f), id);
+        f.body[id] = -1;
+        if (it == 0) { continue; }
+        var a: f64[3];
+        var b: f64[3];
+        for (var k = 0; k < 3; k = k + 1) {          # along Y around the origin, as its turn has it
+            a[k] = -it.half * f64_from(k == 1);
+            b[k] = it.half * f64_from(k == 1);
+        }
+        if (it.half > 0.0) { f.body[id] = tawami_capsule(w, &a, &b, it.round, 0.3); }
+        else { f.body[id] = tawami_ball(w, &a, it.round, 0.3); }
+        var p = it;
+        tawami_body_put(w, f.body[id], p + offsetof(AyatsuriCapsule, at), p + offsetof(AyatsuriCapsule, turn));
+        many = many + 1;
+    }
+    return many;
+}
+
+# Leads the bodies to where the capsules are now.
+fn lead(f: *Figure, w: *TawamiWorld) {
+    for (var id = 1; id <= ayatsuri_bones(rig_of(f)); id = id + 1) {
+        var p = ayatsuri_capsule_at(capsules_of(f), id);
+        if (f.body[id] < 0) { continue; }
+        tawami_body_lead(w, f.body[id], p + offsetof(AyatsuriCapsule, at), p + offsetof(AyatsuriCapsule, turn));
+    }
+    return 0;
+}
+
+# Where point i of the upper edge of the cape is at rest: over the shoulders, a little behind them.
+fn edge(i, out: *f64) {
+    var x: f64 = f64_from(i) / f64_from(ACROSS) - 0.5;
+    out[0] = WIDE * x;
+    out[1] = 2.06;
+    out[2] = -0.24;
+    return 0;
+}
+
+# How far the place p is from the capsule, below 0 inside, by its two ends and its radius. Nothing of tawami is in this.
+fn outside(it: *AyatsuriCapsule, p: *f64): f64 {
+    var t: f64 = 0.0;
+    var long: f64 = 0.0;
+    var far: f64 = 0.0;
+    for (var k = 0; k < 3; k = k + 1) {
+        t = t + (p[k] - it.a[k]) * (it.b[k] - it.a[k]);
+        long = long + (it.b[k] - it.a[k]) * (it.b[k] - it.a[k]);
+    }
+    if (long > 0.0) { t = t / long; }
+    t = f64_max(f64_min(t, 1.0), 0.0);
+    for (var k = 0; k < 3; k = k + 1) {
+        var x: f64 = p[k] - it.a[k] - t * (it.b[k] - it.a[k]);
+        far = far + x * x;
+    }
+    return f64_sqrt(far) - it.round;
+}
+
+# How deep the deepest place of the cape is, into the two f64s at `deep`, which only grow: in any body, by tawami's own
+# measure of how far a place is from one, and in any capsule of the figure. Each thread and each face that tawami has in
+# the world is looked at in 15 places.
+fn deepest(f: *Figure, w: *TawamiWorld, deep: *f64) {
+    var b: *TawamiBuf = _tawami_patches(w);
+    for (var i = 0; i < b.len; i = i + 1) {
+        var e: *TawamiPatch = _tawami_as_patches(b.ptr) + i;
+        var third = e.c;
+        if (third < 0) { third = e.a; }              # a thread
+        var x: f64[3];
+        var y: f64[3];
+        var z: f64[3];
+        tawami_where(w, e.a, &x);
+        tawami_where(w, e.b, &y);
+        tawami_where(w, third, &z);
+        for (var u = 0; u <= 4; u = u + 1) {
+            for (var v = 0; v <= 4 - u; v = v + 1) {
+                var p: f64[4];
+                var n: f64[4];
+                for (var k = 0; k < 3; k = k + 1) {
+                    p[k] = 0.25 * (f64_from(u) * x[k] + f64_from(v) * y[k] + f64_from(4 - u - v) * z[k]);
+                }
+                for (var l = 0; l < tawami_bodies(w); l = l + 1) {
+                    var gap: f64 = _tawami_gap(_tawami_body_at(w, l), &p, &n);
+                    if (gap < -deep[0]) { deep[0] = -gap; }
+                }
+                for (var id = 1; id <= ayatsuri_bones(rig_of(f)); id = id + 1) {
+                    if (f.body[id] < 0) { continue; }
+                    var gap: f64 = outside(ayatsuri_capsule_at(capsules_of(f), id), &p);
+                    if (gap < -deep[1]) { deep[1] = -gap; }
+                }
+            }
+        }
+    }
+    return 0;
+}
+
+# One walk of eight seconds: two of them standing, three walking, and three running. carried: 1 when the cape's world
+# goes along with the figure, and only the limbs move in it; 0 when every capsule is led through the world.
+fn walk(f: *Figure, carried): i64 {
+    var w: TawamiWorld;
+    var wool: TawamiFabric;
+    var place: f64[4];
+    var corner: f64[3];
+    var side: f64[3];
+    var down: f64[3];
+    var turn: f64[4];
+    var g = play_of(f);
+    var p = pose_of(f);
+    var c = capsules_of(f);
+    tawami_init(&w);
+    tawami_rate(&w, 60, 20);
+    tawami_drag(&w, 0.5);
+    tawami_threads(&w, 4);
+    ayatsuri_go(g, 0, 0.0);
+    ayatsuri_stand(g, 0.0, 0.0, 0.0, 0.0);
+    ayatsuri_show(g, p);
+    ayatsuri_capsules_tick(c, p, 0, 0.0);
+    var many = bodies(f, &w);
+    edge(0, &corner);
+    for (var k = 0; k < 3; k = k + 1) {
+        side[k] = WIDE * f64_from(k == 0);
+        down[k] = -LONG * f64_from(k == 1);
+        turn[k] = 0.0;
+    }
+    turn[3] = 1.0;
+    tawami_fabric(TAWAMI_WOOL_162, &wool);
+    var cape = tawami_cloth(&w, &corner, &side, &down, ACROSS, DOWN, &wool);
+    tawami_thick(&w, cape, (ACROSS + 1) * (DOWN + 1), THREAD);
+    for (var i = 0; i <= ACROSS; i = i + 1) { tawami_hold(&w, cape + i); }
+    tawami_settle(&w, 1.0);
+    var deep: f64[2];
+    deep[0] = 0.0;
+    deep[1] = 0.0;
+    deepest(f, &w, &deep);
+    var near: f64 = 1000.0;
+    var back: f64 = 0.0;
+    for (var tick = 1; tick <= 360; tick = tick + 1) {
+        if (tick == 31) { ayatsuri_go(g, ayatsuri_clip_at(rig_of(f), 1), 0.3); }
+        if (tick == 200) { ayatsuri_go_in_step(g, ayatsuri_clip_at(rig_of(f), 2), 0.4); }
+        ayatsuri_ticks(g, 1, 60);
+        ayatsuri_show(g, p);
+        ayatsuri_led(g, &place);
+        if (carried == 1) {
+            ayatsuri_capsules_tick(c, p, 0, 1.0 / 60.0);
+            tawami_carry(&w, &place, &turn);
+        } else { ayatsuri_capsules_tick(c, p, &place, 1.0 / 60.0); }
+        lead(f, &w);
+        for (var i = 0; i <= ACROSS; i = i + 1) {
+            var at: f64[3];
+            var to: f64[3];
+            edge(i, &at);
+            ayatsuri_follow(p, CHEST, at[0], at[1], at[2], &to);
+            if (carried == 0) { to[2] = to[2] + place[2]; }
+            tawami_lead(&w, cape + i, to[0], to[1], to[2]);
+        }
+        tawami_frame(&w);
+        deepest(f, &w, &deep);
+        var hem: f64[3];
+        tawami_where(&w, cape + DOWN * (ACROSS + 1) + ACROSS / 2, &hem);
+        if (carried == 0) { hem[2] = hem[2] - place[2]; }
+        back = f64_min(back, hem[2]);
+    }
+    if (carried == 1) { test_group("a cape on a person who walks and runs, in a world that is carried along"); }
+    else { test_group("a cape on a person who walks and runs through the world"); }
+    told("bones with a capsule", f64_from(many));
+    told("they have gone so many metres", place[2]);
+    told("how far behind them the hem has flown, in metres", back);
+    told("how deep any place of the cape was in any body, by tawami's count, in metres", deep[0]);
+    told("and in any capsule of the figure, by another one", deep[1]);
+    assert_eq(tawami_error(&w), TAWAMI_ERR_NONE, "nothing went wrong in tawami's world");
+    assert(deep[0] == 0.0 && deep[1] < 0.000000001, "the cape stays outside of the figure");
+    assert(place[2] > 6.0 && back < -0.35, "which has walked and run, and its cape has flown");
+    tawami_drop(&w);
+    return 0;
+}
+
+# Runs it.
+fn main(): i64 {
+    alloc_init();
+    args_init();
+    var f: *Figure = _figure(alloc(sizeof(Figure)));
+    memset(f, 0, sizeof(Figure));
+    if (argc() < 3) { return wrong("cape <file> carried|led"); }
+    if (figure(f, argv(1)) != 0) { return 1; }
+    walk(f, streq(argv(2), "carried"));
+    figure_drop(f);
+    return assert_summary() > 0;
+}
+
+var r = main();
+sys_exit_group(r);

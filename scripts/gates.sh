@@ -16,9 +16,11 @@
 #   same       every number that the suites measured, and every file that the models wrote, is the same on each target
 #              to the last digit (ADR 0008). On its own it compares what is in build/gates/same
 #
-# And one part by its name, as it needs a graphics card, gcc and mabda beside this repository:
+# And two parts by their names, as they need more. The first wants a graphics card, gcc and mabda beside this repository:
 #
 #   screen     a figure that the card bends by its bones against the same one, bent here (tests/kiran/src/screen.cyr)
+#   clothes    a person who walks and runs in a cape of tawami's (tests/others/src/cape.cyr). It needs tawami with bodies
+#              that move, beside this repository, until a release has them
 #
 # The parts of all sections run at the same time. `files` is what the library writes: the models of tests/files.cyr and
 # of docs/examples/models, with Khronos's validator, soorat, and readers that know only the specification. `probes` find
@@ -85,7 +87,7 @@ part_hygiene() {
     cyrius deps --verify > "$OUT/deps.log" 2>&1 || { tail -5 "$OUT/deps.log"; bad "cyrius.lock"; }
     # The probes are looked at by scripts/probes/run.sh, as they only compile from their own folder.
     each clean src/*.cyr programs/*.cyr tests/*.*cyr tests/soorat/src/*.cyr docs/examples/models/*.cyr
-    each formed tests/kiran/src/*.cyr
+    each formed tests/kiran/src/*.cyr tests/others/src/*.cyr
     # src/lib.cyr and [lib] name the same modules in the same order, and so do src/rig.cyr and [lib.rig].
     listed() { sed -n "/^\[$1\]/,/^\]/s/^    \"\(.*\)\",\$/\1/p" cyrius.cyml; }
     included() { sed -n 's/^include "\(.*\)"$/\1/p' "$1"; }
@@ -384,15 +386,27 @@ scene() {
     done > "$SAME/$(basename "$dir").scene"
     awk '/^[0-9]+ passed, [0-9]+ failed \([0-9]+ total\)/ { s += $1 } END { print s " checks in a world of kiran" }' "$SAME/$(basename "$dir").scene"
 }
-part_kiran() { scene elf "" || bad "figures in kiran"; }
+# The same person runs into a ball of impetus's: its capsules are bodies there.
+hit() { # hit <name> <how to run> [flags...], after its scene
+    local dir="$OUT/kiran/$1" how=$2
+    shift 2
+    OUT="$PWD/$dir/hit.exe" tests/others/build.sh hit --dce "$@" > "$dir/hit.log" 2>&1 || { tail -5 "$dir/hit.log"; return 1; }
+    ! grep 'warning:' "$dir/hit.log" || return 1
+    # shellcheck disable=SC2086 # nothing, or a command
+    (cd "$dir" && $how ./hit.exe person.glb) 2> /dev/null | tr -d '\r' > "$dir/hit.said"
+    grep -q 'passed, 0 failed (' "$dir/hit.said" || { grep -E 'FAIL|passed' "$dir/hit.said"; return 1; }
+    cat "$dir/hit.said" >> "$SAME/$(basename "$dir").scene"
+    echo "and its capsules hit a ball of impetus's"
+}
+part_kiran() { { scene elf "" && hit elf ""; } || bad "figures in kiran"; }
 part_kiran-aarch64() {
     arm_ready || { skip "$ARM"; return; }
-    scene aarch64 "$ARM" "${ARM_FLAGS[@]}" || bad "figures in kiran"
+    { scene aarch64 "$ARM" "${ARM_FLAGS[@]}" && hit aarch64 "$ARM" "${ARM_FLAGS[@]}"; } || bad "figures in kiran"
 }
 part_kiran-windows() {
     have wine || { skip wine; return; }
     wine_ready kiran
-    scene pe wine --win || bad "figures in kiran"
+    { scene pe wine --win && hit pe wine --win; } || bad "figures in kiran"
 }
 
 # Three sample figures on a graphics card: the bones and movements of a file against the plain model of that moment, in
@@ -428,6 +442,25 @@ part_screen() {
         echo "$one: $code of 10,000 pixels differ"
     done
     [ "$(pixels arm bend 1.4)" -gt 100 ] || bad "another moment of the arm looks the same"
+}
+
+# A cape on a person who walks and runs: it stays outside of the figure, by tawami's count and by one of our own.
+part_clothes() {
+    local dir="$OUT/clothes" code one
+    rm -rf "${dir:?}"
+    mkdir -p "$dir"
+    OUT="$PWD/$dir/cape" tests/others/build.sh cape --dce > "$dir/build.log" 2>&1
+    code=$?
+    [ $code -ne 77 ] || { tail -1 "$dir/build.log"; skip "tawami with bodies that move"; return; }
+    [ $code -eq 0 ] || { tail -5 "$dir/build.log"; bad "building the cape"; }
+    cyrius build --features rig docs/examples/models/person.cyr "$dir/person" > "$dir/person.log" 2>&1 || { tail -5 "$dir/person.log"; bad "building the person"; }
+    (cd "$dir" && ./person) > /dev/null || bad "the person's file"
+    for one in carried led; do (cd "$dir" && ./cape person.glb $one > $one.said 2>&1) & done
+    wait
+    for one in carried led; do
+        grep -q 'passed, 0 failed (' "$dir/$one.said" || { grep -E 'FAIL|passed' "$dir/$one.said"; bad "the cape is in the figure"; }
+        grep '^    .*metres:' "$dir/$one.said"
+    done
 }
 
 # ── what M0 found ───────────────────────────────────────────────────────────────────────────────────────────────────
@@ -492,7 +525,9 @@ if [ ${#PARTS[@]} -gt 0 ]; then
         (cd scripts/probes && cyrius deps) > "$OUT/resolve-probes.log" 2>&1 || { tail -5 "$OUT/resolve-probes.log"; exit 1; }
     fi
     if [[ " ${PARTS[*]} " == *" kiran"* ]]; then     # and here as well
-        (cd tests/kiran && { cyrius deps --verify || cyrius deps; }) > "$OUT/resolve-kiran.log" 2>&1 || { tail -5 "$OUT/resolve-kiran.log"; exit 1; }
+        for p in kiran others; do
+            (cd "tests/$p" && { cyrius deps --verify || cyrius deps; }) > "$OUT/resolve-$p.log" 2>&1 || { tail -5 "$OUT/resolve-$p.log"; exit 1; }
+        done
     fi
 fi
 PIDS=()

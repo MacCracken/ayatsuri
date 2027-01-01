@@ -26,9 +26,11 @@ struct KiranMovements { rigs; figures; seen; }
 #
 # `now`, `next`, `time` and `next_time` are what the KiranAnimState said after the last frame, and `at` where they were
 # then. `base` is from where they are led, in f64s: the place, the turn and the size, and `led` what that gave.
+# `capsules` are what others touch of them, once somebody has asked for these: `solid`.
 struct KiranMover {
     entity; rig: *AyatsuriRig; file: *KiranModelFile; play: AyatsuriPlay; pose: AyatsuriPose; plain; leads; seen;
     now; next; time: f32; next_time: f32; at: f32[3]; known; base: f64[10]; led: f32[7]; held;
+    capsules: AyatsuriCapsules; solid;
 }
 
 # ── its records ────────────────────
@@ -47,10 +49,14 @@ fn _kiran_mover_play(m: *KiranMover): *AyatsuriPlay { var a = m; return a + offs
 #inline
 fn _kiran_mover_pose(m: *KiranMover): *AyatsuriPose { var a = m; return a + offsetof(KiranMover, pose); }
 
+#inline
+fn _kiran_mover_capsules(m: *KiranMover): *AyatsuriCapsules { var a = m; return a + offsetof(KiranMover, capsules); }
+
 # Gives somebody back.
 fn _kiran_mover_free(m: *KiranMover): i64 {
     ayatsuri_play_drop(_kiran_mover_play(m));
     ayatsuri_pose_drop(_kiran_mover_pose(m));
+    ayatsuri_capsules_drop(_kiran_mover_capsules(m));
     return fl_free(m);
 }
 
@@ -305,6 +311,10 @@ fn _kiran_movement_lengths(m: *KiranMover, a: *KiranAnimState): i64 {
 
 # ── where somebody is ────────────────────
 
+# Somebody who would have to go more than so many times as fast as their animation is hasn't walked there, but was put
+# there.
+const _KIRAN_MOVEMENT_PUT = 10.0;
+
 # How fast somebody's steps have to go: so many times as fast as the animation is, that it leads as far as the game has
 # moved them in this frame. One that leads nowhere goes as its KiranAnimState says.
 fn _kiran_movement_keep_up(m: *KiranMover, t: *KiranTransform, seconds: f64, times: f64): f64 {
@@ -327,7 +337,7 @@ fn _kiran_movement_keep_up(m: *KiranMover, t: *KiranTransform, seconds: f64, tim
     # How far a cycle leads somebody of their size, and how many cycles in a second that makes.
     var large: f64 = (f64_abs(f32_to(t.scale.x)) + f64_abs(f32_to(t.scale.z))) * 0.5 * f64_sqrt(lead);
     var fast: f64 = f64_sqrt(far) / seconds * ayatsuri_clip_length(c) / large;
-    if (!(fast <= 1000.0)) { return times; }
+    if (!(fast <= _KIRAN_MOVEMENT_PUT)) { return times; }
     return fast;
 }
 
@@ -482,6 +492,41 @@ fn kiran_movement_run(w: *KiranWorld, seconds: f32, err: *KiranError): Result {
         vec_remove(s.figures, i);
     }
     return Ok(many);
+}
+
+# ── what others touch ────────────────────
+
+# What somebody is for others: a capsule for each bone, measured by their model, with its place in the world and how
+# fast it got there within these seconds, for clothes that lie on them and for what hits them. Ask once in each frame,
+# after kiran_movement_run and kiran_propagate_transforms. `Ok` with their *AyatsuriCapsules, for ayatsuri_capsule_at,
+# which stay the same as long as they do, or with 0 for somebody who doesn't move here. `Err` without memory.
+fn kiran_movement_capsules(w: *KiranWorld, entity, seconds: f32, err: *KiranError): Result {
+    var m: *KiranMover = _kiran_movement_of(w, entity);
+    if (m == 0) { return Ok(0); }
+    var c: *AyatsuriCapsules = _kiran_mover_capsules(m);
+    if (m.solid == 0) {
+        var bad = ayatsuri_capsules(c, m.rig);
+        for (var i = 0; i < m.file.piece_count && bad == AYATSURI_ERR_NONE; i += 1) {
+            var p: *KiranPiece = kiran_model_piece(m.file, i);
+            if (p.skin == 0) { bad = ayatsuri_capsules_fit(c, p.bent, p.vertex_count); }
+        }
+        if (bad == AYATSURI_ERR_MEMORY) {
+            ayatsuri_capsules_drop(c);
+            return _kiran_fail_memory(err);
+        }
+        m.solid = 1;
+        seconds = 0.0;                               # from nowhere nobody comes at a speed
+    }
+    var place: f64[12];
+    var g: *f32 = _kiran_floats_of(kiran_get<KiranGlobalTransform>(w, entity));
+    for (var r = 0; r < 3; r += 1) {
+        for (var k = 0; k < 4; k += 1) {
+            place[4 * r + k] = f64_from(r == k);
+            if (g != 0) { place[4 * r + k] = f32_to(g[4 * k + r]); }
+        }
+    }
+    ayatsuri_capsules_tick_in(c, _kiran_mover_pose(m), &place, f32_to(seconds));
+    return Ok(c);
 }
 
 # ── what is drawn ────────────────────

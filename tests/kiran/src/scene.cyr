@@ -389,6 +389,15 @@ fn walks(gait) {
     told("and they stand so far from the end of their path", left[0]);
     assert(slip[0] < 0.001 && slip[0] > 0.0, "feet stay where they are put down");
     assert(left[0] < 0.08 && stands == 3, "and there they stand still");
+    # Put 5 m away in one frame, they don't run there: a walk of a second goes on as a walk of a second does.
+    kiran_anim_set(a, "walk", 1, err);
+    for (var i = 0; i < 20; i += 1) { kiran_movement_run(w, DT, err); }
+    var place: *KiranTransform = kiran_get<KiranTransform>(w, who[0]);
+    var before: f64 = ayatsuri_seconds(kiran_movement(w, who[0]));
+    place.position.x = place.position.x + 5.0;
+    kiran_movement_run(w, DT, err);
+    var after: f64 = ayatsuri_seconds(kiran_movement(w, who[0])) - before;
+    assert(f64_abs(after - f32_to(DT)) < 0.000001, "who is put elsewhere doesn't run there");
     kiran_world_free(w);
     return 0;
 }
@@ -560,6 +569,22 @@ fn others() {
     frame(c, 1, z[0], &r);
     assert(apart(p + 64 * 8, q + 64 * 8, 1) < 0.0001, "only for that picture");
     assert(kiran_movement(c, z[0]) != 0 && kiran_movement(c, KIRAN_ENTITY_NONE) == 0, "only who moves has a play");
+
+    test_group("what others touch of somebody");
+    var place: *KiranTransform = kiran_get<KiranTransform>(c, z[0]);
+    var solid = 0;
+    kiran_propagate_transforms(c, err);
+    t, solid = kiran_movement_capsules(c, z[0], DT, err);
+    var foot: *AyatsuriCapsule = ayatsuri_capsule_at(solid, 12);
+    var was: f64 = foot.at[0];
+    assert(t == Ok && foot.speed[0] == 0.0 && foot.round > 0.05 && foot.round < 0.2, "a foot has a capsule,");
+    place.position.x = 0.5;                          # a second time with the pose that it had
+    kiran_propagate_transforms(c, err);
+    t, solid = kiran_movement_capsules(c, z[0], 0.25, err);
+    assert(t == Ok && f64_abs(foot.at[0] - was - 0.5) < 0.000000001, "which goes along with them through the world,");
+    assert(f64_abs(foot.speed[0] - 2.0) < 0.000000001, "half a metre in a quarter of a second");
+    t, solid = kiran_movement_capsules(c, KIRAN_ENTITY_NONE, DT, err);
+    assert(t == Ok && solid == 0, "nobody has none");
     t, v = kiran_despawn(c, z[0], err);
     fine(t, v);
     t, v = kiran_movement_run(c, DT, err);

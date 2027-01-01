@@ -1,0 +1,27 @@
+[package]
+name = "ayatsuri-for-others"
+version = "0.0.0"
+description = "What a figure of ayatsuri is for others: clothes of tawami lie on it, and it hits bodies of impetus"
+license = "GPL-3.0-only"
+language = "cyrius"
+cyrius = "6.7.24"
+
+[build]
+entry = "src/cape.cyr"
+output = "build/cape"
+
+[deps]
+stdlib = ["string", "fmt", "alloc", "io", "vec", "str", "syscalls", "math", "ganita", "freelist", "thread", "simd", "sakshi",
+    "fnptr", "result", "tagged", "float_text", "bayan", "args", "assert"]
+
+# soorat with its loader of files and impetus, in the versions that kiran 2.0.0 has. tawami comes from the folder beside
+# this repository (build.sh): bodies that move are in no release of it yet.
+[deps.soorat]
+git = "https://github.com/MacCracken/soorat.git"
+tag = "2.4.1"
+modules = ["dist/soorat-gltf.cyr"]
+
+[deps.impetus]
+git = "https://github.com/MacCracken/impetus.git"
+tag = "2.1.1"
+modules = ["dist/impetus-3d.cyr"]

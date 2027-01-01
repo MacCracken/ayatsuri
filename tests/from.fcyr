@@ -56,6 +56,54 @@ fn turn(p): i64 {
     return f64_abs(square - 1.0) < 0.0000004;
 }
 
+# Capsules by a surface that mostly is one, and by hand: what is taken is somewhere, and memory comes back. 0 when all
+# is well.
+fn solid(r: *AyatsuriRig, p: *AyatsuriPose, n): i64 {
+    var c: AyatsuriCapsules;
+    var many = 1 + below(40);
+    var vertices = alloc(many * sizeof(SrSkinnedVertex3D));
+    memset(vertices, 0, many * sizeof(SrSkinnedVertex3D));
+    var strange = below(3) == 0;
+    for (var i = 0; i < many; i = i + 1) {
+        var v = vertices + i * sizeof(SrSkinnedVertex3D);
+        for (var k = 0; k < 4; k = k + 1) {
+            var x: f64 = within(1.0);
+            if (strange == 1) { x = odd(); }
+            if (k < 3) { store32(v + 4 * k, f32_from(x)); }
+            store32(v + offsetof(SrSkinnedVertex3D, joints) + 4 * k, below(n + 2));
+            store32(v + offsetof(SrSkinnedVertex3D, weights) + 4 * k, f32_from(f64_abs(x) * 0.25));
+        }
+    }
+    if (below(6) == 0) { fl_fail_after(below(4)); }
+    var bad = ayatsuri_capsules(&c, r);
+    if (bad == AYATSURI_ERR_NONE) { bad = ayatsuri_capsules_fit(&c, vertices, many); }
+    fl_fail_after(-1);
+    var a: f64[3];
+    var b: f64[3];
+    var place: f64[4];
+    for (var k = 0; k < 3; k = k + 1) { a[k] = odd(); b[k] = odd(); place[k] = odd(); }
+    place[3] = odd();
+    ayatsuri_capsule(&c, below(n + 2), &a, &b, odd());
+    ayatsuri_capsules_tick(&c, p, 0, 0.0);
+    ayatsuri_capsules_tick(&c, p, &place, odd());
+    var wrong = 0;
+    for (var id = 1; id <= n; id = id + 1) {
+        var it: *AyatsuriCapsule = ayatsuri_capsule_at(&c, id);
+        if (it == 0) { continue; }
+        var square: f64 = 0.0;
+        for (var k = 0; k < 4; k = k + 1) { square = square + it.turn[k] * it.turn[k]; }
+        if (it.known == 1 && !(f64_abs(square - 1.0) < 0.000000000001)) { wrong = 1; }
+        for (var k = 0; k < 3; k = k + 1) {
+            var all: f64 = f64_abs(it.at[k]) + f64_abs(it.speed[k]) + f64_abs(it.spin[k]);
+            if (f64_is_finite(all) == 0) { wrong = 1; }
+        }
+        if (!(it.round > 0.0 && it.half >= 0.0)) { wrong = 1; }
+    }
+    ayatsuri_capsules_drop(&c);
+    if (wrong == 1) { return broken("a capsule that is none"); }
+    return 0;
+}
+
 # What a rig that was taken does, against soorat's player. 0 when all is well.
 fn plays(r: *AyatsuriRig, f: *Loaded): i64 {
     var p: AyatsuriPose;
@@ -75,7 +123,8 @@ fn plays(r: *AyatsuriRig, f: *Loaded): i64 {
         bad = bad + ayatsuri_at(c, when, &p) + ayatsuri_joints(&p, &ours);
         if (numbers(&theirs, n) == 0) { continue; }
         for (var k = 0; k < n * sizeof(SrJoint); k = k + 4) {
-            if (k % sizeof(SrJoint) == offsetof(SrJoint, rotation) && turn(&theirs + k) == 0) { k = k + 12; continue; }
+            var turns = k % sizeof(SrJoint) == offsetof(SrJoint, rotation);
+            if (turns == 1 && turn(&theirs + k) == 0) { k = k + 12; continue; }
             if (steps32(load32(&ours + k) & 0xFFFFFFFF, load32(&theirs + k) & 0xFFFFFFFF) != 0) { bad = bad + 1; }
         }
     }
@@ -87,6 +136,7 @@ fn plays(r: *AyatsuriRig, f: *Loaded): i64 {
     }
     if (bad != 0) { return broken("a call is refused that shouldn't be"); }
     ayatsuri_add(&p, &q, 0, 0.5);                    # a bone without a size refuses it
+    if (solid(r, &p, n) != 0) { return 1; }
     ayatsuri_play_drop(&g);
     ayatsuri_pose_drop(&p);
     ayatsuri_pose_drop(&q);

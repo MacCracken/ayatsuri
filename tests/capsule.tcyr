@@ -1,0 +1,375 @@
+# capsule.tcyr — what a figure is for others: capsules that are measured by its surface hold all of it and are as small
+# as the one that it was made of; they go where the bones go, and say with which speed they got there.
+
+include "src/lib.cyr"
+include "tests/tell.cyr"
+include "tests/loaded.cyr"
+
+# A direction as long as 1 at v.
+fn some_way(v: *f64) {
+    var long: f64 = 0.0;
+    while (long < 0.1) {
+        long = 0.0;
+        for (var k = 0; k < 3; k = k + 1) { v[k] = within(1.0); long = long + v[k] * v[k]; }
+    }
+    for (var k = 0; k < 3; k = k + 1) { v[k] = v[k] / f64_sqrt(long); }
+    return 0;
+}
+
+# How far the place p is from the line from a to b.
+fn off_line(p: *f64, a: *f64, b: *f64): f64 {
+    var t: f64 = 0.0;
+    var long: f64 = 0.0;
+    for (var k = 0; k < 3; k = k + 1) {
+        t = t + (p[k] - a[k]) * (b[k] - a[k]);
+        long = long + (b[k] - a[k]) * (b[k] - a[k]);
+    }
+    if (long > 0.0) { t = t / long; }
+    if (t < 0.0) { t = 0.0; }
+    if (t > 1.0) { t = 1.0; }
+    var far: f64 = 0.0;
+    for (var k = 0; k < 3; k = k + 1) {
+        var x: f64 = p[k] - a[k] - t * (b[k] - a[k]);
+        far = far + x * x;
+    }
+    return f64_sqrt(far);
+}
+
+# Makes vertex `i` of the array at `all` one at p that follows two joints, the first more.
+fn vertex(all, i, p: *f64, first, second) {
+    var v = all + i * sizeof(SrSkinnedVertex3D);
+    memset(v, 0, sizeof(SrSkinnedVertex3D));
+    for (var k = 0; k < 3; k = k + 1) { store32(v + 4 * k, f32_from(p[k])); }
+    store32(v + offsetof(SrSkinnedVertex3D, joints), second);
+    store32(v + offsetof(SrSkinnedVertex3D, joints) + 4, first);
+    store32(v + offsetof(SrSkinnedVertex3D, weights), f32_from(0.25));
+    store32(v + offsetof(SrSkinnedVertex3D, weights) + 4, f32_from(0.75));
+    return 0;
+}
+
+# The room that a capsule takes, over π.
+fn room(half: f64, round: f64): f64 { return round * round * (2.0 * half + round * 1.3333333333333333); }
+
+# 200 bones whose surface lies on a capsule somewhere, and 200 on any heap of points: each is held, and by a capsule no
+# larger than the one that it was made on.
+fn measured() {
+    var r: AyatsuriRig;
+    var c: AyatsuriCapsules;
+    var all = alloc(400 * sizeof(SrSkinnedVertex3D));
+    var outside = 0;
+    var bad = 0;
+    var larger: f64 = 0.0;
+    var heap: f64 = 0.0;
+    ayatsuri_init(&r);
+    for (var round = 0; round < 400; round = round + 1) {
+        ayatsuri_drop(&r);
+        ayatsuri_bone(&r, "a", 0, 0.0, 0.0, 0.0);
+        ayatsuri_bone(&r, "b", 1, 0.5, 0.0, 0.0);
+        bad = bad + ayatsuri_capsules(&c, &r);
+        var a: f64[3];
+        var b: f64[3];
+        var way: f64[3];
+        var thick: f64 = 0.03 + f64_abs(within(0.2));
+        var half: f64 = f64_abs(within(0.3)) * f64_from(below(5) != 0);
+        var n = 60 + below(300);
+        some_way(&way);
+        for (var k = 0; k < 3; k = k + 1) {
+            var at: f64 = within(1.0);
+            a[k] = at - half * way[k];
+            b[k] = at + half * way[k];
+        }
+        for (var i = 0; i < n; i = i + 1) {
+            var p: f64[3];
+            var d: f64[3];
+            some_way(&d);
+            var t: f64 = (within(0.5) + 0.5);
+            var along: f64 = d[0] * way[0] + d[1] * way[1] + d[2] * way[2];
+            if (i % 3 == 0) { t = f64_from(along > 0.0); }               # on the round ends
+            else {
+                var long: f64 = 0.0;
+                for (var k = 0; k < 3; k = k + 1) { d[k] = d[k] - along * way[k]; long = long + d[k] * d[k]; }
+                for (var k = 0; k < 3; k = k + 1) { d[k] = d[k] / f64_sqrt(long); }
+            }
+            for (var k = 0; k < 3; k = k + 1) {
+                p[k] = a[k] + t * (b[k] - a[k]) + thick * d[k];
+                if (round >= 200) { p[k] = within(0.1 + 0.2 * f64_from(k)) + 0.3; }                     # or anywhere
+            }
+            vertex(all, i, &p, 1, 0);
+        }
+        bad = bad + ayatsuri_capsules_fit(&c, all, n / 2) + ayatsuri_capsules_fit(&c, all + n / 2 * 96, n - n / 2);
+        bad = bad + (ayatsuri_capsule_at(&c, 1) != 0);                   # nobody follows the other bone the most
+        var it: *AyatsuriCapsule = ayatsuri_capsule_at(&c, 2);
+        if (it == 0) { bad = bad + 1; continue; }
+        for (var i = 0; i < n; i = i + 1) {
+            var p: f64[3];
+            for (var k = 0; k < 3; k = k + 1) { p[k] = f32_to(load32(all + i * 96 + 4 * k)); }
+            var from = it;
+            if (off_line(&p, from + offsetof(AyatsuriCapsule, from), from + offsetof(AyatsuriCapsule, to)) > it.thick) {
+                outside = outside + 1;
+            }
+        }
+        if (round < 200) { larger = worse(larger, f64_max(room(it.half, it.thick) / room(half, thick) - 1.0, 0.0)); }
+        else { heap = worse(heap, room(it.half, it.thick)); }
+        ayatsuri_capsules_drop(&c);
+    }
+    ayatsuri_drop(&r);
+    test_group("capsules that are measured");
+    assert_eq(bad, 0, "every bone that is followed gets one, and no other");
+    assert_eq(outside, 0, "they hold every vertex");
+    told("at most they take more room than what they were made on by", larger);
+    assert(larger < 0.05, "and are about as small as what the vertices lie on");
+    # The one about the long axis of the box has the radius √(0.1² + 0.3²), and its ends are 1 m apart.
+    told("the most room that one for a heap in a box takes, over that of one for all of the box",
+      heap / room(0.5, f64_sqrt(0.1)));
+    assert(heap < room(0.5, f64_sqrt(0.1)), "one for a heap in a box takes less than one for all of the box");
+    return 0;
+}
+
+# ── where they go ───────────────────────────────────────────────────────────────────────────────────────────────────
+
+# The place p turned by the quaternion at q, as long as 1: at `out`. By v + 2 q × (q × v + w v), which the library
+# doesn't use.
+fn turned(q: *f64, p: *f64, out: *f64) {
+    var x: f64 = q[1] * p[2] - q[2] * p[1] + q[3] * p[0];
+    var y: f64 = q[2] * p[0] - q[0] * p[2] + q[3] * p[1];
+    var z: f64 = q[0] * p[1] - q[1] * p[0] + q[3] * p[2];
+    out[0] = p[0] + 2.0 * (q[1] * z - q[2] * y);
+    out[1] = p[1] + 2.0 * (q[2] * x - q[0] * z);
+    out[2] = p[2] + 2.0 * (q[0] * y - q[1] * x);
+    return 0;
+}
+
+# The field at `offset` of a capsule.
+fn field(it: *AyatsuriCapsule, offset): *f64 { var a = it; return a + offset; }
+
+# An arm of two bones that swings at a known speed: where its capsules are, and how fast.
+fn swings() {
+    var r: AyatsuriRig;
+    var c: AyatsuriCapsules;
+    var p: AyatsuriPose;
+    var a: f64[3];
+    var b: f64[3];
+    var place: f64[4];
+    ayatsuri_init(&r);
+    var upper = ayatsuri_bone(&r, "upper", 0, 0.0, 1.0, 0.0);
+    var fore = ayatsuri_bone(&r, "fore", upper, 0.5, 1.0, 0.0);
+    var bad = ayatsuri_pose(&p, &r) + ayatsuri_capsules(&c, &r);
+    a[0] = 0.5;
+    a[1] = 1.0;
+    a[2] = 0.0;
+    b[0] = 0.9;
+    b[1] = 1.0;
+    b[2] = 0.0;
+    bad = bad + ayatsuri_capsule(&c, fore, &a, &b, 0.04);
+    place[0] = 3.0;
+    place[1] = 0.0;
+    place[2] = 1.0;
+    place[3] = 90.0;                                 # what was ahead of it, along z, is along x
+    var it: *AyatsuriCapsule = ayatsuri_capsule_at(&c, fore);
+    bad = bad + ayatsuri_capsules_tick(&c, &p, 0, 0.0);
+    test_group("where a capsule is, and how fast");
+    assert(it.at[0] == 0.7 && it.at[1] == 1.0 && it.at[2] == 0.0 && it.half == 0.2 && it.round == 0.04,
+      "at rest it is where it was made");
+    assert(it.a[0] == 0.5 && f64_abs(it.b[0] - 0.9) < 0.0000000000000002, "with its two ends");
+    var up: f64[3];
+    var to: f64[3];
+    up[0] = 0.0;
+    up[1] = 1.0;
+    up[2] = 0.0;
+    turned(field(it, offsetof(AyatsuriCapsule, turn)), &up, &to);
+    to[0] = to[0] - 1.0;
+    assert(f64_abs(to[0]) + f64_abs(to[1]) + f64_abs(to[2]) < 0.000000000000001, "turned from Y to where it lies");
+    assert(it.speed[0] == 0.0 && it.spin[2] == 0.0, "and it has no speed before it has moved");
+    # In a hundredth of a second the arm turns by 3 degrees about Z, which is up by 5.23 rad/s, and the figure stands in
+    # the world turned by 90 degrees about Y.
+    bad = bad + ayatsuri_capsules_tick(&c, &p, &place, 0.0);
+    assert(f64_abs(it.at[0] - 3.0) < 0.000000000000001 && f64_abs(it.at[2] - 0.3) < 0.000000000000001,
+      "in the world it is where the figure takes it");
+    ayatsuri_turn(&p, upper, AYATSURI_Z, 3.0);
+    bad = bad + ayatsuri_capsules_tick(&c, &p, &place, 0.01);
+    var s, d = ganita_f64_sincos_cr(0.05235987755982989);                # 3 degrees
+    var off: f64 = f64_abs(it.at[2] - (1.0 - 0.7 * d)) + f64_abs(it.at[1] - (1.0 + 0.7 * s));
+    assert(off < 0.000000000000001, "it goes along with its bone");
+    off = f64_abs(it.speed[1] - 70.0 * s) + f64_abs(it.speed[2] - 70.0 * (1.0 - d));
+    assert(off < 0.000000000001, "at the speed of its middle");
+    off = f64_abs(it.spin[0] - 5.235987755982989) + f64_abs(it.spin[1]) + f64_abs(it.spin[2]);
+    assert(off < 0.000000000001, "and it spins about the world's x");
+    bad = bad + ayatsuri_capsules_tick(&c, &p, &place, 0.01);
+    assert(it.speed[1] == 0.0 && it.spin[0] == 0.0, "who stays has no speed,");
+    ayatsuri_turn(&p, upper, AYATSURI_Z, 90.0);
+    bad = bad + ayatsuri_capsules_tick(&c, &p, 0, 0.0);
+    assert(it.speed[0] == 0.0 && it.spin[2] == 0.0, "nor has who is somewhere else at once");
+    ayatsuri_size(&p, fore, 2.0, 2.0, 2.0);
+    bad = bad + ayatsuri_capsules_tick(&c, &p, 0, 0.01);
+    assert(f64_abs(it.half - 0.4) < 0.000000000000001 && f64_abs(it.round - 0.08) < 0.000000000000001,
+      "a bone that grows has a larger one");
+    assert_eq(bad, 0, "all of it can be done");
+
+    test_group("what can't be");
+    var none: f64 = 0.0;
+    none = none / none;
+    assert_eq(ayatsuri_capsules_tick(&c, &p, 0, -1.0), AYATSURI_ERR_TIME, "a time below 0");
+    place[1] = none;
+    assert_eq(ayatsuri_capsules_tick(&c, &p, &place, 0.1), AYATSURI_ERR_PLACE, "nowhere");
+    assert_eq(ayatsuri_capsule(&c, 3, &a, &b, 0.1), AYATSURI_ERR_BONE, "a bone that there isn't");
+    assert_eq(ayatsuri_capsule(&c, 1, &a, &b, -0.1), AYATSURI_ERR_SIZE, "a radius below 0");
+    b[1] = none;
+    assert_eq(ayatsuri_capsule(&c, 1, &a, &b, 0.1), AYATSURI_ERR_PLACE, "an end that is nowhere");
+    assert_eq(ayatsuri_capsules_fit(&c, 0, 5), AYATSURI_ERR_MESH, "a surface that there isn't");
+    assert(ayatsuri_capsule_at(&c, 1) == 0 && ayatsuri_capsule_at(&c, 0) == 0, "and who has none says so");
+    assert_eq(ayatsuri_capsule(&c, fore, &a, &a, 0.0), AYATSURI_ERR_NONE, "a radius of 0");
+    assert(ayatsuri_capsule_at(&c, fore) == 0, "takes one away");
+    ayatsuri_bone(&r, "hand", fore, 0.9, 1.0, 0.0);
+    assert_eq(ayatsuri_capsules_tick(&c, &p, 0, 0.1), AYATSURI_ERR_RIG, "a rig that got another bone");
+    ayatsuri_capsules_drop(&c);
+    ayatsuri_pose_drop(&p);
+    ayatsuri_drop(&r);
+    return 0;
+}
+
+# Figures from files that do anything, for 40 ticks each: every capsule is where its ends on the surface went, by
+# soorat's own matrices; whoever goes on from the last tick by the speed and the spin that it says gets to where it is;
+# and standing along Y, turned and moved as it says, it is that capsule.
+fn anywhere() {
+    var far: f64 = 0.0;
+    var missed: f64 = 0.0;
+    var bent: f64 = 0.0;
+    var bad = 0;
+    var looks = 0;
+    for (var round = 0; round < 60; round = round + 1) {
+        var f: Loaded;
+        var r: AyatsuriRig;
+        var c: AyatsuriCapsules;
+        var p: AyatsuriPose;
+        var joints: u8[14336];
+        var world: u8[8192];
+        var before: f64[512];
+        var ends: f64[384];
+        var n = 1 + below(10);
+        some_skeleton(&f, n, 1);
+        some_clips(&f, 1);
+        some_clip(&f, 0, "one", 1.0, 2 * n);
+        for (var k = 0; k < f.many; k = k + 1) {     # no sizes, which the capsules of tawami wouldn't follow
+            var clip: *SrAnimationClip = clip_of(&f, k);
+            for (var i = 0; i < clip.channel_count; i = i + 1) {
+                var h: *SrAnimationChannel = channel_of(clip, i);
+                if (h.property == SR_ANIMATION_PROPERTY_SCALE) { h.joint_index = n; }
+            }
+        }
+        for (var j = 0; j < n; j = j + 1) {          # bound somewhere, by a turn
+            var t: f64[9];
+            var q: u8[16];
+            var w: f64[4];
+            some_turn(&q);
+            for (var k = 0; k < 4; k = k + 1) { w[k] = f32_to(load32(&q + 4 * k)); }
+            _ayatsuri_turn_matrix(&w, &t);
+            var to = f.s.joints + j * sizeof(SrJoint) + offsetof(SrJoint, inverse_bind);
+            only_turns(to, &t);
+            if (j == 0) { only_turns(f.above, &t); }                     # and all of it hangs on one thing
+            else { memcpy(f.above + 64 * j, f.above, 64); }
+        }
+        bad = bad + rig_of(&r, &f) + ayatsuri_capsules(&c, &r) + ayatsuri_pose(&p, &r);
+        for (var id = 1; id <= n; id = id + 1) {
+            var a: *f64 = _ayatsuri_f64s(&ends + 48 * (id - 1));
+            for (var k = 0; k < 6; k = k + 1) { a[k] = within(0.5); }
+            if (below(6) == 0) { memcpy(a + 3, a, 24); }
+            bad = bad + ayatsuri_capsule(&c, id, a, a + 3, 0.05);
+        }
+        for (var tick = 0; tick < 40; tick = tick + 1) {
+            bad = bad + ayatsuri_at(ayatsuri_clip_at(&r, 1), f64_from(tick) / 40.0, &p);
+            bad = bad + ayatsuri_capsules_tick(&c, &p, 0, 0.025 * f64_from(tick > 0)) + ayatsuri_joints(&p, &joints);
+            var s: SrSkeleton;
+            s.joints = &joints;
+            s.joint_count = n;
+            SrSkeleton_compute_joint_matrices(&s, &world);
+            for (var id = 1; id <= n; id = id + 1) {
+                var it: *AyatsuriCapsule = ayatsuri_capsule_at(&c, id);
+                var own: *AyatsuriLoaded = _ayatsuri_loaded_at(&r, id);
+                for (var e = 0; e < 2; e = e + 1) {
+                    var mine: *f64 = field(it, offsetof(AyatsuriCapsule, a) + 24 * e);
+                    var x: f64[4];
+                    var y: f64[4];
+                    memcpy(&x, &ends + 48 * (id - 1) + 24 * e, 24);
+                    x[3] = 1.0;
+                    through(&world + 64 * own.joint, &x, &y);
+                    y[3] = 1.0;
+                    through(f.above + 64 * own.joint, &y, &x);
+                    for (var k = 0; k < 3; k = k + 1) { far = worse(far, mine[k] - x[k]); }
+                    # Standing along Y from -half to half, turned and moved.
+                    var stood: f64[3];
+                    stood[0] = 0.0;
+                    stood[1] = it.half * f64_from(2 * e - 1);
+                    stood[2] = 0.0;
+                    turned(field(it, offsetof(AyatsuriCapsule, turn)), &stood, &x);
+                    for (var k = 0; k < 3; k = k + 1) { bent = worse(bent, mine[k] - x[k] - it.at[k]); }
+                }
+                var was: *f64 = _ayatsuri_f64s(&before + 64 * (id - 1));
+                if (tick > 0) {
+                    # A turn by |spin| · t about its axis, after the one that it had.
+                    var q: f64[4];
+                    var all: f64[4];
+                    var square: f64 = 0.0;
+                    for (var k = 0; k < 3; k = k + 1) { square = square + it.spin[k] * it.spin[k]; }
+                    var half: f64 = f64_sqrt(square) * 0.0125;
+                    var si, co = ganita_f64_sincos_cr(half);
+                    for (var k = 0; k < 3; k = k + 1) {
+                        missed = worse(missed, was[k] + 0.025 * it.speed[k] - it.at[k]);
+                        q[k] = 0.0;
+                        if (half > 0.0) { q[k] = it.spin[k] * 0.0125 * si / half; }
+                    }
+                    q[3] = co;
+                    _ayatsuri_then(was + 3, &q, &all);
+                    _ayatsuri_unit4(&all);
+                    var same: f64 = 0.0;
+                    for (var k = 0; k < 4; k = k + 1) { same = same + all[k] * it.turn[k]; }
+                    missed = worse(missed, 1.0 - f64_abs(same));
+                }
+                memcpy(was, field(it, offsetof(AyatsuriCapsule, at)), 56);
+                looks = looks + 1;
+            }
+        }
+        ayatsuri_capsules_drop(&c);
+        ayatsuri_pose_drop(&p);
+        ayatsuri_drop(&r);
+    }
+    fl_free(_sr_anim_scratch);
+    _sr_anim_scratch = 0;
+    test_group("capsules of figures from files that do anything");
+    assert(bad == 0 && looks > 5000, "60 figures, looked at 40 times each");
+    told("their ends are away from where soorat's matrices take them by", far);
+    assert(far < 0.00001, "they go where the surface goes");
+    told("turned and moved as they say, they are off by", bent);
+    assert(bent < 0.00000000000001, "a capsule along Y, turned and moved, is this one");
+    told("who goes on with their speed and spin misses them by", missed);
+    assert(missed < 0.0000000000001, "and by its speed and its spin it got there");
+    return 0;
+}
+
+# The place x, 4 f64, by the matrix at m, 16 f32 by columns: at `out`.
+fn through(m, x: *f64, out: *f64) {
+    for (var r = 0; r < 3; r = r + 1) {
+        out[r] = 0.0;
+        for (var k = 0; k < 4; k = k + 1) { out[r] = out[r] + f32_to(load32(m + 16 * k + 4 * r)) * x[k]; }
+    }
+    return 0;
+}
+
+# Makes the matrix at m, 16 f32 by columns, one that only turns, as t says, and moves.
+fn only_turns(m, t: *f64) {
+    for (var c = 0; c < 3; c = c + 1) {
+        for (var r = 0; r < 3; r = r + 1) { store32(m + 16 * c + 4 * r, f32_from(t[3 * r + c])); }
+    }
+    return 0;
+}
+
+# Runs the suite.
+fn main() {
+    begin();
+    measured();
+    swings();
+    anywhere();
+    return verdict();
+}
+
+var r = main();
+sys_exit_group(r);

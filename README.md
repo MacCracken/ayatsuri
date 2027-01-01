@@ -2,7 +2,7 @@
 
 **ayatsuri** (操り, Japanese: working a puppet by its strings) is a [Cyrius](https://github.com/MacCracken/cyrius) library that gives a model bones, bends its surface with them, and makes, mixes and exports its movements.
 
-> **Status: 0.5.0.** A rig with movements, bound to a [katachi](https://github.com/MacCracken/katachi) model part by part or [by its shape](docs/guides/soft-skin.md), as pictures, as a glTF file with bones, and for playing in a game. Hands [reach and feet step](docs/guides/steps.md), and movements [fade, go in step and lie over each other](docs/guides/mixing.md). A [window](docs/guides/in-a-window.md) can change all of it, take that back, and save it. What comes next is in the [roadmap](docs/development/roadmap.md).
+> **Status: 0.6.0.** A rig with movements, bound to a [katachi](https://github.com/MacCracken/katachi) model part by part or [by its shape](docs/guides/soft-skin.md), as pictures, as a glTF file with bones, and for playing in a game. Hands [reach and feet step](docs/guides/steps.md), and movements [fade, go in step and lie over each other](docs/guides/mixing.md). A [window](docs/guides/in-a-window.md) can change all of it, take that back, and save it. Figures from [glTF files](docs/guides/figures-from-files.md) play the same way, in games of [kiran's](docs/guides/in-kiran.md) too, and [clothes lie on them](docs/guides/clothes-and-hits.md). What comes next is in the [roadmap](docs/development/roadmap.md).
 > Until 1.0.0 names may change.
 
 ![Five blocky figures in a row, standing on the right and ducked on the left](docs/images/riders.png)
@@ -21,7 +21,7 @@ modules = ["dist/soorat.cyr"]
 
 [deps.ayatsuri]
 git = "https://github.com/MacCracken/ayatsuri.git"
-tag = "0.5.0"
+tag = "0.6.0"
 modules = ["dist/ayatsuri.cyr"]
 ```
 
@@ -133,7 +133,7 @@ ayatsuri_over(&p, &wave, arm, 1.0);                                   # and its 
 
 ![A person in twelve moments: walking, running, waving while running, and standing](docs/images/person.png)
 
-A fade plays only the new movement, and goes on at first as the figure was moving. Marks tell when a foot comes down. After a million ticks the time is exact, and a million strides are a million strides. See [several movements in a game](docs/guides/mixing.md) and [stroll.cyr](docs/examples/stroll.cyr). A figure that the game loads from a glTF file goes the same way ([figures from files](docs/guides/figures-from-files.md)).
+A fade plays only the new movement, and goes on at first as the figure was moving. Marks tell when a foot comes down. After a million ticks the time is exact, and a million strides are a million strides. See [several movements in a game](docs/guides/mixing.md) and [stroll.cyr](docs/examples/stroll.cyr). A figure that the game loads from a glTF file goes the same way ([figures from files](docs/guides/figures-from-files.md)). For a cloth that lies on it and a ball that hits it, a figure is a capsule for each bone, measured by its surface ([clothes and hits](docs/guides/clothes-and-hits.md)).
 
 ## What it promises
 

@@ -1,0 +1,59 @@
+# figure.cyr — the sample person from its file, with movements, a pose and capsules that are measured by its surface.
+
+# The figure: its rig, what it plays, its pose, its capsules, and which bodies of tawami these are.
+struct Figure { rig: AyatsuriRig; play: AyatsuriPlay; pose: AyatsuriPose; capsules: AyatsuriCapsules; body: i64[129]; }
+
+# Its rig.
+fn rig_of(f: *Figure): *AyatsuriRig { var a = f; return a + offsetof(Figure, rig); }
+# What it plays.
+fn play_of(f: *Figure): *AyatsuriPlay { var a = f; return a + offsetof(Figure, play); }
+# The pose of that.
+fn pose_of(f: *Figure): *AyatsuriPose { var a = f; return a + offsetof(Figure, pose); }
+# What the cloth lies on.
+fn capsules_of(f: *Figure): *AyatsuriCapsules { var a = f; return a + offsetof(Figure, capsules); }
+
+# Says what went wrong, and ends with 1.
+fn wrong(why: cstring): i64 {
+    println(why);
+    return 1;
+}
+
+# Makes the figure from the file: 0, or 1 when that can't be.
+fn figure(f: *Figure, path: cstring): i64 {
+    var len = 0;
+    var bytes = file_read_whole_max(path, 268435456, &len);
+    if (bytes <= 0) { return wrong("the file can't be read"); }
+    var model: *SrGltfModel = _sr_model(alloc(sizeof(SrGltfModel)));
+    if (sr_load_gltf_model(bytes, len, default_alloc(), model) != 0) { return wrong(sr_gltf_last_error()); }
+    var r = rig_of(f);
+    if (ayatsuri_from_soorat(r, model.skeletons, load64(model.above), model.clips, model.clip_count) != 0) {
+        return wrong(ayatsuri_error_text(ayatsuri_error(r)));
+    }
+    for (var i = 1; i <= 2; i = i + 1) {             # walk and run
+        var c: *AyatsuriClip = ayatsuri_clip_at(r, i);
+        ayatsuri_mark(c, "left", 0.0);
+        ayatsuri_mark(c, "right", 0.5 * ayatsuri_clip_length(c));
+        ayatsuri_lead(c, 0.0, 0.0, 1.19 + 0.9 * f64_from(i - 1), 0.0);
+    }
+    var bad = ayatsuri_play(play_of(f), r) + ayatsuri_pose(pose_of(f), r) + ayatsuri_capsules(capsules_of(f), r);
+    for (var i = 0; i < model.mesh_count; i = i + 1) {
+        var vertices = load64(model.skinned + 8 * i);
+        if (vertices == 0) { continue; }
+        bad = bad + ayatsuri_capsules_fit(capsules_of(f), vertices, load64(model.meshes + i * sizeof(SrMeshData) + 8));
+    }
+    return bad;
+}
+
+# An address as a model.
+fn _sr_model(p): *SrGltfModel { return p; }
+
+# An address as the figure.
+fn _figure(p): *Figure { return p; }
+
+# Gives back what it holds.
+fn figure_drop(f: *Figure) {
+    ayatsuri_capsules_drop(capsules_of(f));
+    ayatsuri_play_drop(play_of(f));
+    ayatsuri_pose_drop(pose_of(f));
+    return ayatsuri_drop(rig_of(f));
+}

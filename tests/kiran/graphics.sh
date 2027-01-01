@@ -30,8 +30,8 @@ leaves = re.findall(r'"([^"]+)"', re.search(r"^stdlib = \[(.*?)\]", text, re.S |
 print("object;")
 for leaf in dict.fromkeys(leaves + ["mmap", "dynlib", "sakshi", "tagged", "chrono", "thread_local", "assert"]):
     print(f'include "lib/{leaf}.cyr"')
-for one in ("lib/hisab", "lib/sankoch-zlib", "lib/chitra", "lib/kiran", "lib/soorat-gpu-gltf", "lib/kiran-models",
-            "lib/kiran-card_kiran-rendering", "lib/mabda-wlclient", "build/ayatsuri"):
+for one in ("lib/hisab", "lib/sankoch-zlib", "lib/chitra", "lib/kiran", "lib/raasta", "lib/kiran-navigation",
+            "lib/soorat-gpu-gltf", "lib/kiran-models", "lib/kiran-card_kiran-rendering", "lib/mabda-wlclient", "build/ayatsuri"):
     print(f'include "{one}.cyr"')
 print(f'include "src/{sys.argv[1]}.cyr"')
 PY
