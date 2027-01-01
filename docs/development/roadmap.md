@@ -15,7 +15,7 @@ this, and nothing here blocks it.
 | **0.4.0** | Mixing | M5 | released 2026-12-29 |
 | **0.5.0** | Ready for the frontend | M6, ayatsuri's half | released 2026-12-29 |
 | **0.6.0** | In the engine | M7 | released 2026-12-31 |
-| **0.7.0** | Hair on a figure | M8 | cut 2026-12-31 |
+| **0.7.0** | Hair on a figure | M8 | released 2026-12-31 |
 | **0.9.0** | Hardening | | |
 | **1.0.0** | Stable | | |
 
