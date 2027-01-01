@@ -4532,26 +4532,34 @@ fn _ayatsuri_smallest_turn(a: *f64, d: *f64, out: *f64): i64 {
     return _ayatsuri_unit4(out);
 }
 
-# The direction d as it is before the matrix m, 3 rows with 4 f64 each, has turned, sized and slanted it: at `out`, of
-# any length. 1, or 0 when m leaves no way back.
-fn _ayatsuri_before(m: *f64, d: *f64, out: *f64): i64 {
-    var a: f64[3];
+# a · b.
+fn _ayatsuri_dot3(a: *f64, b: *f64): f64 { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+
+# The point x, or with `way` 1 the direction x, taken back through the matrix m of 3 rows with 4 numbers: at `out`, by
+# Cramer's rule. 1, or 0 when m can't be undone.
+fn _ayatsuri_undo(m: *f64, x: *f64, way, out: *f64): i64 {
+    var a: f64[3];                                   # the columns
     var b: f64[3];
     var c: f64[3];
-    var x: f64[3];
+    var d: f64[3];
     for (var k = 0; k < 3; k = k + 1) {
         a[k] = m[4 * k];
         b[k] = m[4 * k + 1];
         c[k] = m[4 * k + 2];
+        d[k] = x[k];
+        if (way == 0) { d[k] = x[k] - m[4 * k + 3]; }
     }
-    _ayatsuri_cross_of(&b, &c, &x);
-    var all: f64 = a[0] * x[0] + a[1] * x[1] + a[2] * x[2];
-    if (!(f64_abs(all) > 0.000000000000000001)) { return 0; }
-    out[0] = (d[0] * x[0] + d[1] * x[1] + d[2] * x[2]) / all;
-    _ayatsuri_cross_of(&c, &a, &x);
-    out[1] = (d[0] * x[0] + d[1] * x[1] + d[2] * x[2]) / all;
-    _ayatsuri_cross_of(&a, &b, &x);
-    out[2] = (d[0] * x[0] + d[1] * x[1] + d[2] * x[2]) / all;
+    var bc: f64[3];
+    var ca: f64[3];
+    var ab: f64[3];
+    _ayatsuri_cross_of(&b, &c, &bc);
+    _ayatsuri_cross_of(&c, &a, &ca);
+    _ayatsuri_cross_of(&a, &b, &ab);
+    var whole: f64 = _ayatsuri_dot3(&a, &bc);
+    if (!(f64_abs(whole) > 0.000000000000000000000000000001)) { return 0; }              # flat, or as good as that
+    out[0] = _ayatsuri_dot3(&d, &bc) / whole;
+    out[1] = _ayatsuri_dot3(&d, &ca) / whole;
+    out[2] = _ayatsuri_dot3(&d, &ab) / whole;
     return 1;
 }
 
@@ -4657,7 +4665,7 @@ fn ayatsuri_along(p: *AyatsuriPose, first, points: *f64, n): i64 {
             var x: f64 = m[4 * k] * at[0] + m[4 * k + 1] * at[1] + m[4 * k + 2] * at[2] + m[4 * k + 3];
             to[k] = points[3 * i + 3 + k] - x;
         }
-        if (_ayatsuri_before(&m, &to, &local) == 0) { bad = AYATSURI_ERR_SIZE; }
+        if (_ayatsuri_undo(&m, &to, 1, &local) == 0) { bad = AYATSURI_ERR_SIZE; }
         _ayatsuri_lies_ahead(p, row[i], row[i + 1], before, &ahead);
         _ayatsuri_smallest_turn(&ahead, &local, &turn);
         _ayatsuri_resting(p.rig, row[i], &still);
@@ -5338,14 +5346,15 @@ fn _ayatsuri_looks(at: *f64, v: *i64, n, out: *f64): i64 {
     return 0;
 }
 
-# (a - o) x (b - o), at `out`.
+# The way in which the triangle o, a, b looks, as long as twice its area, (a - o) x (b - o): 3 f64 at `out`.
 fn _ayatsuri_cross(o: *f64, a: *f64, b: *f64, out: *f64): i64 {
+    var d: f64[3];
+    var e: f64[3];
     for (var k = 0; k < 3; k = k + 1) {
-        var i = (k + 1) % 3;
-        var j = (k + 2) % 3;
-        out[k] = (a[i] - o[i]) * (b[j] - o[j]) - (a[j] - o[j]) * (b[i] - o[i]);
+        d[k] = a[k] - o[k];
+        e[k] = b[k] - o[k];
     }
-    return 0;
+    return _ayatsuri_cross_of(&d, &e, out);
 }
 
 # How far the triangle o, a, b looks the way `looks`, by the square of that: above 0 when it goes around the same way.
@@ -6927,30 +6936,12 @@ fn _ayatsuri_corner_still(s: *AyatsuriSkin, part, face, i): *f64 {
     return _ayatsuri_still_at(s, katachi_vertex_number(s.mesh, part, v));
 }
 
-# The way in which the triangle a, b, c looks, as long as twice its area: 3 f64 at `out`.
-fn _ayatsuri_area_way(a: *f64, b: *f64, c: *f64, out: *f64): i64 {
-    var d: f64[3];
-    var e: f64[3];
-    for (var k = 0; k < 3; k = k + 1) {
-        d[k] = b[k] - a[k];
-        e[k] = c[k] - a[k];
-    }
-    return _ayatsuri_cross_of(&d, &e, out);
-}
-
 # How much of the triangle of corners a, b and c of the face looks the way n does.
 fn _ayatsuri_same_way(s: *AyatsuriSkin, part, face, a, b, c, n: *f64): f64 {
     var x: f64[3];
-    _ayatsuri_area_way(_ayatsuri_corner_still(s, part, face, a), _ayatsuri_corner_still(s, part, face, b),
+    _ayatsuri_cross(_ayatsuri_corner_still(s, part, face, a), _ayatsuri_corner_still(s, part, face, b),
       _ayatsuri_corner_still(s, part, face, c), &x);
     return x[0] * n[0] + x[1] * n[1] + x[2] * n[2];
-}
-
-# The square of how far two corners of the face are apart.
-fn _ayatsuri_corners_apart(s: *AyatsuriSkin, part, face, i, j): f64 {
-    var a: *f64 = _ayatsuri_corner_still(s, part, face, i);
-    var b: *f64 = _ayatsuri_corner_still(s, part, face, j);
-    return (a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]) + (a[2] - b[2]) * (a[2] - b[2]);
 }
 
 # The corner from which the face is cut into triangles, 0 or 1: as katachi cuts a face of four corners for its files,
@@ -6959,9 +6950,9 @@ fn _ayatsuri_cut_from(s: *AyatsuriSkin, part, face, n): i64 {
     if (n != 4) { return 0; }
     var x: f64[3];
     var y: f64[3];
-    _ayatsuri_area_way(_ayatsuri_corner_still(s, part, face, 0), _ayatsuri_corner_still(s, part, face, 1),
+    _ayatsuri_cross(_ayatsuri_corner_still(s, part, face, 0), _ayatsuri_corner_still(s, part, face, 1),
       _ayatsuri_corner_still(s, part, face, 2), &x);
-    _ayatsuri_area_way(_ayatsuri_corner_still(s, part, face, 0), _ayatsuri_corner_still(s, part, face, 2),
+    _ayatsuri_cross(_ayatsuri_corner_still(s, part, face, 0), _ayatsuri_corner_still(s, part, face, 2),
       _ayatsuri_corner_still(s, part, face, 3), &y);
     for (var k = 0; k < 3; k = k + 1) { x[k] = x[k] + y[k]; }
     var first = _ayatsuri_same_way(s, part, face, 0, 1, 2, &x) > 0.0;
@@ -6969,7 +6960,8 @@ fn _ayatsuri_cut_from(s: *AyatsuriSkin, part, face, n): i64 {
     var second = _ayatsuri_same_way(s, part, face, 1, 2, 3, &x) > 0.0;
     if (second == 1) { second = _ayatsuri_same_way(s, part, face, 1, 3, 0, &x) > 0.0; }
     if (first == 1 && second == 1) {
-        return _ayatsuri_corners_apart(s, part, face, 0, 2) > _ayatsuri_corners_apart(s, part, face, 1, 3);
+        return _ayatsuri_apart2(_ayatsuri_corner_still(s, part, face, 0), _ayatsuri_corner_still(s, part, face, 2))
+        > _ayatsuri_apart2(_ayatsuri_corner_still(s, part, face, 1), _ayatsuri_corner_still(s, part, face, 3));
     }
     return first == 0;
 }
@@ -7526,7 +7518,7 @@ fn _ayatsuri_comb_normals(w: *AyatsuriCombing, face): i64 {
         var x: f64[3];
         var by: f64 = _ayatsuri_apart2(a, b) * _ayatsuri_apart2(a, d);
         if (!(by > 0.000000000000000000000000000001)) { continue; }
-        _ayatsuri_area_way(a, b, d, &x);
+        _ayatsuri_cross(a, b, d, &x);
         var to: *f64 = _ayatsuri_f64s(w.normals + 24 * _ayatsuri_corner_vertex(w, face, i));
         for (var k = 0; k < 3; k = k + 1) { to[k] = to[k] + x[k] / by; }
     }
@@ -7785,7 +7777,7 @@ fn _ayatsuri_comb_cut(w: *AyatsuriCombing, face): i64 {
         it.corner[0] = from;
         it.corner[1] = (from + i) % n;
         it.corner[2] = (from + i + 1) % n;
-        _ayatsuri_area_way(_ayatsuri_corner_still(s, c.part, face, it.corner[0]),
+        _ayatsuri_cross(_ayatsuri_corner_still(s, c.part, face, it.corner[0]),
           _ayatsuri_corner_still(s, c.part, face, it.corner[1]), _ayatsuri_corner_still(s, c.part, face, it.corner[2]),
           &x);
         it.until = before + 0.5 * f64_sqrt(x[0] * x[0] + x[1] * x[1] + x[2] * x[2]);
@@ -7807,7 +7799,7 @@ fn _ayatsuri_skin_way(w: *AyatsuriCombing, face, corner: *i64, u: f64, v: f64, o
     if (_ayatsuri_unit3(out) > 0.000000001) { return 0; }
     var s: *AyatsuriSkin = w.skin;                   # a sheet that is folded there: as its triangle looks
     var c: *AyatsuriComb = w.comb;
-    _ayatsuri_area_way(_ayatsuri_corner_still(s, c.part, face, corner[0]),
+    _ayatsuri_cross(_ayatsuri_corner_still(s, c.part, face, corner[0]),
       _ayatsuri_corner_still(s, c.part, face, corner[1]), _ayatsuri_corner_still(s, c.part, face, corner[2]), out);
     _ayatsuri_unit3(out);
     return 0;
@@ -7986,7 +7978,7 @@ fn _ayatsuri_guide(w: *AyatsuriCombing, i): i64 {
 # On which side of the line from a to b the place p is, as seen against the direction `up`: 1 or 0.
 fn _ayatsuri_comb_side(a: *f64, b: *f64, p: *f64, up: *f64): i64 {
     var x: f64[3];
-    _ayatsuri_area_way(a, b, p, &x);
+    _ayatsuri_cross(a, b, p, &x);
     return x[0] * up[0] + x[1] * up[1] + x[2] * up[2] >= 0.0;
 }
 
@@ -8474,17 +8466,6 @@ const _AYATSURI_TO_ARC = 0.017453292519943295;       # π / 180
 
 # ── three numbers ───────────────────────────────────────────────────────────────────────────────────────────────────
 
-# a · b.
-fn _ayatsuri_dot3(a: *f64, b: *f64): f64 { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
-
-# a × b at `out`, which is neither.
-fn _ayatsuri_cross3(a: *f64, b: *f64, out: *f64): i64 {
-    out[0] = a[1] * b[2] - a[2] * b[1];
-    out[1] = a[2] * b[0] - a[0] * b[2];
-    out[2] = a[0] * b[1] - a[1] * b[0];
-    return 0;
-}
-
 # Makes v as long as 1: how long it was. One without a length stays as it is.
 fn _ayatsuri_unit3(v: *f64): f64 {
     var most: f64 = 0.0;                             # first about 1, so that no square is lost
@@ -8505,34 +8486,6 @@ fn _ayatsuri_aside(v: *f64, d: *f64): f64 {
     return _ayatsuri_unit3(v);
 }
 
-# The point x, or with `way` 1 the direction x, taken back through the matrix m of 3 rows with 4 numbers: at `out`, by
-# Cramer's rule. 1, or 0 when m can't be undone.
-fn _ayatsuri_undo(m: *f64, x: *f64, way, out: *f64): i64 {
-    var a: f64[3];                                   # the columns
-    var b: f64[3];
-    var c: f64[3];
-    var d: f64[3];
-    for (var k = 0; k < 3; k = k + 1) {
-        a[k] = m[4 * k];
-        b[k] = m[4 * k + 1];
-        c[k] = m[4 * k + 2];
-        d[k] = x[k];
-        if (way == 0) { d[k] = x[k] - m[4 * k + 3]; }
-    }
-    var bc: f64[3];
-    var ca: f64[3];
-    var ab: f64[3];
-    _ayatsuri_cross3(&b, &c, &bc);
-    _ayatsuri_cross3(&c, &a, &ca);
-    _ayatsuri_cross3(&a, &b, &ab);
-    var whole: f64 = _ayatsuri_dot3(&a, &bc);
-    if (whole == 0.0) { return 0; }
-    out[0] = _ayatsuri_dot3(&d, &bc) / whole;
-    out[1] = _ayatsuri_dot3(&d, &ca) / whole;
-    out[2] = _ayatsuri_dot3(&d, &ab) / whole;
-    return 1;
-}
-
 # The turn that takes the direction d to e and its companion m to n, at `out`: a quaternion of length 1. m is at right
 # angles to d, and n to e; all are as long as 1. From the matrix to the quaternion by its largest number (Shepperd,
 # "Quaternion from Rotation Matrix", 1978).
@@ -8540,8 +8493,8 @@ fn _ayatsuri_turn_onto(d: *f64, m: *f64, e: *f64, n: *f64, out: *f64): i64 {
     var o: f64[3];
     var p: f64[3];
     var r: f64[9];
-    _ayatsuri_cross3(d, m, &o);
-    _ayatsuri_cross3(e, n, &p);
+    _ayatsuri_cross_of(d, m, &o);
+    _ayatsuri_cross_of(e, n, &p);
     for (var i = 0; i < 3; i = i + 1) {
         for (var j = 0; j < 3; j = j + 1) { r[3 * i + j] = e[i] * d[j] + n[i] * m[j] + p[i] * o[j]; }
     }
@@ -8604,7 +8557,7 @@ fn _ayatsuri_limb_ok(l: *AyatsuriLimb): i64 {
     side[1] = l.y;
     side[2] = l.z;
     if (!(_ayatsuri_aside(&side, &a) >= _AYATSURI_ACROSS)) { return AYATSURI_ERR_SIDE; }
-    _ayatsuri_cross3(&a, &side, &h);
+    _ayatsuri_cross_of(&a, &side, &h);
     if (!(_ayatsuri_aside(&h, &b) >= _AYATSURI_ACROSS)) { return AYATSURI_ERR_SIDE; }
     return AYATSURI_ERR_NONE;
 }
@@ -8828,12 +8781,12 @@ fn _ayatsuri_fold(p: *AyatsuriPose, l: *AyatsuriLimb, aim: *f64, side: *f64, out
     var axis: f64[3];                                # about what the joint bends then,
     var hinge: f64[3];                               # and at rest
     var over: f64[3];
-    _ayatsuri_cross3(&way, &bend, &axis);
+    _ayatsuri_cross_of(&way, &bend, &axis);
     over[0] = l.x;
     over[1] = l.y;
     over[2] = l.z;
     if (!(_ayatsuri_aside(&over, &a0) >= _AYATSURI_ACROSS)) { return AYATSURI_ERR_SIDE; }
-    _ayatsuri_cross3(&a0, &over, &hinge);
+    _ayatsuri_cross_of(&a0, &over, &hinge);
     memcpy(&over, &hinge, 24);
     if (!(_ayatsuri_aside(&over, &b0) >= _AYATSURI_ACROSS)) { return AYATSURI_ERR_SIDE; }
     # The turns of the bones in the directions of what the limb hangs on, and then each against the one before.
@@ -11895,38 +11848,6 @@ fn _ayatsuri_above(p: *AyatsuriPose, id, out: *f64): i64 {
     return AYATSURI_ERR_NONE;
 }
 
-# The turn at `out`, a quaternion, that takes the direction a to the direction b the shorter way, both of any length: 1,
-# or 0 when one of them is shorter than a micrometre.
-fn _ayatsuri_turn_between(a: *f64, b: *f64, out: *f64): i64 {
-    if (!(_ayatsuri_unit3(a) > 0.000001) || !(_ayatsuri_unit3(b) > 0.000001)) { return 0; }
-    var axis: f64[3];
-    _ayatsuri_cross3(a, b, &axis);
-    var sine: f64 = f64_sqrt(_ayatsuri_dot3(&axis, &axis));
-    var cosine: f64 = _ayatsuri_dot3(a, b);
-    if (sine < 0.000000000001) {                     # in one line: no turn, or half a one about any axis across
-        if (cosine > 0.0) {
-            memset(out, 0, 32);
-            out[3] = 1.0;
-            return 1;
-        }
-        var least = 0;
-        for (var k = 1; k < 3; k = k + 1) { if (f64_abs(a[k]) < f64_abs(a[least])) { least = k; } }
-        var aid: f64[3];
-        memset(&aid, 0, 24);
-        aid[least] = 1.0;
-        _ayatsuri_cross3(a, &aid, &axis);
-        return _ayatsuri_turn_of(axis[0], axis[1], axis[2], 180.0, out);
-    }
-    _ayatsuri_unit3(&axis);
-    var half: f64 = ganita_f64_atan2_cr(sine, cosine) * 0.5;
-    var s: f64 = ganita_f64_sin_cr(half);
-    out[0] = axis[0] * s;
-    out[1] = axis[1] * s;
-    out[2] = axis[2] * s;
-    out[3] = ganita_f64_cos_cr(half);
-    return 1;
-}
-
 # Turns bone `id` so that the point `held` of the figure, as it stands `at` seconds into the movement, lies in the line
 # from where the bone begins to `to`: 3 f64 each, in the model. It is the smallest turn that does so. A window gives
 # what the mouse took hold of and where it is now. The bone gets a key there. An error code: AYATSURI_ERR_LINE when one
@@ -11952,8 +11873,12 @@ fn ayatsuri_edit_aim(e: *AyatsuriEdits, c: *AyatsuriClip, id, at: f64, held: *f6
     }
     # In the directions and sizes of its parent, where the bone turns.
     var q: f64[4];
+    var short: f64 = 0.000000000001;                 # the square of a micrometre
     if (_ayatsuri_undo(&m, &a, 1, &a) == 0 || _ayatsuri_undo(&m, &b, 1, &b) == 0
-      || _ayatsuri_turn_between(&a, &b, &q) == 0) { return _ayatsuri_unpulled(e, &p, AYATSURI_ERR_LINE, id); }
+      || !(_ayatsuri_dot3(&a, &a) > short && _ayatsuri_dot3(&b, &b) > short)) {
+        return _ayatsuri_unpulled(e, &p, AYATSURI_ERR_LINE, id);
+    }
+    _ayatsuri_smallest_turn(&a, &b, &q);
     var mine: *f64 = _ayatsuri_f64s(_ayatsuri_turn_at(_ayatsuri_change_at(&p, id)));
     _ayatsuri_then(mine, &q, mine);
     return _ayatsuri_pulled(e, c, at, &p, &id, 1, ease);

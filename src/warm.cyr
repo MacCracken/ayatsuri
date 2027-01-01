@@ -110,14 +110,15 @@ fn _ayatsuri_looks(at: *f64, v: *i64, n, out: *f64): i64 {
     return 0;
 }
 
-# (a - o) x (b - o), at `out`.
+# The way in which the triangle o, a, b looks, as long as twice its area, (a - o) x (b - o): 3 f64 at `out`.
 fn _ayatsuri_cross(o: *f64, a: *f64, b: *f64, out: *f64): i64 {
+    var d: f64[3];
+    var e: f64[3];
     for (var k = 0; k < 3; k = k + 1) {
-        var i = (k + 1) % 3;
-        var j = (k + 2) % 3;
-        out[k] = (a[i] - o[i]) * (b[j] - o[j]) - (a[j] - o[j]) * (b[i] - o[i]);
+        d[k] = a[k] - o[k];
+        e[k] = b[k] - o[k];
     }
-    return 0;
+    return _ayatsuri_cross_of(&d, &e, out);
 }
 
 # How far the triangle o, a, b looks the way `looks`, by the square of that: above 0 when it goes around the same way.

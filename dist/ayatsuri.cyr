@@ -4531,26 +4531,34 @@ fn _ayatsuri_smallest_turn(a: *f64, d: *f64, out: *f64): i64 {
     return _ayatsuri_unit4(out);
 }
 
-# The direction d as it is before the matrix m, 3 rows with 4 f64 each, has turned, sized and slanted it: at `out`, of
-# any length. 1, or 0 when m leaves no way back.
-fn _ayatsuri_before(m: *f64, d: *f64, out: *f64): i64 {
-    var a: f64[3];
+# a · b.
+fn _ayatsuri_dot3(a: *f64, b: *f64): f64 { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+
+# The point x, or with `way` 1 the direction x, taken back through the matrix m of 3 rows with 4 numbers: at `out`, by
+# Cramer's rule. 1, or 0 when m can't be undone.
+fn _ayatsuri_undo(m: *f64, x: *f64, way, out: *f64): i64 {
+    var a: f64[3];                                   # the columns
     var b: f64[3];
     var c: f64[3];
-    var x: f64[3];
+    var d: f64[3];
     for (var k = 0; k < 3; k = k + 1) {
         a[k] = m[4 * k];
         b[k] = m[4 * k + 1];
         c[k] = m[4 * k + 2];
+        d[k] = x[k];
+        if (way == 0) { d[k] = x[k] - m[4 * k + 3]; }
     }
-    _ayatsuri_cross_of(&b, &c, &x);
-    var all: f64 = a[0] * x[0] + a[1] * x[1] + a[2] * x[2];
-    if (!(f64_abs(all) > 0.000000000000000001)) { return 0; }
-    out[0] = (d[0] * x[0] + d[1] * x[1] + d[2] * x[2]) / all;
-    _ayatsuri_cross_of(&c, &a, &x);
-    out[1] = (d[0] * x[0] + d[1] * x[1] + d[2] * x[2]) / all;
-    _ayatsuri_cross_of(&a, &b, &x);
-    out[2] = (d[0] * x[0] + d[1] * x[1] + d[2] * x[2]) / all;
+    var bc: f64[3];
+    var ca: f64[3];
+    var ab: f64[3];
+    _ayatsuri_cross_of(&b, &c, &bc);
+    _ayatsuri_cross_of(&c, &a, &ca);
+    _ayatsuri_cross_of(&a, &b, &ab);
+    var whole: f64 = _ayatsuri_dot3(&a, &bc);
+    if (!(f64_abs(whole) > 0.000000000000000000000000000001)) { return 0; }              # flat, or as good as that
+    out[0] = _ayatsuri_dot3(&d, &bc) / whole;
+    out[1] = _ayatsuri_dot3(&d, &ca) / whole;
+    out[2] = _ayatsuri_dot3(&d, &ab) / whole;
     return 1;
 }
 
@@ -4656,7 +4664,7 @@ fn ayatsuri_along(p: *AyatsuriPose, first, points: *f64, n): i64 {
             var x: f64 = m[4 * k] * at[0] + m[4 * k + 1] * at[1] + m[4 * k + 2] * at[2] + m[4 * k + 3];
             to[k] = points[3 * i + 3 + k] - x;
         }
-        if (_ayatsuri_before(&m, &to, &local) == 0) { bad = AYATSURI_ERR_SIZE; }
+        if (_ayatsuri_undo(&m, &to, 1, &local) == 0) { bad = AYATSURI_ERR_SIZE; }
         _ayatsuri_lies_ahead(p, row[i], row[i + 1], before, &ahead);
         _ayatsuri_smallest_turn(&ahead, &local, &turn);
         _ayatsuri_resting(p.rig, row[i], &still);

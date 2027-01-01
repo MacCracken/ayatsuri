@@ -21,7 +21,7 @@ fn from_triangle(m: *KatachiMesh, part, face, a, b, c, p: *f64): f64 {
     corner(m, part, face, c, &z);
     # The way out of the triangle's plane, and whether p lies between its edges.
     var n: f64[3];
-    _ayatsuri_area_way(&x, &y, &z, &n);
+    _ayatsuri_cross(&x, &y, &z, &n);
     var area: f64 = f64_sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
     var far: f64 = 0.0;
     for (var k = 0; k < 3; k = k + 1) { far = far + n[k] / area * (p[k] - x[k]); }
@@ -29,9 +29,9 @@ fn from_triangle(m: *KatachiMesh, part, face, a, b, c, p: *f64): f64 {
     var q: f64[3];
     var sum: f64 = 0.0;
     for (var i = 0; i < 3; i = i + 1) {
-        if (i == 0) { _ayatsuri_area_way(p, &y, &z, &q); }
-        if (i == 1) { _ayatsuri_area_way(&x, p, &z, &q); }
-        if (i == 2) { _ayatsuri_area_way(&x, &y, p, &q); }
+        if (i == 0) { _ayatsuri_cross(p, &y, &z, &q); }
+        if (i == 1) { _ayatsuri_cross(&x, p, &z, &q); }
+        if (i == 2) { _ayatsuri_cross(&x, &y, p, &q); }
         sum = sum + f64_sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2]);
     }
     # Three smaller triangles have the same area together only when p is between the edges.
@@ -80,8 +80,8 @@ fn on_it(r: *AyatsuriRig, s: *AyatsuriSkin, m: *KatachiMesh, off: *f64, looks: *
                 var is: f64[3];
                 var x: f64[9];
                 for (var j = 0; j < 3; j = j + 1) { corner(m, parts[i], faces[i], o.corner[j], &x + 24 * j); }
-                _ayatsuri_area_way(&x, &x + 24, &x + 48, &is);
-                _ayatsuri_area_way(_ayatsuri_corner_still(s, parts[i], faces[i], o.corner[0]),
+                _ayatsuri_cross(&x, &x + 24, &x + 48, &is);
+                _ayatsuri_cross(_ayatsuri_corner_still(s, parts[i], faces[i], o.corner[0]),
                   _ayatsuri_corner_still(s, parts[i], faces[i], o.corner[1]),
                   _ayatsuri_corner_still(s, parts[i], faces[i], o.corner[2]), &was);
                 var t: f64[9];

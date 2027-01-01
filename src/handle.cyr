@@ -303,38 +303,6 @@ fn _ayatsuri_above(p: *AyatsuriPose, id, out: *f64): i64 {
     return AYATSURI_ERR_NONE;
 }
 
-# The turn at `out`, a quaternion, that takes the direction a to the direction b the shorter way, both of any length: 1,
-# or 0 when one of them is shorter than a micrometre.
-fn _ayatsuri_turn_between(a: *f64, b: *f64, out: *f64): i64 {
-    if (!(_ayatsuri_unit3(a) > 0.000001) || !(_ayatsuri_unit3(b) > 0.000001)) { return 0; }
-    var axis: f64[3];
-    _ayatsuri_cross3(a, b, &axis);
-    var sine: f64 = f64_sqrt(_ayatsuri_dot3(&axis, &axis));
-    var cosine: f64 = _ayatsuri_dot3(a, b);
-    if (sine < 0.000000000001) {                     # in one line: no turn, or half a one about any axis across
-        if (cosine > 0.0) {
-            memset(out, 0, 32);
-            out[3] = 1.0;
-            return 1;
-        }
-        var least = 0;
-        for (var k = 1; k < 3; k = k + 1) { if (f64_abs(a[k]) < f64_abs(a[least])) { least = k; } }
-        var aid: f64[3];
-        memset(&aid, 0, 24);
-        aid[least] = 1.0;
-        _ayatsuri_cross3(a, &aid, &axis);
-        return _ayatsuri_turn_of(axis[0], axis[1], axis[2], 180.0, out);
-    }
-    _ayatsuri_unit3(&axis);
-    var half: f64 = ganita_f64_atan2_cr(sine, cosine) * 0.5;
-    var s: f64 = ganita_f64_sin_cr(half);
-    out[0] = axis[0] * s;
-    out[1] = axis[1] * s;
-    out[2] = axis[2] * s;
-    out[3] = ganita_f64_cos_cr(half);
-    return 1;
-}
-
 # Turns bone `id` so that the point `held` of the figure, as it stands `at` seconds into the movement, lies in the line
 # from where the bone begins to `to`: 3 f64 each, in the model. It is the smallest turn that does so. A window gives
 # what the mouse took hold of and where it is now. The bone gets a key there. An error code: AYATSURI_ERR_LINE when one
@@ -360,8 +328,12 @@ fn ayatsuri_edit_aim(e: *AyatsuriEdits, c: *AyatsuriClip, id, at: f64, held: *f6
     }
     # In the directions and sizes of its parent, where the bone turns.
     var q: f64[4];
+    var short: f64 = 0.000000000001;                 # the square of a micrometre
     if (_ayatsuri_undo(&m, &a, 1, &a) == 0 || _ayatsuri_undo(&m, &b, 1, &b) == 0
-      || _ayatsuri_turn_between(&a, &b, &q) == 0) { return _ayatsuri_unpulled(e, &p, AYATSURI_ERR_LINE, id); }
+      || !(_ayatsuri_dot3(&a, &a) > short && _ayatsuri_dot3(&b, &b) > short)) {
+        return _ayatsuri_unpulled(e, &p, AYATSURI_ERR_LINE, id);
+    }
+    _ayatsuri_smallest_turn(&a, &b, &q);
     var mine: *f64 = _ayatsuri_f64s(_ayatsuri_turn_at(_ayatsuri_change_at(&p, id)));
     _ayatsuri_then(mine, &q, mine);
     return _ayatsuri_pulled(e, c, at, &p, &id, 1, ease);

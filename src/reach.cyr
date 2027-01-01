@@ -38,17 +38,6 @@ const _AYATSURI_TO_ARC = 0.017453292519943295;       # π / 180
 
 # ── three numbers ───────────────────────────────────────────────────────────────────────────────────────────────────
 
-# a · b.
-fn _ayatsuri_dot3(a: *f64, b: *f64): f64 { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
-
-# a × b at `out`, which is neither.
-fn _ayatsuri_cross3(a: *f64, b: *f64, out: *f64): i64 {
-    out[0] = a[1] * b[2] - a[2] * b[1];
-    out[1] = a[2] * b[0] - a[0] * b[2];
-    out[2] = a[0] * b[1] - a[1] * b[0];
-    return 0;
-}
-
 # Makes v as long as 1: how long it was. One without a length stays as it is.
 fn _ayatsuri_unit3(v: *f64): f64 {
     var most: f64 = 0.0;                             # first about 1, so that no square is lost
@@ -69,34 +58,6 @@ fn _ayatsuri_aside(v: *f64, d: *f64): f64 {
     return _ayatsuri_unit3(v);
 }
 
-# The point x, or with `way` 1 the direction x, taken back through the matrix m of 3 rows with 4 numbers: at `out`, by
-# Cramer's rule. 1, or 0 when m can't be undone.
-fn _ayatsuri_undo(m: *f64, x: *f64, way, out: *f64): i64 {
-    var a: f64[3];                                   # the columns
-    var b: f64[3];
-    var c: f64[3];
-    var d: f64[3];
-    for (var k = 0; k < 3; k = k + 1) {
-        a[k] = m[4 * k];
-        b[k] = m[4 * k + 1];
-        c[k] = m[4 * k + 2];
-        d[k] = x[k];
-        if (way == 0) { d[k] = x[k] - m[4 * k + 3]; }
-    }
-    var bc: f64[3];
-    var ca: f64[3];
-    var ab: f64[3];
-    _ayatsuri_cross3(&b, &c, &bc);
-    _ayatsuri_cross3(&c, &a, &ca);
-    _ayatsuri_cross3(&a, &b, &ab);
-    var whole: f64 = _ayatsuri_dot3(&a, &bc);
-    if (whole == 0.0) { return 0; }
-    out[0] = _ayatsuri_dot3(&d, &bc) / whole;
-    out[1] = _ayatsuri_dot3(&d, &ca) / whole;
-    out[2] = _ayatsuri_dot3(&d, &ab) / whole;
-    return 1;
-}
-
 # The turn that takes the direction d to e and its companion m to n, at `out`: a quaternion of length 1. m is at right
 # angles to d, and n to e; all are as long as 1. From the matrix to the quaternion by its largest number (Shepperd,
 # "Quaternion from Rotation Matrix", 1978).
@@ -104,8 +65,8 @@ fn _ayatsuri_turn_onto(d: *f64, m: *f64, e: *f64, n: *f64, out: *f64): i64 {
     var o: f64[3];
     var p: f64[3];
     var r: f64[9];
-    _ayatsuri_cross3(d, m, &o);
-    _ayatsuri_cross3(e, n, &p);
+    _ayatsuri_cross_of(d, m, &o);
+    _ayatsuri_cross_of(e, n, &p);
     for (var i = 0; i < 3; i = i + 1) {
         for (var j = 0; j < 3; j = j + 1) { r[3 * i + j] = e[i] * d[j] + n[i] * m[j] + p[i] * o[j]; }
     }
@@ -168,7 +129,7 @@ fn _ayatsuri_limb_ok(l: *AyatsuriLimb): i64 {
     side[1] = l.y;
     side[2] = l.z;
     if (!(_ayatsuri_aside(&side, &a) >= _AYATSURI_ACROSS)) { return AYATSURI_ERR_SIDE; }
-    _ayatsuri_cross3(&a, &side, &h);
+    _ayatsuri_cross_of(&a, &side, &h);
     if (!(_ayatsuri_aside(&h, &b) >= _AYATSURI_ACROSS)) { return AYATSURI_ERR_SIDE; }
     return AYATSURI_ERR_NONE;
 }
@@ -392,12 +353,12 @@ fn _ayatsuri_fold(p: *AyatsuriPose, l: *AyatsuriLimb, aim: *f64, side: *f64, out
     var axis: f64[3];                                # about what the joint bends then,
     var hinge: f64[3];                               # and at rest
     var over: f64[3];
-    _ayatsuri_cross3(&way, &bend, &axis);
+    _ayatsuri_cross_of(&way, &bend, &axis);
     over[0] = l.x;
     over[1] = l.y;
     over[2] = l.z;
     if (!(_ayatsuri_aside(&over, &a0) >= _AYATSURI_ACROSS)) { return AYATSURI_ERR_SIDE; }
-    _ayatsuri_cross3(&a0, &over, &hinge);
+    _ayatsuri_cross_of(&a0, &over, &hinge);
     memcpy(&over, &hinge, 24);
     if (!(_ayatsuri_aside(&over, &b0) >= _AYATSURI_ACROSS)) { return AYATSURI_ERR_SIDE; }
     # The turns of the bones in the directions of what the limb hangs on, and then each against the one before.

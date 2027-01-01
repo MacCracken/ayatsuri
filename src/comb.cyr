@@ -73,7 +73,7 @@ fn _ayatsuri_comb_normals(w: *AyatsuriCombing, face): i64 {
         var x: f64[3];
         var by: f64 = _ayatsuri_apart2(a, b) * _ayatsuri_apart2(a, d);
         if (!(by > 0.000000000000000000000000000001)) { continue; }
-        _ayatsuri_area_way(a, b, d, &x);
+        _ayatsuri_cross(a, b, d, &x);
         var to: *f64 = _ayatsuri_f64s(w.normals + 24 * _ayatsuri_corner_vertex(w, face, i));
         for (var k = 0; k < 3; k = k + 1) { to[k] = to[k] + x[k] / by; }
     }
@@ -332,7 +332,7 @@ fn _ayatsuri_comb_cut(w: *AyatsuriCombing, face): i64 {
         it.corner[0] = from;
         it.corner[1] = (from + i) % n;
         it.corner[2] = (from + i + 1) % n;
-        _ayatsuri_area_way(_ayatsuri_corner_still(s, c.part, face, it.corner[0]),
+        _ayatsuri_cross(_ayatsuri_corner_still(s, c.part, face, it.corner[0]),
           _ayatsuri_corner_still(s, c.part, face, it.corner[1]), _ayatsuri_corner_still(s, c.part, face, it.corner[2]),
           &x);
         it.until = before + 0.5 * f64_sqrt(x[0] * x[0] + x[1] * x[1] + x[2] * x[2]);
@@ -354,7 +354,7 @@ fn _ayatsuri_skin_way(w: *AyatsuriCombing, face, corner: *i64, u: f64, v: f64, o
     if (_ayatsuri_unit3(out) > 0.000000001) { return 0; }
     var s: *AyatsuriSkin = w.skin;                   # a sheet that is folded there: as its triangle looks
     var c: *AyatsuriComb = w.comb;
-    _ayatsuri_area_way(_ayatsuri_corner_still(s, c.part, face, corner[0]),
+    _ayatsuri_cross(_ayatsuri_corner_still(s, c.part, face, corner[0]),
       _ayatsuri_corner_still(s, c.part, face, corner[1]), _ayatsuri_corner_still(s, c.part, face, corner[2]), out);
     _ayatsuri_unit3(out);
     return 0;
@@ -533,7 +533,7 @@ fn _ayatsuri_guide(w: *AyatsuriCombing, i): i64 {
 # On which side of the line from a to b the place p is, as seen against the direction `up`: 1 or 0.
 fn _ayatsuri_comb_side(a: *f64, b: *f64, p: *f64, up: *f64): i64 {
     var x: f64[3];
-    _ayatsuri_area_way(a, b, p, &x);
+    _ayatsuri_cross(a, b, p, &x);
     return x[0] * up[0] + x[1] * up[1] + x[2] * up[2] >= 0.0;
 }
 

@@ -275,7 +275,7 @@ fn random_places(half) {
             memcpy(&along, &ways + 24 * (half == 0), 24);
             _ayatsuri_unit3(&along);
             _ayatsuri_aside(&side, &along);
-            _ayatsuri_cross3(&along, &side, &rest);
+            _ayatsuri_cross_of(&along, &side, &rest);
             turned(turn_of(&p, upper), &rest, &across);
             hinge = worse(hinge, _ayatsuri_dot3(&across, &line));
             hinge = worse(hinge, _ayatsuri_dot3(&across, &knee) / most);

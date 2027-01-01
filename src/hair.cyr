@@ -25,30 +25,12 @@ fn _ayatsuri_corner_still(s: *AyatsuriSkin, part, face, i): *f64 {
     return _ayatsuri_still_at(s, katachi_vertex_number(s.mesh, part, v));
 }
 
-# The way in which the triangle a, b, c looks, as long as twice its area: 3 f64 at `out`.
-fn _ayatsuri_area_way(a: *f64, b: *f64, c: *f64, out: *f64): i64 {
-    var d: f64[3];
-    var e: f64[3];
-    for (var k = 0; k < 3; k = k + 1) {
-        d[k] = b[k] - a[k];
-        e[k] = c[k] - a[k];
-    }
-    return _ayatsuri_cross_of(&d, &e, out);
-}
-
 # How much of the triangle of corners a, b and c of the face looks the way n does.
 fn _ayatsuri_same_way(s: *AyatsuriSkin, part, face, a, b, c, n: *f64): f64 {
     var x: f64[3];
-    _ayatsuri_area_way(_ayatsuri_corner_still(s, part, face, a), _ayatsuri_corner_still(s, part, face, b),
+    _ayatsuri_cross(_ayatsuri_corner_still(s, part, face, a), _ayatsuri_corner_still(s, part, face, b),
       _ayatsuri_corner_still(s, part, face, c), &x);
     return x[0] * n[0] + x[1] * n[1] + x[2] * n[2];
-}
-
-# The square of how far two corners of the face are apart.
-fn _ayatsuri_corners_apart(s: *AyatsuriSkin, part, face, i, j): f64 {
-    var a: *f64 = _ayatsuri_corner_still(s, part, face, i);
-    var b: *f64 = _ayatsuri_corner_still(s, part, face, j);
-    return (a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]) + (a[2] - b[2]) * (a[2] - b[2]);
 }
 
 # The corner from which the face is cut into triangles, 0 or 1: as katachi cuts a face of four corners for its files,
@@ -57,9 +39,9 @@ fn _ayatsuri_cut_from(s: *AyatsuriSkin, part, face, n): i64 {
     if (n != 4) { return 0; }
     var x: f64[3];
     var y: f64[3];
-    _ayatsuri_area_way(_ayatsuri_corner_still(s, part, face, 0), _ayatsuri_corner_still(s, part, face, 1),
+    _ayatsuri_cross(_ayatsuri_corner_still(s, part, face, 0), _ayatsuri_corner_still(s, part, face, 1),
       _ayatsuri_corner_still(s, part, face, 2), &x);
-    _ayatsuri_area_way(_ayatsuri_corner_still(s, part, face, 0), _ayatsuri_corner_still(s, part, face, 2),
+    _ayatsuri_cross(_ayatsuri_corner_still(s, part, face, 0), _ayatsuri_corner_still(s, part, face, 2),
       _ayatsuri_corner_still(s, part, face, 3), &y);
     for (var k = 0; k < 3; k = k + 1) { x[k] = x[k] + y[k]; }
     var first = _ayatsuri_same_way(s, part, face, 0, 1, 2, &x) > 0.0;
@@ -67,7 +49,8 @@ fn _ayatsuri_cut_from(s: *AyatsuriSkin, part, face, n): i64 {
     var second = _ayatsuri_same_way(s, part, face, 1, 2, 3, &x) > 0.0;
     if (second == 1) { second = _ayatsuri_same_way(s, part, face, 1, 3, 0, &x) > 0.0; }
     if (first == 1 && second == 1) {
-        return _ayatsuri_corners_apart(s, part, face, 0, 2) > _ayatsuri_corners_apart(s, part, face, 1, 3);
+        return _ayatsuri_apart2(_ayatsuri_corner_still(s, part, face, 0), _ayatsuri_corner_still(s, part, face, 2))
+        > _ayatsuri_apart2(_ayatsuri_corner_still(s, part, face, 1), _ayatsuri_corner_still(s, part, face, 3));
     }
     return first == 0;
 }
