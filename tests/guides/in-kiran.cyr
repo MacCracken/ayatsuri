@@ -1,0 +1,36 @@
+#@ in tests/kiran
+# in-kiran.cyr — the example of that guide, in a world of kiran that is drawn by its renderer without a picture. The
+# gate puts the sample person where the guide has a guard.
+
+include "build/ayatsuri.cyr"
+include "src/movement.cyr"
+include "build/tell.cyr"
+
+# The example, in a function that hands errors on.
+fn example_game(world: *KiranWorld, renderer: *KiranNullRenderer, seconds: f32): Result {
+    var err: KiranError;
+    memset(&err, 0, sizeof(KiranError));
+    #@ 1
+    assert_eq(ayatsuri_marks(walk), 1, "a guard whose left foot is marked");
+    return Ok(0);
+}
+
+# Runs it.
+fn main(): i64 {
+    alloc_init();
+    var err: *KiranError = 0;
+    var r: KiranNullRenderer;
+    var how: KiranRenderConfig;
+    test_group("in kiran");
+    kiran_null_renderer_init(&r);
+    kiran_render_config_init(&how);
+    r.renderer_start(&how, err);
+    var t, v = kiran_world_new(err);
+    assert(t == Ok, "a world");
+    t, v = example_game(_kiran_as<KiranWorld>(v), &r, 0.016);
+    assert(t == Ok, "in which a frame goes by");
+    return assert_summary() > 0;
+}
+
+var r = main();
+sys_exit_group(r);

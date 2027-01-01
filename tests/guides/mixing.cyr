@@ -1,0 +1,74 @@
+#@ in .
+# mixing.cyr — the examples of that guide: somebody walks, breaks into a run, and moves one arm otherwise.
+
+include "lib/assert.cyr"
+include "tests/model.cyr"
+
+# Runs them.
+fn main(): i64 {
+    alloc_init();
+    var r: AyatsuriRig;
+    var p: AyatsuriPose;
+    var q: AyatsuriPose;
+    var hand: AyatsuriPlay;
+    var place: f64[4];
+    test_group("several movements in a game");
+    ayatsuri_init(&r);
+    var hips = ayatsuri_bone(&r, "hips", 0, 0.0, 1.0, 0.0);
+    var upper_arm = ayatsuri_bone(&r, "upper arm", hips, 0.2, 1.4, 0.0);
+    var walk: *AyatsuriClip = ayatsuri_clip(&r, "walk", 1.0);
+    var run: *AyatsuriClip = ayatsuri_clip(&r, "run", 0.6);
+    var blow: *AyatsuriClip = ayatsuri_clip(&r, "blow", 0.5);
+    ayatsuri_key_turn(walk, hips, 0.5, AYATSURI_Y, 5.0);
+    ayatsuri_key_turn(blow, upper_arm, 0.25, AYATSURI_Z, 90.0);
+    ayatsuri_key_turn(blow, hips, 0.25, AYATSURI_X, 45.0);
+    ayatsuri_mark(walk, "left foot", 0.0);
+    ayatsuri_mark(walk, "right foot", 0.5);
+    ayatsuri_mark(run, "left foot", 0.0);
+    ayatsuri_mark(run, "right foot", 0.3);
+    ayatsuri_lead(walk, 0.0, 0.0, 1.4, 0.0);
+    ayatsuri_lead(run, 0.0, 0.0, 2.0, 0.0);
+    #@ 2
+    assert_eq(ayatsuri_error(&r), 0, "a blow that says when it hits");
+    ayatsuri_pose(&p, &r);
+    ayatsuri_pose(&q, &r);
+    var steps = 0;
+    example_play(&r, walk, run, &p, &place, &steps);
+    assert_eq(steps, 1, "a left foot that is put down in the first tick");
+    assert(f64_abs(place[2] - 1.4 / 60.0) < 0.000001, "and a sixtieth of 1.4 m ahead");
+
+    var f: AyatsuriPlay;
+    ayatsuri_play(&f, &r);
+    ayatsuri_play(&hand, &r);
+    ayatsuri_go(&f, walk, 0.0);
+    ayatsuri_go(&hand, blow, 0.0);
+    ayatsuri_ticks(&hand, 15, 60);
+    #@ 3
+    var a: *AyatsuriChange = _ayatsuri_change_at(&p, upper_arm);
+    var b: *AyatsuriChange = _ayatsuri_change_at(&p, hips);
+    assert(a.qz != 0.0 && b.qx == 0.0, "the arm is as in the blow, and the hips aren't");
+    return assert_summary() > 0;
+}
+
+# A tick of a game, and then it runs. steps: how many marks came by.
+fn example_play(r_at, walk: *AyatsuriClip, run: *AyatsuriClip, p_at, place_at, steps: *i64) {
+    var r: AyatsuriRig;
+    var p: AyatsuriPose;
+    var place: f64[4];
+    memcpy(&r, r_at, sizeof(AyatsuriRig));
+    memcpy(&p, p_at, sizeof(AyatsuriPose));
+    walk.rig = &r;                                   # the same rig in another place
+    run.rig = &r;
+    p.rig = &r;
+    #@ 1.1
+    steps[0] = steps[0] + 1;
+    #@ 1.2
+    assert_eq(ayatsuri_fading(&f), 1, "and then it goes over into a run");
+    ayatsuri_play_drop(&f);
+    walk.rig = r_at;
+    run.rig = r_at;
+    return memcpy(place_at, &place, 32);
+}
+
+var r = main();
+sys_exit_group(r);

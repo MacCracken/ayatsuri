@@ -11,9 +11,10 @@
 ```cyrius
 kiran_stage_start(world, &err)?;
 kiran_movement_start(world, &err)?;
+kiran_nav_start(world, KIRAN_GROUND_XZ, &err)?;                       # for a game whose figures walk by kiran's paths
 
 # once for a model: what its file has no place for
-var rig: *AyatsuriRig = kiran_movement_rig(world, str_from("models/guard.glb"), &err)?;
+var rig = kiran_movement_rig(world, str_from("models/guard.glb"), &err)?;
 var walk: *AyatsuriClip = ayatsuri_clip_find(rig, "walk");
 ayatsuri_lead(walk, 0.0, 0.0, 1.4, 0.0);                              # a cycle is 1.4 m ahead
 ayatsuri_mark(walk, "left foot", 0.0);

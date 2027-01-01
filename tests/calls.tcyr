@@ -1,0 +1,222 @@
+# calls.tcyr — the public calls that no other suite makes, each against what it says of itself: names and words, faces
+# that are looked for, files that a list or a skin is saved to, and the command line of a model.
+
+include "tests/model.cyr"
+
+# A box, a tube, a rig of three bones, and a skin that follows the first.
+fn model(r: *AyatsuriRig, m: *KatachiMesh, s: *AyatsuriSkin) {
+    ayatsuri_init(r);
+    chain(r, 3);
+    katachi_init(m);
+    katachi_box(m, "box", 1.0, 1.0, 1.0);
+    tube(m, 5, 8);
+    ayatsuri_skin(s, r, m);
+    return ayatsuri_bind(s, AYATSURI_ALL, 1);
+}
+
+# Names that are for programs, and never change.
+fn names() {
+    test_group("names for programs");
+    assert(streq(ayatsuri_problem_name(AYATSURI_LOOSE_VERTEX), "loose_vertex") == 1, "a loose vertex,");
+    assert(streq(ayatsuri_problem_name(AYATSURI_TOO_MANY_BONES), "too_many_bones") == 1, "too many bones,");
+    assert(streq(ayatsuri_problem_name(AYATSURI_THIN_JOINT), "thin_joint") == 1, "a thin joint,");
+    assert(streq(ayatsuri_problem_name(AYATSURI_BENT_TOO_FAR), "bent_too_far") == 1, "one that is bent too far,");
+    assert(streq(ayatsuri_problem_name(AYATSURI_REFUSED), "refused") == 1, "and a rig that can't be used");
+    var same = 0;
+    for (var i = 1; i <= AYATSURI_REFUSED; i = i + 1) {
+        for (var k = 1; k < i; k = k + 1) { same = same + streq(ayatsuri_problem_text(i), ayatsuri_problem_text(k)); }
+    }
+    assert_eq(same, 0, "each has a text of its own");
+    var words = 0;
+    while (ayatsuri_step_word(words + 1) != 0) {
+        words = words + 1;
+        for (var k = 1; k < words; k = k + 1) { same = same + streq(ayatsuri_step_word(words), ayatsuri_step_word(k)); }
+    }
+    assert(words == AYATSURI_STEP_HAIR_WAVES && same == 0, "34 kinds of steps, each with a word of its own");
+    assert(ayatsuri_step_word(0) == 0 && ayatsuri_step_word(-1) == 0, "and none for what is no step");
+    return 0;
+}
+
+# Faces of a model, and its hair by name.
+fn faces() {
+    var r: AyatsuriRig;
+    var m: KatachiMesh;
+    var s: AyatsuriSkin;
+    var h: AyatsuriHair;
+    var p: AyatsuriPose;
+    var found: i64[6];
+    var middle: f64[3];
+    var on: f64[2];
+    var at: f64[3];
+    var one: f64[70];
+    var two: f64[70];
+    test_group("faces that are looked for");
+    model(&r, &m, &s);
+    # The corners of the top of a box of 1 m are 0.5 and 0.7071 m away from its middle, and those below 1.22 m.
+    put(&middle, 0.0, 0.5, 0.0);
+    assert_eq(ayatsuri_faces_within(&s, 1, &middle, 0.7, &found, 6), 0, "no face is within 70 cm of the middle on top");
+    assert_eq(ayatsuri_faces_within(&s, 1, &middle, 0.71, &found, 6), 1, "one is within 71 cm");
+    var top = found[0];
+    assert_eq(ayatsuri_faces_within(&s, 1, &middle, 1.3, &found, 2), 6, "and all six within 1.3 m, also without room");
+    put(&middle, 0.25, 0.6, -0.125);
+    assert_eq(ayatsuri_face_at(&s, 1, &middle, &on), top, "the nearest face to a place 10 cm above it");
+    _ayatsuri_face_place(&s, 1, top, on[0], on[1], &at);
+    assert(f64_abs(at[0] - 0.25) + f64_abs(at[1] - 0.5) + f64_abs(at[2] + 0.125) < 0.000000000000001, "right below");
+    assert_eq(ayatsuri_face_at(&s, 9, &middle, &on), -1, "none on a part that isn't there");
+
+    var hair = ayatsuri_hair(&s, "fringe", 1, &found, 1, 10, 4);
+    found[0] = top;
+    ayatsuri_hair(&s, "crown", 1, &found, 1, 10, 4);
+    ayatsuri_hair_length(&s, 1, 0.1);
+    ayatsuri_hair_length(&s, 2, 0.1);
+    assert(hair == 1 && ayatsuri_hair_find(&s, "crown") == 2, "hair is found by its name");
+    assert(streq(ayatsuri_hair_name(&s, 2), "crown") == 1, "which it says");
+    assert(ayatsuri_hair_find(&s, "beard") == 0 && ayatsuri_hair_name(&s, 3) == 0, "and none that there isn't");
+    assert_eq(ayatsuri_hair_grow(&h, &s), 0, "both can be combed");
+    ayatsuri_pose(&p, &r);
+    ayatsuri_turn(&p, 1, AYATSURI_Y, 40.0);
+    var t: *AyatsuriTress = ayatsuri_hair_at(&h, 2);
+    var bad = ayatsuri_hair_roots_at(&h, 2, &p, 0, &one) + ayatsuri_roots_at(_ayatsuri_tress_roots(t), &p, 0, &two);
+    assert(bad == 0 && memeq(&one, &two, 560) == 1, "the roots of the second one");
+    assert_eq(ayatsuri_hair_roots_at(&h, 3, &p, 0, &one), AYATSURI_ERR_HAIR, "there is no third");
+    ayatsuri_hair_drop(&h);
+    ayatsuri_pose_drop(&p);
+    ayatsuri_skin_drop(&s);
+    katachi_drop(&m);
+    return ayatsuri_drop(&r);
+}
+
+# A part that follows another by a list, as it does by the call; and capsules in the world by a matrix, as by a place.
+fn alike() {
+    var r: AyatsuriRig;
+    var m: KatachiMesh;
+    var s: AyatsuriSkin;
+    var q: AyatsuriSkin;
+    var e: AyatsuriEdits;
+    test_group("two ways to the same");
+    model(&r, &m, &s);
+    ayatsuri_skin(&q, &r, &m);
+    ayatsuri_bind(&q, AYATSURI_ALL, 1);
+    for (var v = 0; v < 8; v = v + 1) {
+        ayatsuri_bind_weight(&s, 1, v, 2, f64_from(v) / 8.0);
+        ayatsuri_bind_weight(&q, 1, v, 2, f64_from(v) / 8.0);
+    }
+    ayatsuri_edits(&e, &r, &s);
+    assert_eq(ayatsuri_edit_like(&e, 2, 1) + ayatsuri_edits_error(&e), 0, "a tube that goes with a box, by a list");
+    ayatsuri_bind_like(&q, 2, 1);
+    var a: *AyatsuriBuf = _ayatsuri_holds(&s);
+    var b: *AyatsuriBuf = _ayatsuri_holds(&q);
+    assert_eq(memeq(a.ptr, b.ptr, a.len * sizeof(AyatsuriHold)), 1, "and by the call");
+    assert_eq(ayatsuri_edit_like(&e, 2, 2), AYATSURI_ERR_PART, "but not with itself");
+    assert_eq(ayatsuri_edits_error(&e), AYATSURI_ERR_PART, "which the list says");
+    ayatsuri_edits_drop(&e);
+
+    var c: AyatsuriCapsules;
+    var d: AyatsuriCapsules;
+    var p: AyatsuriPose;
+    var low: f64[3];
+    var high: f64[3];
+    var place: f64[4];
+    var stands: f64[12];
+    ayatsuri_pose(&p, &r);
+    ayatsuri_turn(&p, 1, AYATSURI_X, 25.0);
+    ayatsuri_capsules(&c, &r);
+    ayatsuri_capsules(&d, &r);
+    put(&low, 0.0, 0.1, 0.0);
+    put(&high, 0.3, 0.9, 0.2);
+    ayatsuri_capsule(&c, 1, &low, &high, 0.1);
+    ayatsuri_capsule(&d, 1, &low, &high, 0.1);
+    put(&place, 2.0, 0.5, -1.0);
+    place[3] = 90.0;
+    memset(&stands, 0, 96);                          # a quarter turn to the left takes z to x, and x to -z
+    stands[2] = 1.0;
+    stands[3] = 2.0;
+    stands[5] = 1.0;
+    stands[7] = 0.5;
+    stands[8] = -1.0;
+    stands[11] = -1.0;
+    var bad = 0;
+    for (var i = 0; i < 2; i = i + 1) {
+        bad = bad + ayatsuri_capsules_tick(&c, &p, &place, 0.02 * f64_from(i));
+        bad = bad + ayatsuri_capsules_tick_in(&d, &p, &stands, 0.02 * f64_from(i));
+        ayatsuri_turn(&p, 1, AYATSURI_Z, 5.0);
+    }
+    var x: *AyatsuriCapsule = ayatsuri_capsule_at(&c, 1);
+    var y: *AyatsuriCapsule = ayatsuri_capsule_at(&d, 1);
+    var off: f64 = 0.0;
+    for (var k = 0; k < 3; k = k + 1) {
+        off = worse(off, x.at[k] - y.at[k]);
+        off = worse(off, x.speed[k] - y.speed[k]);
+        off = worse(off, x.spin[k] - y.spin[k]);
+    }
+    assert_eq(bad, 0, "capsules by a place, and by its matrix");
+    told("they differ in place, speed and spin by", off);
+    assert(off < 0.00000000001, "are the same");
+    assert(f64_abs(x.speed[0]) + f64_abs(x.speed[1]) + f64_abs(x.speed[2]) > 0.1, "and move");
+    ayatsuri_capsules_drop(&c);
+    ayatsuri_capsules_drop(&d);
+    ayatsuri_pose_drop(&p);
+    ayatsuri_skin_drop(&s);
+    ayatsuri_skin_drop(&q);
+    katachi_drop(&m);
+    return ayatsuri_drop(&r);
+}
+
+# What a model that isn't asked for anything declares and builds.
+fn nothing_declared(p: *KatachiParams): i64 { return 0; }
+fn nothing_built(m, r, s, p): i64 { return 0; }
+
+# Files, and a command line without a word.
+fn saved() {
+    var r: AyatsuriRig;
+    var m: KatachiMesh;
+    var s: AyatsuriSkin;
+    var e: AyatsuriEdits;
+    var out: KatachiBuf;
+    var len = 0;
+    test_group("files");
+    model(&r, &m, &s);
+    ayatsuri_key_turn(ayatsuri_clip(&r, "nod", 1.0), 2, 0.5, AYATSURI_X, 30.0);
+    katachi_buf_init(&out);
+    ayatsuri_glb_sampled(&s, &out, 30);
+    assert_eq(ayatsuri_save_sampled(&s, "build/calls.glb", 30), 0, "a file with 30 keys a second");
+    var bytes = file_read_whole_a(fl_allocator(), "build/calls.glb", 10000000, &len);
+    assert(len == out.len && memeq(bytes, out.ptr, len) == 1, "has the same bytes as in memory");
+    fl_free(bytes);
+    katachi_buf_drop(&out);
+    assert_eq(ayatsuri_save_sampled(&s, "build/calls.glb", 0), AYATSURI_ERR_RATE, "none without keys,");
+    s.error = 0;
+    var nowhere = ayatsuri_save_sampled(&s, "build/no/such/folder/a.glb", 30);
+    assert_eq(nowhere, AYATSURI_ERR_WRITE, "nor where there is no folder");
+    s.error = 0;
+    ayatsuri_edits(&e, &r, &s);
+    ayatsuri_edit_bone_to(&e, 2, 0.0, 1.5, 0.0);
+    assert_eq(ayatsuri_edits_program(&e, "build/calls.cyr", "calls_rig"), 0, "a list as a program");
+    bytes = file_read_whole_a(fl_allocator(), "build/calls.cyr", 10000000, &len);
+    assert(len > 400 && memeq(bytes, "# calls_rig", 11) == 1, "which begins with its name");
+    fl_free(bytes);
+    assert_eq(ayatsuri_edits_program(&e, "build/calls.cyr", "2 rigs"), AYATSURI_ERR_NAME, "that of a function");
+    nowhere = ayatsuri_edits_program(&e, "build/no/such/folder/a.cyr", "a");
+    assert_eq(nowhere, AYATSURI_ERR_WRITE, "and a folder that is there");
+    ayatsuri_edits_drop(&e);
+    xunlink("build/calls.glb");
+    xunlink("build/calls.cyr");
+    ayatsuri_skin_drop(&s);
+    katachi_drop(&m);
+    ayatsuri_drop(&r);
+    assert_eq(ayatsuri_main("nothing", &nothing_declared, &nothing_built), 2, "a command line without a word");
+    return 0;
+}
+
+# Runs the suite.
+fn main() {
+    begin();
+    names();
+    faces();
+    alike();
+    saved();
+    return verdict();
+}
+
+var r = main();
+sys_exit_group(r);

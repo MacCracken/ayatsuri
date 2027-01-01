@@ -1,0 +1,107 @@
+#@ in .
+# in-a-window.cyr — the examples of that guide: an arm is made by a list, pulled at, painted, saved and read again.
+
+include "lib/assert.cyr"
+include "tests/model.cyr"
+
+#@ 5
+
+# Takes a list from a file onto a rig of one bone: what the guide shows for a program.
+fn example_load(r: *AyatsuriRig, s: *AyatsuriSkin, m: *KatachiMesh) {
+    #@ 8
+    return 0;
+}
+
+# Runs them.
+fn main(): i64 {
+    alloc_init();
+    var r: AyatsuriRig;
+    var m: KatachiMesh;
+    var s: AyatsuriSkin;
+    var p: AyatsuriPose;
+    test_group("in a window");
+    katachi_init(&m);
+    var skin = katachi_cylinder(&m, "skin", 0.05, 0.8, 12);
+    katachi_turn(&m, skin, KATACHI_Z, -90.0);
+    katachi_move(&m, skin, 0.35, 0.0, 0.0);
+    ayatsuri_init(&r);
+    var low = ayatsuri_bone(&r, "low", 0, -0.5, -0.5, 0.0);
+    var chest = ayatsuri_bone(&r, "chest", low, -0.5, 0.0, 0.0);
+    var upper = ayatsuri_bone(&r, "upper arm", chest, 0.0, 0.0, 0.0);
+    var hand = ayatsuri_bone(&r, "the hand", upper, 0.56, 0.0, 0.0);
+    ayatsuri_skin(&s, &r, &m);
+    #@ 1
+    assert_eq(ayatsuri_edits_error(&e), 0, "a forearm, and a skin that follows it");
+    var forearm = ayatsuri_find(&r, "forearm");
+    ayatsuri_edit_bone_hang(&e, ayatsuri_find(&r, "the hand"), forearm);
+    hand = ayatsuri_find(&r, "the hand");
+    forearm = ayatsuri_find(&r, "forearm");
+    upper = ayatsuri_find(&r, "upper arm");
+    ayatsuri_edit_clip(&e, "wave", 1.0);
+    var c: *AyatsuriClip = ayatsuri_clip_find(&r, "wave");
+    var held: f64[3];
+    var mouse: f64[3];
+    var seconds: f64 = 0.5;
+    var dragging = 0;
+    ayatsuri_pose(&p, &r);
+    var before = ayatsuri_edits_done(&e);
+    for (var i = 0; i < 5; i = i + 1) {
+        put(&held, 0.5, 0.0, 0.0);
+        put(&mouse, 0.45, 0.02 + 0.02 * f64_from(i), 0.0);
+        #@ 2
+    }
+    assert_eq(ayatsuri_edits_error(&e), 0, "a mouse that drags");
+    assert_eq(ayatsuri_edits_done(&e), before + 1, "leaves one step");
+    #@ 3
+    assert_eq(ayatsuri_edits_error(&e), 0, "an arm and a back that are pulled");
+    var part = skin;
+    var bone = forearm;
+    var n = 3;
+    var vertices: i64[3];
+    var weights: f64[3];
+    for (var i = 0; i < 3; i = i + 1) {
+        vertices[i] = i;
+        weights[i] = 0.5;
+    }
+    #@ 4
+    assert_eq(ayatsuri_edits_error(&e), 0, "three vertices are painted");
+    assert_eq(rig_back(&e, 0) + rig_again(&e, 0), 0, "a toolbar takes that back and does it again");
+    var bad = ayatsuri_edits_save(&e, "arm.cyml");
+    #@ 9
+    assert_eq(bad + ayatsuri_edits_error(&e), 0, "the list as a file and as a program");
+
+    # Into a new list, on the same beginning.
+    var steps = ayatsuri_edits_done(&e);
+    while (ayatsuri_edits_done(&e) > 0) { ayatsuri_edit_back(&e); }
+    ayatsuri_edits_drop(&e);
+    ayatsuri_edits(&e, &r, &s);
+    bad = ayatsuri_edits_read(&e, "arm.cyml");
+    assert(bad == 0 && ayatsuri_edits_done(&e) == steps, "and it is all there again");
+    #@ 6
+    assert_eq(ayatsuri_edits_error(&e), AYATSURI_ERR_TWICE, "a second time on top of it, its bones are there already");
+
+    # The list that the guide shows, and the same file by a program.
+    var q: AyatsuriRig;
+    var t: AyatsuriSkin;
+    var l: AyatsuriEdits;
+    ayatsuri_init(&q);
+    ayatsuri_bone(&q, "upper arm", 0, 0.0, 0.0, 0.0);
+    ayatsuri_clip(&q, "wave", 1.0);
+    ayatsuri_edits(&l, &q, 0);
+    assert_eq(ayatsuri_edits_read(&l, "shown.cyml"), 0, "the list in the guide is one");
+    assert_eq(ayatsuri_keys(ayatsuri_clip_at(&q, 1), 2, AYATSURI_TURN), 1, "with its key");
+    assert(ayatsuri_edits_noted(&l, 2) != 0, "and its note");
+    ayatsuri_edits_save(&l, "arm.cyml");
+    ayatsuri_edits_drop(&l);
+    ayatsuri_drop(&q);
+    ayatsuri_init(&q);
+    ayatsuri_bone(&q, "upper arm", 0, 0.0, 0.0, 0.0);
+    ayatsuri_clip(&q, "wave", 1.0);
+    example_load(&q, &t, &m);
+    assert(ayatsuri_error(&q) == 0 && ayatsuri_bones(&q) == 2, "and a program takes it, too");
+    return assert_summary() > 0;
+}
+
+#@ file 7 shown.cyml
+var r = main();
+sys_exit_group(r);

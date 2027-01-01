@@ -104,7 +104,8 @@ A program makes a rig, and a window changes it. It keeps a list of steps for tha
 ayatsuri_edits(&e, &r, &s);                                           # on an empty rig, or one that a program made
 ayatsuri_edit_bone_to(&e, fore, 0.28, 0.0, 0.0);                      # the elbow is put right
 ayatsuri_edit_aim(&e, wave, fore, 0.5, &held, &mouse, AYATSURI_SOFT); # the mouse drags the forearm along
-ayatsuri_edit_pull(&e, "hand", wave, 1.0, 0.2, 0.3, 0.1, AYATSURI_SOFT);       # a handle takes the whole arm along
+ayatsuri_edit_limb(&e, "hand", upper, hand, 0.0, 0.0, -1.0, 0.0, 150.0, 0);    # a handle for the arm, whose elbow points back,
+ayatsuri_edit_pull(&e, "hand", wave, 1.0, 0.2, 0.3, 0.1, AYATSURI_SOFT);       # takes the whole arm along
 ayatsuri_edit_back(&e);                                               # and it is as before, bit for bit
 ayatsuri_edits_save(&e, "arm.cyml");                                  # or as a program, to go on with by hand
 ```

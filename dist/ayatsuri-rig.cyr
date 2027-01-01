@@ -3870,7 +3870,7 @@ fn _ayatsuri_middle_of(p: *f64, n, u: *f64, w: *f64, out: *f64): i64 {
 # turned and moved by smaller and smaller steps as long as the capsule gets smaller. The line goes through the place at
 # o along v, as long as 1.
 fn _ayatsuri_smallest(p: *f64, n, o: *f64, v: *f64): i64 {
-    var few: f64[294];                               # 98 places
+    var few: f64[3 * _AYATSURI_WAYS];                # a place for each
     var many = _ayatsuri_farthest(p, n, &few);
     var best: f64 = -1.0;
     for (var way = 63; way < 125; way = way + 1) {   # one of each two that are opposite

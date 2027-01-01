@@ -1,0 +1,30 @@
+#@ in .
+# movements.cyr — the examples of that guide: a chest that ducks.
+
+include "lib/assert.cyr"
+include "tests/model.cyr"
+
+# Runs them.
+fn main(): i64 {
+    alloc_init();
+    var r: AyatsuriRig;
+    var p: AyatsuriPose;
+    var joints: u8[1024];
+    var x: f64[3];
+    test_group("movements");
+    ayatsuri_init(&r);
+    var chest = ayatsuri_bone(&r, "chest", 0, 0.0, 1.2, 0.0);
+    #@ 1
+    ayatsuri_pose(&p, &r);
+    var seconds: f64 = 0.15;
+    #@ 2
+    ayatsuri_where(&p, chest, &x);
+    assert(ayatsuri_error(&r) == 0 && f64_abs(x[1] - 0.7) < 0.000001, "after 0.15 s the chest is half a metre lower");
+    var c: *AyatsuriChange = _ayatsuri_change_at(&p, chest);
+    var long: f64 = f64_sqrt(c.qx * c.qx + c.qw * c.qw);
+    assert(f64_abs(c.qx / long - f64_sin(0.2617993877991494)) < 0.000001, "and leans forward by 30 degrees");
+    return assert_summary() > 0;
+}
+
+var r = main();
+sys_exit_group(r);

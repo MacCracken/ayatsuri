@@ -10,7 +10,11 @@ Hardening: what is there is made sound. No name and no call has changed.
 - **A strand of hair follows its sixteen nearest locks**, not all of them. Hair with up to sixteen locks is the same, to the last bit. With more, strands move a little: a lock that is far away no longer pulls at all. The most hair that a list can ask for is combed in 3 s, which took minutes.
 - A head of hair has 1,024 locks at most (`AYATSURI_ERR_LOCKS`).
 
+### Added
+- The gate compiles and runs every example of the README and the guides, and demands that a fuzzer makes every public call.
+
 ### Fixed
+- Two examples that were refused when somebody copied them: a handle in the README that was never made, and a world of kiran without its navigation. Two others made the compiler warn.
 - A hair block that claims more heads than it can hold no longer takes memory for them: 1.3 GB for a file of 60 MB.
 - A list that names a face of hair again and again no longer takes memory for each time.
 - Keys of a movement are found by halving. 100,000 keys in one row took time by the square of their number.

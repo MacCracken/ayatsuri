@@ -8,7 +8,7 @@
 # The sections, each of which stands alone:
 #
 #   sources    hygiene: format, comments, links, examples, dist/, and the tables of expected values
-#   x86_64     suites, files, probes, kiran
+#   x86_64     suites, files, probes, kiran, clothes, guides
 #   checked    bounds, fuzz: x86_64 once more with checked arrays, and the fuzzers with poisoned memory
 #   aarch64    suites-aarch64, files-aarch64, probes-aarch64, kiran-aarch64: as they are on a machine of that kind, by
 #              qemu elsewhere
@@ -16,16 +16,16 @@
 #   same       every number that the suites measured, and every file that the models wrote, is the same on each target
 #              to the last digit (ADR 0008). On its own it compares what is in build/gates/same
 #
-# And two parts by their names, as they need more. The first wants a graphics card, gcc and mabda beside this repository:
+# And a part by its name, as it needs more: a graphics card, gcc and mabda beside this repository:
 #
 #   screen     a figure that the card bends by its bones against the same one, bent here (tests/kiran/src/screen.cyr)
-#   clothes    a person who walks and runs in a cape of tawami's (tests/others/src/cape.cyr). It needs tawami with bodies
-#              that move, beside this repository, until a release has them
 #
 # The parts of all sections run at the same time. `files` is what the library writes: the models of tests/files.cyr and
 # of docs/examples/models, and two figures with hair that tawami moves (tests/hair), with Khronos's validator, soorat,
-# and readers that know only the specification. `probes` find again what M0 found (scripts/probes/run.sh), and `kiran` is
-# a small game with kiran's released bundles (tests/kiran). It needs qemu-aarch64 and wine for the other targets, python3
+# and readers that know only the specification. `probes` find again what M0 found (scripts/probes/run.sh), `kiran` is a
+# small game with kiran's released bundles (tests/kiran), `clothes` a person who walks and runs in a cape of tawami's
+# (tests/others), and `guides` are the examples of the README and the guides, which have to compile without a warning and
+# do what they say (scripts/guides.py, tests/guides). It needs qemu-aarch64 and wine for the other targets, python3
 # with numpy for the second calculations, and Khronos's gltf_validator, on the PATH or in $GLTF_VALIDATOR. At home what
 # is missing is skipped by name; with $CI set, as on GitHub, that is a failure. $CORES says how many programs of a part
 # run at the same time, when that is to be other than the number of processors.
@@ -88,7 +88,7 @@ part_hygiene() {
     cyrius deps --verify > "$OUT/deps.log" 2>&1 || { tail -5 "$OUT/deps.log"; bad "cyrius.lock"; }
     # The probes are looked at by scripts/probes/run.sh, as they only compile from their own folder.
     each clean src/*.cyr programs/*.cyr tests/*.*cyr tests/soorat/src/*.cyr docs/examples/models/*.cyr
-    each formed tests/kiran/src/*.cyr tests/others/src/*.cyr tests/hair/src/*.cyr
+    each formed tests/kiran/src/*.cyr tests/others/src/*.cyr tests/hair/src/*.cyr tests/guides/*.cyr
     # src/lib.cyr and [lib] name the same modules in the same order, and so do src/rig.cyr and [lib.rig].
     listed() { sed -n "/^\[$1\]/,/^\]/s/^    \"\(.*\)\",\$/\1/p" cyrius.cyml; }
     included() { sed -n 's/^include "\(.*\)"$/\1/p' "$1"; }
@@ -498,13 +498,11 @@ part_screen() {
 
 # A cape on a person who walks and runs: it stays outside of the figure, by tawami's count and by one of our own.
 part_clothes() {
-    local dir="$OUT/clothes" code one
+    local dir="$OUT/clothes" one
     rm -rf "${dir:?}"
     mkdir -p "$dir"
     OUT="$PWD/$dir/cape" tests/others/build.sh cape --dce > "$dir/build.log" 2>&1
-    code=$?
-    [ $code -ne 77 ] || { tail -1 "$dir/build.log"; skip "tawami with bodies that move"; return; }
-    [ $code -eq 0 ] || { tail -5 "$dir/build.log"; bad "building the cape"; }
+    [ $? -eq 0 ] || { tail -5 "$dir/build.log"; bad "building the cape"; }
     cyrius build --features rig docs/examples/models/person.cyr "$dir/person" > "$dir/person.log" 2>&1 || { tail -5 "$dir/person.log"; bad "building the person"; }
     (cd "$dir" && ./person) > /dev/null || bad "the person's file"
     for one in carried led; do (cd "$dir" && ./cape person.glb $one > $one.said 2>&1) & done
@@ -513,6 +511,42 @@ part_clothes() {
         grep -q 'passed, 0 failed (' "$dir/$one.said" || { grep -E 'FAIL|passed' "$dir/$one.said"; bad "the cape is in the figure"; }
         grep '^    .*metres:' "$dir/$one.said"
     done
+}
+
+# ── the guides ──────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# Every example of the README and the guides, word for word, in a program that says what it has to do.
+part_guides() {
+    local dir="$PWD/$OUT/guides"
+    rm -rf "${dir:?}"
+    mkdir -p "$dir/person"
+    python3 scripts/guides.py "$dir" > "$dir/list" || bad "examples and their programs"
+    cyrius build --features rig docs/examples/models/person.cyr "$dir/person/person" > "$dir/person.log" 2>&1 || { tail -5 "$dir/person.log"; bad "building the person"; }
+    (cd "$dir/person" && ./person) > /dev/null || bad "the person's file"
+    # The other projects have their own libraries, which their build.sh gets, and the bundles that are built here.
+    OUT="$dir/other.exe" tests/others/build.sh hair > "$dir/others.log" 2>&1 || { tail -5 "$dir/others.log"; bad "tests/others"; }
+    OUT="$dir/other.exe" tests/hair/build.sh ponytail > "$dir/others.log" 2>&1 || { tail -5 "$dir/others.log"; bad "tests/hair"; }
+    OUT="$dir/other.exe" tests/kiran/build.sh scene > "$dir/others.log" 2>&1 || { tail -5 "$dir/others.log"; bad "tests/kiran"; }
+    guide() { # guide <name>, whose folder is in the list
+        local name=$1 where words=() flags=()
+        where=$(sed -n "s/^$1 //p" "$dir/list")
+        [ "$where" != . ] || flags=(--features rig)
+        [ "$name" != a-model-with-commands ] || words=(build cart.glb)
+        [ "$where" != tests/others ] || words=(person.glb)
+        mkdir -p "$where/build"
+        cp "$dir/$name.cyr" "$where/build/guide-$name.cyr"
+        (cd "$where" && cyrius build "${flags[@]}" "build/guide-$name.cyr" "$dir/$name.exe") > "$dir/$name.log" 2>&1 || { grep -A3 'error:' "$dir/$name.log" | head -8; bad "the examples of $name don't compile"; }
+        rm "$where/build/guide-$name.cyr"
+        ! grep -A2 'warning:' "$dir/$name.log" || bad "the compiler warns of the examples of $name"
+        mkdir -p "$dir/run/$name/models"
+        cp "$dir"/*.cyml "$dir/person/person.glb" "$dir/run/$name/"
+        cp "$dir/person/person.glb" "$dir/run/$name/models/guard.glb"
+        (cd "$dir/run/$name" && "$dir/$name.exe" "${words[@]}") > "$dir/$name.said" 2>&1 || { grep -E 'FAIL|passed' "$dir/$name.said"; bad "the examples of $name"; }
+    }
+    local names
+    mapfile -t names < <(cut -d ' ' -f 1 "$dir/list")
+    each guide "${names[@]}"
+    echo "$(grep -hcE '^\s*#@ [0-9f]' tests/guides/*.cyr | awk '{ s += $1 } END { print s }') examples of ${#names[@]} documents do what they say"
 }
 
 # ── what M0 found ───────────────────────────────────────────────────────────────────────────────────────────────────
@@ -560,7 +594,7 @@ SAME_TOO=0
 for p in "$@"; do
     case $p in
         sources) PARTS+=(hygiene) ;;
-        x86_64) PARTS+=(suites files probes kiran) ;;
+        x86_64) PARTS+=(suites files probes kiran clothes guides) ;;
         checked) PARTS+=(bounds fuzz) ;;
         aarch64 | windows) PARTS+=("suites-$p" "files-$p" "probes-$p" "kiran-$p") ;;
         same) SAME_TOO=1 ;;

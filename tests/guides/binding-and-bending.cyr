@@ -1,0 +1,47 @@
+#@ in .
+# binding-and-bending.cyr — the examples of that guide, one after the other, on a helmet and a sleeve.
+
+include "lib/assert.cyr"
+include "tests/model.cyr"
+
+# Runs them.
+fn main(): i64 {
+    alloc_init();
+    var r: AyatsuriRig;
+    var m: KatachiMesh;
+    var p: AyatsuriPose;
+    var out: KatachiBuf;
+    var before: f64[3];
+    var behind: f64[3];
+    var was: f64[3];
+    var is: f64[3];
+    katachi_init(&m);
+    katachi_buf_init(&out);
+    ayatsuri_init(&r);
+    var head = ayatsuri_bone(&r, "head", 0, 0.0, 1.5, 0.0);
+    var upper = ayatsuri_bone(&r, "upper arm", 0, 0.0, 0.0, 0.0);
+    var fore = ayatsuri_bone(&r, "forearm", upper, 0.3, 0.0, 0.0);
+    var helmet = katachi_sphere(&m, "helmet", 0.12, 12, 7);
+    katachi_move(&m, helmet, 0.0, 1.6, 0.0);
+    var sleeve = katachi_cylinder(&m, "sleeve", 0.05, 0.6, 12);
+    katachi_turn(&m, sleeve, KATACHI_Z, -90.0);
+    katachi_move(&m, sleeve, 0.3, 0.0, 0.0);
+    var spare = katachi_box(&m, "nobody's", 0.1, 0.1, 0.1);
+    put(&before, 0.25, 0.0, 0.0);
+    put(&behind, 0.35, 0.0, 0.0);
+    test_group("binding and bending");
+    #@ 1
+    assert_eq(ayatsuri_loose(&s, AYATSURI_ALL), 8, "a box that nobody bound");
+    #@ 2
+    ayatsuri_bind(&s, spare, head);
+    ayatsuri_pose(&p, &r);
+    katachi_vertex_place(&m, sleeve, 0, &was);
+    #@ 3
+    katachi_vertex_place(&m, sleeve, 0, &is);
+    assert(out.len > 0 && ayatsuri_skin_error(&s) == 0, "the figure in this pose");
+    assert(memeq(&was, &is, 24) == 1, "and back, bit for bit");
+    return assert_summary() > 0;
+}
+
+var r = main();
+sys_exit_group(r);

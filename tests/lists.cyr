@@ -52,7 +52,14 @@ fn main(): i64 {
     ayatsuri_edits(&e, &r, &s);
     while (ayatsuri_edits_done(&e) < 1200) {
         change(&e, &m);
-        if (below(15) == 0) { ayatsuri_edits_note(&e, ayatsuri_edits_done(&e), "A note,\nwith \"two\" lines"); }
+        if (below(15) != 0) { continue; }
+        var note = "A note,\nwith \"two\" lines";    # and some that want to be more than a comment in the program
+        var k = below(5);
+        if (k == 1) { note = "ifdef NOWHERE\n#ifdef NOWHERE"; }
+        if (k == 2) { note = "include \"no/such/file.cyr\""; }
+        if (k == 3) { note = "over\rsys_exit_group(7);"; }
+        if (k == 4) { note = "\xE2\x80\xA8sys_exit_group(8);"; }
+        ayatsuri_edits_note(&e, ayatsuri_edits_done(&e), note);
     }
     var bad = ayatsuri_edits_save(&e, "random.cyml") + ayatsuri_edits_save(&e, "random.toml");
     bad = bad + ayatsuri_edits_program(&e, "random.cyr", "written") + say_state(&r, &s, "random.state");

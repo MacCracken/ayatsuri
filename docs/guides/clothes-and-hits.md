@@ -7,8 +7,8 @@ var c: AyatsuriCapsules;
 ayatsuri_capsules(&c, &r);                                            # once, for a rig
 for (var i = 0; i < model.mesh_count; i = i + 1) {                    # each piece of its surface, as soorat has loaded it
     var vertices = load64(model.skinned + 8 * i);
-    var mesh: *SrMeshData = model.meshes + i * sizeof(SrMeshData);
-    if (vertices != 0) { ayatsuri_capsules_fit(&c, vertices, mesh.vertex_count); }
+    var mesh = model.meshes + i * sizeof(SrMeshData);
+    if (vertices != 0) { ayatsuri_capsules_fit(&c, vertices, load64(mesh + offsetof(SrMeshData, vertex_count))); }
 }
 ayatsuri_capsule(&c, chest, &left, &right, 0.14);                     # and one by hand: two ends and a radius
 

@@ -1,0 +1,147 @@
+#@ in .
+# readme.cyr — the examples of the README, each with what it takes for granted (scripts/guides.py).
+
+include "lib/assert.cyr"
+include "tests/model.cyr"
+include "tests/figure.cyr"
+
+# Whether x is `want`, as nearly as movements in f32 have it.
+fn is_about(x: f64, want: f64, what: cstring) { return assert(f64_abs(x - want) < 0.000001, what); }
+
+# An arm, and its surface.
+fn example_arm() {
+    var tip: f64[3];
+    var m: KatachiMesh;
+    var s: AyatsuriSkin;
+    var before: f64[3];
+    var behind: f64[3];
+    #@ 1
+    # Turned by 30 and then by 90 degrees: 0.3 m and 0.43 m along those.
+    is_about(tip[0], 0.2 + 0.3 * f64_cos(0.5235987755982988), "the tip of the hand, across");
+    is_about(tip[1], 1.4 + 0.15 + 0.43, "and above");
+    katachi_init(&m);
+    var sleeve = katachi_cylinder(&m, "sleeve", 0.05, 0.55, 12);
+    katachi_turn(&m, sleeve, KATACHI_Z, -90.0);
+    katachi_move(&m, sleeve, 0.475, 1.4, 0.0);
+    put(&before, 0.45, 1.4, 0.0);
+    put(&behind, 0.55, 1.4, 0.0);
+    #@ 3
+    assert_eq(ayatsuri_skin_error(&s), 0, "a sleeve that bends, as a file");
+    return 0;
+}
+
+# A movement.
+fn example_duck() {
+    var r: AyatsuriRig;
+    var p: AyatsuriPose;
+    var at: f64[3];
+    ayatsuri_init(&r);
+    var chest = ayatsuri_bone(&r, "chest", 0, 0.0, 1.2, 0.0);
+    ayatsuri_pose(&p, &r);
+    #@ 2
+    ayatsuri_where(&p, chest, &at);                  # two thirds of the way, softly: 3 s² - 2 s³
+    is_about(at[1], 1.2 - 0.5 * 20.0 / 27.0, "the chest after a tenth of a second");
+    return 0;
+}
+
+# A figure in one skin.
+fn example_soft() {
+    var r: AyatsuriRig;
+    var m: KatachiMesh;
+    var s: AyatsuriSkin;
+    katachi_init(&m);
+    ayatsuri_init(&r);
+    var body = figure(&m, 0.05, 0);
+    var around = belt(&m);
+    figure_rig(&r);
+    ayatsuri_skin(&s, &r, &m);
+    figure_ends(&s, 0);
+    var hand = HAND;
+    var belt = around;
+    #@ 4
+    assert_eq(ayatsuri_skin_error(&s) + ayatsuri_loose(&s, AYATSURI_ALL), 0, "every vertex follows its bones");
+    return 0;
+}
+
+# A horse.
+fn example_horse() {
+    var r: AyatsuriRig;
+    var legs: u8[512];
+    var g: AyatsuriGait;
+    ayatsuri_init(&r);
+    #@ 5
+    assert(ayatsuri_error(&r) == 0 && ayatsuri_marks(trot) == 4, "a trot in which four feet come down");
+    return 0;
+}
+
+# A window.
+fn example_window() {
+    var r: AyatsuriRig;
+    var s: AyatsuriSkin;
+    var m: KatachiMesh;
+    var e: AyatsuriEdits;
+    var held: f64[3];
+    var mouse: f64[3];
+    katachi_init(&m);
+    katachi_box(&m, "box", 1.0, 1.0, 1.0);
+    ayatsuri_init(&r);
+    var upper = ayatsuri_bone(&r, "upper arm", 0, 0.0, 0.0, 0.0);
+    var fore = ayatsuri_bone(&r, "forearm", upper, 0.3, 0.0, 0.0);
+    var hand = ayatsuri_bone(&r, "the hand", fore, 0.56, 0.0, 0.0);
+    var wave: *AyatsuriClip = ayatsuri_clip(&r, "wave", 1.0);
+    ayatsuri_skin(&s, &r, &m);
+    put(&held, 0.5, 0.0, 0.0);
+    put(&mouse, 0.4, 0.2, 0.0);
+    #@ 6
+    assert_eq(ayatsuri_edits_error(&e), 0, "every step can be done, and the list is saved");
+    assert_eq(ayatsuri_edits_done(&e), 3, "three are left: the elbow, the aim and the handle");
+    return 0;
+}
+
+# A game.
+fn example_game() {
+    var r: AyatsuriRig;
+    var f: AyatsuriPlay;
+    var p: AyatsuriPose;
+    var wave: AyatsuriPose;
+    var place: f64[4];
+    ayatsuri_init(&r);
+    var hips = ayatsuri_bone(&r, "hips", 0, 0.0, 1.0, 0.0);
+    var arm = ayatsuri_bone(&r, "arm", hips, 0.2, 1.4, 0.0);
+    var walk: *AyatsuriClip = ayatsuri_clip(&r, "walk", 1.0);
+    var run: *AyatsuriClip = ayatsuri_clip(&r, "run", 0.6);
+    for (var i = 0; i < 2; i = i + 1) {
+        var c: *AyatsuriClip = walk;
+        if (i == 1) { c = run; }
+        ayatsuri_mark(c, "left foot", 0.0);
+        ayatsuri_mark(c, "right foot", 0.5 * ayatsuri_clip_length(c));
+        ayatsuri_lead(c, 0.0, 0.0, 1.2, 0.0);
+    }
+    ayatsuri_pose(&p, &r);
+    ayatsuri_pose(&wave, &r);
+    ayatsuri_turn(&wave, arm, AYATSURI_Z, 120.0);
+    #@ 7.1
+    for (var i = 0; i < 60; i = i + 1) {
+        #@ 7.2
+    }
+    is_about(place[2], 1.2, "after a second it is a stride ahead");
+    #@ 7.3
+    var c: *AyatsuriChange = _ayatsuri_change_at(&p, arm);
+    assert(ayatsuri_fading(&f) == 1 && c.qz != 0.0, "it goes over into a run, and its arm is up");
+    return 0;
+}
+
+# Runs them.
+fn main(): i64 {
+    alloc_init();
+    example_arm();
+    example_duck();
+    example_soft();
+    example_horse();
+    example_window();
+    example_game();
+    return assert_summary() > 0;
+}
+
+var r = main();
+sys_exit_group(r);

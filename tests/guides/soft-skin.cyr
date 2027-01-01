@@ -1,0 +1,75 @@
+#@ in .
+# soft-skin.cyr — the examples of that guide, on the figure of the suites and on an arm with an elbow of its own.
+
+include "lib/assert.cyr"
+include "tests/model.cyr"
+include "tests/figure.cyr"
+
+# A figure with a belt and a helmet.
+fn example_figure() {
+    var r: AyatsuriRig;
+    var m: KatachiMesh;
+    katachi_init(&m);
+    ayatsuri_init(&r);
+    var body = figure(&m, 0.05, 0);
+    var around = belt(&m);
+    var hat = helmet(&m);
+    figure_rig(&r);
+    var hand = HAND;
+    var head = HEAD;
+    example_bind(&r, &m, body, around, hat, hand, head);
+    return 0;
+}
+
+# Binds it as the guide does. The ends of the feet and of the other hand aren't in there.
+fn example_bind(r_at: *AyatsuriRig, m_at: *KatachiMesh, body, belt, helmet, hand, head) {
+    var r: AyatsuriRig;
+    var m: KatachiMesh;
+    memcpy(&r, r_at, sizeof(AyatsuriRig));
+    memcpy(&m, m_at, sizeof(KatachiMesh));
+    for (var id = 1; id <= ayatsuri_bones(&r); id = id + 1) {            # those that the guide doesn't name
+        if (id == hand || id == head) { continue; }
+        other_cold(&r, id);
+    }
+    #@ 1
+    assert_eq(ayatsuri_skin_error(&s), AYATSURI_ERR_END, "a hand and two feet have no end yet, which is told");
+    s.error = 0;
+    figure_ends(&s, 0);
+    ayatsuri_bind_warm(&s, body);
+    ayatsuri_bind_like(&s, belt, body);
+    ayatsuri_bind(&s, helmet, head);
+    assert_eq(ayatsuri_skin_error(&s) + ayatsuri_loose(&s, AYATSURI_ALL), 0, "with them everything follows its bones");
+    return 0;
+}
+
+# Looks whether a bone is there.
+fn other_cold(r: *AyatsuriRig, id) { return ayatsuri_bone_name(r, id) != 0; }
+
+# An elbow that takes half of the bend.
+fn example_elbow() {
+    var r: AyatsuriRig;
+    var x: f64[3];
+    var p: AyatsuriPose;
+    ayatsuri_init(&r);
+    #@ 2.1
+    var c: *AyatsuriClip = ayatsuri_clip(&r, "bend", 2.0);
+    #@ 2.2
+    ayatsuri_pose(&p, &r);
+    ayatsuri_at(c, 1.0, &p);
+    ayatsuri_follow(&p, fore, 1.32, 0.0, 0.0, &x);   # a metre along the forearm: from where it begins, at 120 degrees
+    assert(f64_abs(x[0] - (0.24 + 0.08 * 0.5 - 0.5)) < 0.000001, "120 degrees, half and half, across");
+    assert(f64_abs(x[1] - (0.08 + 1.0) * f64_sin(1.0471975511965976)) < 0.000001, "and above");
+    return 0;
+}
+
+# Runs them.
+fn main(): i64 {
+    alloc_init();
+    test_group("a soft skin");
+    example_figure();
+    example_elbow();
+    return assert_summary() > 0;
+}
+
+var r = main();
+sys_exit_group(r);

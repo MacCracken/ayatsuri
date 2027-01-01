@@ -1,0 +1,12 @@
+#@ in .
+# a-model-with-commands.cyr — the example of that guide: a whole model. The gate gives it the words `build cart.glb`.
+
+include "lib/assert.cyr"
+include "tests/model.cyr"
+
+# It has no numbers to set.
+fn declare(p: *KatachiParams): i64 { return 0; }
+
+#@ 2
+
+#@ 1

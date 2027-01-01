@@ -5,7 +5,6 @@
 #     cape person.glb carried|led                      # the sample person; see `main` for the two ways
 
 include "build/ayatsuri.cyr"
-include "build/tawami.cyr"
 include "build/tell.cyr"
 include "src/figure.cyr"
 

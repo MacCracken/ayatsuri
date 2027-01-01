@@ -8,7 +8,7 @@ sr_load_gltf_model(bytes, len, al, &model);                           # soorat r
 
 var r: AyatsuriRig;                                                   # in the place of ayatsuri_init
 ayatsuri_from_soorat(&r, model.skeletons, load64(model.above), model.clips, model.clip_count);
-if (ayatsuri_error(&r) != AYATSURI_ERR_NONE) { ... }
+if (ayatsuri_error(&r) != AYATSURI_ERR_NONE) { return 1; }
 
 var walk: *AyatsuriClip = ayatsuri_clip_find(&r, "walk");
 ayatsuri_play(&f, &r);

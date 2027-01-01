@@ -1,0 +1,59 @@
+#@ in .
+# steps.cyr — the examples of that guide: a hand that reaches, one that holds on to a lever, and a horse that trots.
+
+include "lib/assert.cyr"
+include "tests/model.cyr"
+
+# A hand that reaches a place, and one that stays there while the body leans.
+fn example_hand() {
+    var r: AyatsuriRig;
+    var p: AyatsuriPose;
+    var x: f64[3];
+    ayatsuri_init(&r);
+    var hips = ayatsuri_bone(&r, "hips", 0, 0.0, 1.0, 0.0);
+    var upper_arm = ayatsuri_bone(&r, "upper arm", hips, 0.2, 1.4, 0.0);
+    var fore = ayatsuri_bone(&r, "forearm", upper_arm, 0.5, 1.4, 0.0);
+    var hand = ayatsuri_bone(&r, "hand", fore, 0.78, 1.4, 0.0);
+    ayatsuri_pose(&p, &r);
+    #@ 1
+    ayatsuri_where(&p, hand, &x);
+    var off: f64 = f64_abs(x[0] - 0.4) + f64_abs(x[1] - 1.1) + f64_abs(x[2] - 0.3);
+    assert(bad == 0 && off < 0.000001, "the hand is at the place");
+    var c: *AyatsuriClip = ayatsuri_clip(&r, "lean", 2.0);
+    #@ 2
+    assert_eq(ayatsuri_error(&r), 0, "a lever that is held");
+    off = 0.0;
+    for (var i = 0; i <= 120; i = i + 1) {
+        ayatsuri_at(c, f64_from(i) / 60.0, &p);
+        ayatsuri_where(&p, hand, &x);
+        off = worse(off, f64_abs(x[0] - 0.4) + f64_abs(x[1] - 1.1) + f64_abs(x[2] - 0.3));
+    }
+    assert(off < 0.002, "within a millimetre each way, all the time");
+    return 0;
+}
+
+# A horse, and how a game without a play shows it.
+fn example_horse() {
+    var r: AyatsuriRig;
+    var p: AyatsuriPose;
+    ayatsuri_init(&r);
+    #@ 3
+    assert(ayatsuri_error(&r) == 0 && ayatsuri_marks(c) == 4, "a horse that trots");
+    ayatsuri_pose(&p, &r);
+    var ticks = 1000;
+    #@ 4
+    assert(p.error == 0, "at any moment");
+    return 0;
+}
+
+# Runs them.
+fn main(): i64 {
+    alloc_init();
+    test_group("reaching and steps");
+    example_hand();
+    example_horse();
+    return assert_summary() > 0;
+}
+
+var r = main();
+sys_exit_group(r);

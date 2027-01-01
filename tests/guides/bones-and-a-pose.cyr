@@ -1,0 +1,23 @@
+#@ in .
+# bones-and-a-pose.cyr — the examples of that guide, one after the other.
+
+include "lib/assert.cyr"
+include "tests/model.cyr"
+
+# Runs them.
+fn main(): i64 {
+    alloc_init();
+    var x: f64[3];
+    test_group("bones and a pose");
+    #@ 1
+    #@ 2
+    assert_eq(ayatsuri_bones(&r), 3, "three bones, and nothing to say about them");
+    #@ 3
+    ayatsuri_where(&p, hand, &x);                    # 0.3 m at 30 degrees, and 0.25 m straight up
+    assert(f64_abs(x[0] - 0.2 - 0.3 * f64_cos(0.5235987755982988)) < 0.000001, "the hand, across");
+    assert(f64_abs(x[1] - 1.8) < 0.000001, "and above");
+    return assert_summary() > 0;
+}
+
+var r = main();
+sys_exit_group(r);

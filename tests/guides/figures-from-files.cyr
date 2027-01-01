@@ -1,0 +1,44 @@
+#@ in tests/others
+# figures-from-files.cyr — the examples of that guide, on the sample person. The gate gives it the file.
+
+include "build/ayatsuri.cyr"
+include "build/tell.cyr"
+
+# An address as what soorat has loaded.
+fn example_model(p): *SrGltfModel { return p; }
+
+# Runs them.
+fn main(): i64 {
+    alloc_init();
+    args_init();
+    var len = 0;
+    var bytes = file_read_whole_max(argv(1), 268435456, &len);
+    var al = default_alloc();
+    var f: AyatsuriPlay;
+    var p: AyatsuriPose;
+    var s: SrSkeleton;
+    var joints: u8[32768];                           # room for 128 SrJoint
+    var matrices: u8[8192];
+    test_group("figures from files");
+    #@ 1
+    assert(128 * sizeof(SrJoint) <= 32768 && walk != 0 && ayatsuri_bones(&r) > 8, "a figure that walks");
+    #@ 3
+    #@ 4
+    assert(ayatsuri_find(&r, "right arm") == ayatsuri_find(&r, "joint 8") - 1, "a bone with a name of its own");
+    ayatsuri_bone_rename(&r, ayatsuri_find(&r, "joint 8"), "head");
+    #@ 5
+    assert_eq(ayatsuri_error(&r), 0, "a movement that is made beside those of the file");
+    ayatsuri_pose(&p, &r);
+    memset(&s, 0, sizeof(SrSkeleton));
+    ayatsuri_ticks(&f, 30, 60);
+    #@ 2
+    var off = 0;                                     # each has to be a matrix that soorat can draw with
+    for (var i = 0; i < 16 * ayatsuri_bones(&r); i = i + 1) {
+        off = off + (f64_is_finite(f32_to(load32(&matrices + 4 * i))) == 0);
+    }
+    assert(off == 0 && f32_to(load32(&matrices + 60)) == 1.0, "its matrices");
+    return assert_summary() > 0;
+}
+
+var r = main();
+sys_exit_group(r);

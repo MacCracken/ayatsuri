@@ -1,0 +1,43 @@
+#@ in .
+# files.cyr — the examples of that guide, on a crate that never moves.
+
+include "lib/assert.cyr"
+include "tests/model.cyr"
+
+# Runs them.
+fn main(): i64 {
+    alloc_init();
+    var r: AyatsuriRig;
+    var m: KatachiMesh;
+    var s: AyatsuriSkin;
+    test_group("a file with bones");
+    katachi_init(&m);
+    var crate = katachi_box(&m, "crate", 1.0, 1.0, 1.0);
+    ayatsuri_init(&r);
+    ayatsuri_bone(&r, "rider", 0, 0.0, 1.0, 0.0);
+    # A skin is made for the finished rig, so the bone that stays comes first.
+    var bones = ayatsuri_bones(&r);
+    memset(&s, 0, sizeof(AyatsuriSkin));
+    example_ground(&s, &r, &m, crate);
+    assert(ayatsuri_bones(&r) == bones + 1 && ayatsuri_loose(&s, AYATSURI_ALL) == 0, "a crate that follows the ground");
+    #@ 1
+    #@ 2
+    assert_eq(ayatsuri_skin_error(&s), 0, "both files are written");
+    return assert_summary() > 0;
+}
+
+# What never moves. The skin is there already, and takes a bone that comes later.
+fn example_ground(s_at, r_at, m, crate) {
+    var r: AyatsuriRig;
+    var s: AyatsuriSkin;
+    memcpy(&r, r_at, sizeof(AyatsuriRig));
+    ayatsuri_skin(&s, r_at, m);
+    s.rig = &r;
+    #@ 3
+    s.rig = r_at;
+    memcpy(r_at, &r, sizeof(AyatsuriRig));
+    return memcpy(s_at, &s, sizeof(AyatsuriSkin));
+}
+
+var r = main();
+sys_exit_group(r);
