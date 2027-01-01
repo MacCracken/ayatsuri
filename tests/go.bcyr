@@ -186,6 +186,42 @@ fn main() {
         if (i < 19) { ayatsuri_capsules_drop(&c); }
     }
     bench_report(b);
+    # 300 places on the surface, as hair has them: on a head, a third of them where it goes over into the neck. And so
+    # that each corner of every triangle follows another bone.
+    var h: AyatsuriRoots;
+    var out = alloc(300 * 56);
+    for (var apart = 0; apart < 2; apart = apart + 1) {
+        ayatsuri_roots(&h, &l);
+        for (var i = 0; i < 300; i = i + 1) {
+            var k = 32 * i + i % 60;
+            for (var v = k; v <= k + 64 && apart == 0; v = v + 1) {
+                var at = skin + v * sizeof(SrSkinnedVertex3D);
+                store32(at + offsetof(SrSkinnedVertex3D, joints), 40);
+                store32(at + offsetof(SrSkinnedVertex3D, joints) + 4, 19);
+                var half: f64 = 0.5 * f64_from(i % 3 == 0);
+                store32(at + offsetof(SrSkinnedVertex3D, weights), f32_from(1.0 - half));
+                store32(at + offsetof(SrSkinnedVertex3D, weights) + 4, f32_from(half));
+            }
+            for (var v = k; v <= k + 64 && apart == 1; v = v + 1) {
+                var at = skin + v * sizeof(SrSkinnedVertex3D);
+                store32(at + offsetof(SrSkinnedVertex3D, joints), v % 64);
+                store32(at + offsetof(SrSkinnedVertex3D, weights), f32_from(1.0));
+                store32(at + offsetof(SrSkinnedVertex3D, weights) + 4, 0);
+            }
+            ayatsuri_root(&h, skin, k, k + 64 - apart, k + 1, 0.3, 0.3);
+        }
+        if (apart == 0) { b = bench_new("300 places on a head and its neck"); }
+        else { b = bench_new("300 places with three bones each"); }
+        for (var i = 0; i < 2000; i = i + 1) {
+            ayatsuri_ticks(&g, 1, 60);
+            ayatsuri_show(&g, &o);
+            bench_start(b);
+            ayatsuri_roots_at(&h, &o, 0, out);
+            bench_stop(b);
+        }
+        bench_report(b);
+        ayatsuri_roots_drop(&h);
+    }
     b = bench_new("64 capsules in a tick");
     for (var i = 0; i < 2000; i = i + 1) {
         ayatsuri_ticks(&g, 1, 60);

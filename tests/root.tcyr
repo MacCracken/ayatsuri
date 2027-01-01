@@ -1,0 +1,234 @@
+# root.tcyr — places on the surface go where the surface goes: against the corners of their triangles, each bent by
+# itself as glTF says, and what stands on the skin goes on standing on it.
+
+include "src/lib.cyr"
+include "tests/tell.cyr"
+include "tests/loaded.cyr"
+
+const CORNERS = 30;
+const ROOTS = 40;
+
+# The place p turned by the quaternion at q, as long as 1: at `out`. By v + 2 q × (q × v + w v).
+fn turned(q: *f64, p: *f64, out: *f64) {
+    var x: f64 = q[1] * p[2] - q[2] * p[1] + q[3] * p[0];
+    var y: f64 = q[2] * p[0] - q[0] * p[2] + q[3] * p[1];
+    var z: f64 = q[0] * p[1] - q[1] * p[0] + q[3] * p[2];
+    out[0] = p[0] + 2.0 * (q[1] * z - q[2] * y);
+    out[1] = p[1] + 2.0 * (q[2] * x - q[0] * z);
+    out[2] = p[2] + 2.0 * (q[0] * y - q[1] * x);
+    return 0;
+}
+
+# Some surface: CORNERS vertices anywhere, each of which follows one to four of n bones, or none, or for alone > 0 all
+# of them that one.
+fn surface(all, n, alone) {
+    memset(all, 0, CORNERS * sizeof(SrSkinnedVertex3D));
+    for (var i = 0; i < CORNERS; i = i + 1) {
+        var v = all + i * sizeof(SrSkinnedVertex3D);
+        var many = below(5);
+        var sum: f64 = 0.0;
+        var weight: f64[4];
+        weight[0] = 1.0;
+        some_ways(v, 0.2, 0.9);
+        for (var k = 0; k < many; k = k + 1) {
+            weight[k] = 0.05 + f64_abs(within(1.0));
+            sum = sum + weight[k];
+        }
+        if (alone > 0) { many = 1; sum = weight[0]; }
+        for (var k = 0; k < many; k = k + 1) {
+            var bone = below(n);
+            if (alone > 0) { bone = alone - 1; }
+            store32(v + offsetof(SrSkinnedVertex3D, joints) + 4 * k, bone);
+            store32(v + offsetof(SrSkinnedVertex3D, weights) + 4 * k, f32_from(weight[k] / sum));
+        }
+    }
+    return 0;
+}
+
+# Where vertex `i` goes, by soorat's joint numbers and the matrices at m, 12 f64 a bone: 3 f64 at `out`.
+fn bent(r: *AyatsuriRig, all, i, m: *f64, out: *f64) {
+    var v = all + i * sizeof(SrSkinnedVertex3D);
+    var some = 0;
+    memset(out, 0, 24);
+    for (var k = 0; k < 4; k = k + 1) {
+        var weight: f64 = f32_to(load32(v + offsetof(SrSkinnedVertex3D, weights) + 4 * k));
+        if (weight == 0.0) { continue; }
+        some = 1;
+        var a: *f64 = m + 12 * (_ayatsuri_bone_of(r, load32(v + offsetof(SrSkinnedVertex3D, joints) + 4 * k)) - 1);
+        for (var j = 0; j < 3; j = j + 1) {
+            var at: f64 = a[4 * j + 3];
+            for (var c = 0; c < 3; c = c + 1) { at = at + a[4 * j + c] * f32_to(load32(v + 4 * c)); }
+            out[j] = out[j] + weight * at;
+        }
+    }
+    if (some == 0) { for (var j = 0; j < 3; j = j + 1) { out[j] = f32_to(load32(v + 4 * j)); } }
+    return 0;
+}
+
+# The way in which a triangle looks, and its first edge, each as long as 1: 6 f64 at `out`.
+fn lies(a: *f64, b: *f64, c: *f64, out: *f64) {
+    var d: f64[3];
+    var e: f64[3];
+    for (var k = 0; k < 3; k = k + 1) {
+        d[k] = b[k] - a[k];
+        e[k] = c[k] - a[k];
+    }
+    out[0] = d[1] * e[2] - d[2] * e[1];
+    out[1] = d[2] * e[0] - d[0] * e[2];
+    out[2] = d[0] * e[1] - d[1] * e[0];
+    memcpy(out + 3, &d, 24);
+    for (var i = 0; i < 6; i = i + 3) {
+        var long: f64 = f64_sqrt(out[i] * out[i] + out[i + 1] * out[i + 1] + out[i + 2] * out[i + 2]);
+        for (var k = 0; k < 3; k = k + 1) { out[i + k] = out[i + k] / long; }
+    }
+    return 0;
+}
+
+# 120 files with a surface each, in ten poses, in the world and seen from the figure.
+fn goes() {
+    var far: f64 = 0.0;
+    var off: f64[2];
+    off[0] = 0.0;
+    off[1] = 0.0;
+    var bad = 0;
+    var looks = 0;
+    for (var round = 0; round < 120; round = round + 1) {
+        var f: Loaded;
+        var r: AyatsuriRig;
+        var h: AyatsuriRoots;
+        var p: AyatsuriPose;
+        var all: u8[2880];
+        var on: i64[120];
+        var u: f64[80];
+        var m: f64[1536];
+        var out: f64[280];
+        var n = 1 + below(12);
+        some_skeleton(&f, n, round % 2);
+        if (round % 3 > 0) { bound_by_turns(&f); }
+        some_clips(&f, 1);
+        some_clip(&f, 0, "one", 1.0, 2 * n);
+        var alone = (round % 3 == 2) * (1 + below(n));                   # a third of them follow one bone alone
+        surface(&all, n, alone);
+        bad = bad + rig_of(&r, &f) + ayatsuri_pose(&p, &r) + ayatsuri_roots(&h, &r);
+        for (var i = 0; i < ROOTS; i = i + 1) {
+            on[3 * i] = below(CORNERS);
+            on[3 * i + 1] = (on[3 * i] + 1 + below(9)) % CORNERS;
+            on[3 * i + 2] = (on[3 * i] + 11 + below(9)) % CORNERS;
+            u[2 * i] = f64_abs(within(1.0));
+            u[2 * i + 1] = f64_abs(within(1.0)) * (1.0 - u[2 * i]);
+            if (i == 0) { u[0] = 1.0; u[1] = 0.0; }
+            bad = bad + ayatsuri_root(&h, &all, on[3 * i], on[3 * i + 1], on[3 * i + 2], u[2 * i], u[2 * i + 1]);
+        }
+        for (var tick = 0; tick < 10; tick = tick + 1) {
+            var place: f64[4];
+            var s: f64 = 0.0;
+            var c: f64 = 1.0;
+            for (var k = 0; k < 4; k = k + 1) { place[k] = 0.0; }
+            if (tick % 2 == 1) {
+                for (var k = 0; k < 4; k = k + 1) { place[k] = within(3.0); }
+                place[3] = within(180.0);
+                s, c = ganita_f64_sincos_cr(place[3] * 0.017453292519943295);
+            }
+            bad = bad + ayatsuri_at(ayatsuri_clip_at(&r, 1), f64_from(tick) / 10.0, &p) + ayatsuri_matrices(&p, &m);
+            if (tick % 2 == 1) { bad = bad + ayatsuri_roots_at(&h, &p, &place, &out); }
+            else { bad = bad + ayatsuri_roots_at(&h, &p, 0, &out); }
+            for (var i = 0; i < ROOTS; i = i + 1) {
+                var x: f64[9];
+                var y: f64[9];
+                var was: f64[6];
+                var is: f64[6];
+                var stood: f64[3];
+                for (var j = 0; j < 3; j = j + 1) {
+                    bent(&r, &all, on[3 * i + j], &m, &stood);
+                    x[3 * j] = place[0] + c * stood[0] + s * stood[2];
+                    x[3 * j + 1] = place[1] + stood[1];
+                    x[3 * j + 2] = place[2] - s * stood[0] + c * stood[2];
+                    for (var k = 0; k < 3; k = k + 1) {
+                        y[3 * j + k] = f32_to(load32(&all + on[3 * i + j] * sizeof(SrSkinnedVertex3D) + 4 * k));
+                    }
+                }
+                var mine: *f64 = &out + 56 * i;
+                for (var k = 0; k < 3; k = k + 1) {
+                    var at: f64 = x[k] + u[2 * i] * (x[3 + k] - x[k]) + u[2 * i + 1] * (x[6 + k] - x[k]);
+                    far = worse(far, (mine[k] - at) / (1.0 + f64_abs(at)));
+                }
+                # Its turn takes how the triangle lay to how it lies.
+                lies(&y, &y + 24, &y + 48, &was);
+                lies(&x, &x + 24, &x + 48, &is);
+                for (var j = 0; j < 6; j = j + 3) {
+                    turned(mine + 3, &was + 8 * j, &stood);
+                    var root: *AyatsuriRoot = _ayatsuri_root_of(&h, i);
+                    var which = root.many == 1;
+                    for (var k = 0; k < 3; k = k + 1) { off[which] = worse(off[which], stood[k] - is[j + k]); }
+                }
+                looks = looks + 1;
+            }
+        }
+        ayatsuri_roots_drop(&h);
+        ayatsuri_pose_drop(&p);
+        ayatsuri_drop(&r);
+    }
+    test_group("places on a surface that is bent");
+    assert(bad == 0 && looks == 48000, "40 roots on 120 figures, in ten poses each");
+    told("a root is away from its place on the bent triangle by, for each metre", far);
+    told("what stood on the triangle, or lay along it, is off by", off[0]);
+    told("and where all three corners follow one bone, by", off[1]);
+    assert(far < 0.0000000000001, "each lies where its triangle goes");
+    assert(off[0] < 0.00000000001 && off[1] < 0.000001, "and is turned as that is, as nearly as the file says it");
+    return 0;
+}
+
+# What can't be.
+fn refused() {
+    var r: AyatsuriRig;
+    var h: AyatsuriRoots;
+    var p: AyatsuriPose;
+    var all: u8[2880];
+    var out: f64[14];
+    memset(&all, 0, 2880);
+    ayatsuri_init(&r);
+    ayatsuri_bone(&r, "head", 0, 0.0, 1.5, 0.0);
+    ayatsuri_pose(&p, &r);
+    store32(&all + 96, f32_from(1.0));               # a triangle on the ground, and a fourth vertex on its edge
+    store32(&all + 192 + 8, f32_from(1.0));
+    store32(&all + 288, f32_from(0.5));
+    test_group("what is no root");
+    assert_eq(ayatsuri_roots(&h, &r), AYATSURI_ERR_NONE, "a figure without roots");
+    assert_eq(ayatsuri_root(&h, &all, 0, 1, 2, 0.6, 0.6), AYATSURI_ERR_FACE, "a place outside of its triangle");
+    assert_eq(ayatsuri_root(&h, &all, 0, 1, 2, -0.1, 0.5), AYATSURI_ERR_FACE, "on the other side as well");
+    assert_eq(ayatsuri_root(&h, &all, 0, 1, 3, 0.1, 0.5), AYATSURI_ERR_FACE, "a triangle without an area");
+    assert_eq(ayatsuri_root(&h, 0, 0, 1, 2, 0.1, 0.5), AYATSURI_ERR_MESH, "no surface");
+    store32(&all + 100, 0x7FC00000);
+    assert_eq(ayatsuri_root(&h, &all, 0, 1, 2, 0.1, 0.5), AYATSURI_ERR_PLACE, "a corner that is nowhere");
+    store32(&all + 100, 0);
+    assert_eq(ayatsuri_roots_count(&h), 0, "none of them is one");
+    assert_eq(ayatsuri_root(&h, &all, 0, 1, 2, 0.25, 0.5), AYATSURI_ERR_NONE, "but a good one is,");
+    assert(ayatsuri_roots_at(&h, &p, 0, &out) == 0 && out[0] == 0.25 && out[2] == 0.5 && out[6] == 1.0,
+      "and stays where nothing follows a bone");
+    store32(&all + offsetof(SrSkinnedVertex3D, joints), 7);
+    store32(&all + offsetof(SrSkinnedVertex3D, weights), f32_from(1.0));
+    assert_eq(ayatsuri_root(&h, &all, 0, 1, 2, 0.25, 0.5), AYATSURI_ERR_NONE, "a bone that there isn't is none");
+    var q: AyatsuriPose;
+    var s: AyatsuriRig;
+    ayatsuri_init(&s);
+    ayatsuri_bone(&s, "other", 0, 0.0, 0.0, 0.0);
+    ayatsuri_pose(&q, &s);
+    assert_eq(ayatsuri_roots_at(&h, &q, 0, &out), AYATSURI_ERR_RIG, "a pose of somebody else");
+    ayatsuri_pose_drop(&q);
+    ayatsuri_drop(&s);
+    ayatsuri_roots_drop(&h);
+    ayatsuri_pose_drop(&p);
+    ayatsuri_drop(&r);
+    return 0;
+}
+
+# Runs the suite.
+fn main() {
+    begin();
+    goes();
+    refused();
+    return verdict();
+}
+
+var r = main();
+sys_exit_group(r);

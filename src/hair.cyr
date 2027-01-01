@@ -1,0 +1,156 @@
+# hair.cyr — where hair grows on a model that a program makes, or a window: places on the faces of its parts.
+#
+#     var h: AyatsuriRoots;
+#     ayatsuri_roots(&h, &r);
+#     ayatsuri_root_on(&h, &s, body, face, 0.3, 0.3);  # once the surface is bound to its bones
+
+const _AYATSURI_BESIDE = 0.000000001;                # by which part of an edge a place may lie outside of its face
+
+# A triangle on a face: three of its corners, by their numbers there, and a place in it, by the parts of its two edges
+# from the first corner.
+struct AyatsuriSpot { corner: i64[3]; u: f64; v: f64; }
+
+# Where corner `i` of the face is at rest: 3 f64.
+fn _ayatsuri_corner_still(s: *AyatsuriSkin, part, face, i): *f64 {
+    var v = katachi_face_vertex(s.mesh, part, face, i);
+    return _ayatsuri_still_at(s, katachi_vertex_number(s.mesh, part, v));
+}
+
+# The way in which the triangle a, b, c looks, as long as twice its area: 3 f64 at `out`.
+fn _ayatsuri_area_way(a: *f64, b: *f64, c: *f64, out: *f64): i64 {
+    var d: f64[3];
+    var e: f64[3];
+    for (var k = 0; k < 3; k = k + 1) {
+        d[k] = b[k] - a[k];
+        e[k] = c[k] - a[k];
+    }
+    return _ayatsuri_cross_of(&d, &e, out);
+}
+
+# How much of the triangle of corners a, b and c of the face looks the way n does.
+fn _ayatsuri_same_way(s: *AyatsuriSkin, part, face, a, b, c, n: *f64): f64 {
+    var x: f64[3];
+    _ayatsuri_area_way(_ayatsuri_corner_still(s, part, face, a), _ayatsuri_corner_still(s, part, face, b),
+      _ayatsuri_corner_still(s, part, face, c), &x);
+    return x[0] * n[0] + x[1] * n[1] + x[2] * n[2];
+}
+
+# The square of how far two corners of the face are apart.
+fn _ayatsuri_corners_apart(s: *AyatsuriSkin, part, face, i, j): f64 {
+    var a: *f64 = _ayatsuri_corner_still(s, part, face, i);
+    var b: *f64 = _ayatsuri_corner_still(s, part, face, j);
+    return (a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]) + (a[2] - b[2]) * (a[2] - b[2]);
+}
+
+# The corner from which the face is cut into triangles, 0 or 1: as katachi cuts a face of four corners for its files,
+# along the shorter diagonal that lies inside it. Larger ones are cut from their first corner.
+fn _ayatsuri_cut_from(s: *AyatsuriSkin, part, face, n): i64 {
+    if (n != 4) { return 0; }
+    var x: f64[3];
+    var y: f64[3];
+    _ayatsuri_area_way(_ayatsuri_corner_still(s, part, face, 0), _ayatsuri_corner_still(s, part, face, 1),
+      _ayatsuri_corner_still(s, part, face, 2), &x);
+    _ayatsuri_area_way(_ayatsuri_corner_still(s, part, face, 0), _ayatsuri_corner_still(s, part, face, 2),
+      _ayatsuri_corner_still(s, part, face, 3), &y);
+    for (var k = 0; k < 3; k = k + 1) { x[k] = x[k] + y[k]; }
+    var first = _ayatsuri_same_way(s, part, face, 0, 1, 2, &x) > 0.0;
+    if (first == 1) { first = _ayatsuri_same_way(s, part, face, 0, 2, 3, &x) > 0.0; }
+    var second = _ayatsuri_same_way(s, part, face, 1, 2, 3, &x) > 0.0;
+    if (second == 1) { second = _ayatsuri_same_way(s, part, face, 1, 3, 0, &x) > 0.0; }
+    if (first == 1 && second == 1) {
+        return _ayatsuri_corners_apart(s, part, face, 0, 2) > _ayatsuri_corners_apart(s, part, face, 1, 3);
+    }
+    return first == 0;
+}
+
+# In which triangle of the face the place p lies, at rest, and where in it: at `out`. How far it is outside of it, as a
+# part of its edges: 0 or less for one inside.
+fn _ayatsuri_spot_of(s: *AyatsuriSkin, part, face, p: *f64, out: *AyatsuriSpot): f64 {
+    var n = katachi_face_corners(s.mesh, part, face);
+    var from = _ayatsuri_cut_from(s, part, face, n);
+    var best: f64 = 1000000000000.0;
+    for (var i = 1; i + 1 < n; i = i + 1) {
+        var a: *f64 = _ayatsuri_corner_still(s, part, face, from);
+        var b: *f64 = _ayatsuri_corner_still(s, part, face, (from + i) % n);
+        var c: *f64 = _ayatsuri_corner_still(s, part, face, (from + i + 1) % n);
+        var dd: f64 = 0.0;
+        var de: f64 = 0.0;
+        var ee: f64 = 0.0;
+        var pd: f64 = 0.0;
+        var pe: f64 = 0.0;
+        for (var k = 0; k < 3; k = k + 1) {
+            var d: f64 = b[k] - a[k];
+            var e: f64 = c[k] - a[k];
+            var x: f64 = p[k] - a[k];
+            dd = dd + d * d;
+            de = de + d * e;
+            ee = ee + e * e;
+            pd = pd + x * d;
+            pe = pe + x * e;
+        }
+        var all: f64 = dd * ee - de * de;
+        if (!(all > 0.000000000000000000000001)) { continue; }           # no area
+        var u: f64 = (pd * ee - pe * de) / all;
+        var v: f64 = (pe * dd - pd * de) / all;
+        var out_by: f64 = u + v - 1.0;
+        if (-u > out_by) { out_by = -u; }
+        if (-v > out_by) { out_by = -v; }
+        if (out_by >= best) { continue; }
+        best = out_by;
+        if (u < 0.0) { u = 0.0; }
+        if (v < 0.0) { v = 0.0; }
+        if (u + v > 1.0) { u = u / (u + v); v = 1.0 - u; }
+        out.corner[0] = from;
+        out.corner[1] = (from + i) % n;
+        out.corner[2] = (from + i + 1) % n;
+        out.u = u;
+        out.v = v;
+    }
+    return best;
+}
+
+# The place on face `face` of `part` at rest that lies at its first corner, and from there by the part u of the way to
+# the next corner and v of the way to the last one: 3 f64 at `out`. An error code.
+fn _ayatsuri_face_place(s: *AyatsuriSkin, part, face, u: f64, v: f64, out: *f64): i64 {
+    if (part < 1 || part > katachi_parts(s.mesh)) { return AYATSURI_ERR_PART; }
+    if (face < 0 || face >= katachi_part_faces(s.mesh, part)) { return AYATSURI_ERR_FACE; }
+    if (!(u >= 0.0 && u <= 1.0 && v >= 0.0 && v <= 1.0)) { return AYATSURI_ERR_FACE; }
+    var a: *f64 = _ayatsuri_corner_still(s, part, face, 0);
+    var b: *f64 = _ayatsuri_corner_still(s, part, face, 1);
+    var c: *f64 = _ayatsuri_corner_still(s, part, face, katachi_face_corners(s.mesh, part, face) - 1);
+    for (var k = 0; k < 3; k = k + 1) { out[k] = a[k] + u * (b[k] - a[k]) + v * (c[k] - a[k]); }
+    return AYATSURI_ERR_NONE;
+}
+
+# Adds a root at a spot of a face. An error code.
+fn _ayatsuri_root_at(h: *AyatsuriRoots, s: *AyatsuriSkin, part, face, spot: *AyatsuriSpot): i64 {
+    var x: f64[9];
+    var many: i64[3];
+    var bones: i64[12];
+    var weights: f64[12];
+    for (var i = 0; i < 3; i = i + 1) {
+        var v = katachi_vertex_number(s.mesh, part, katachi_face_vertex(s.mesh, part, face, spot.corner[i]));
+        var hold: *AyatsuriHold = _ayatsuri_hold_at(s, v);
+        memcpy(&x + 24 * i, _ayatsuri_still_at(s, v), 24);
+        many[i] = hold.many;
+        for (var k = 0; k < hold.many; k = k + 1) {
+            bones[4 * i + k] = hold.bone[k];
+            weights[4 * i + k] = hold.weight[k];
+        }
+    }
+    return _ayatsuri_root_add(h, &x, &many, &bones, &weights, spot.u, spot.v);
+}
+
+# Adds a root on face `face` of `part`, from 0, of a model that is bound to its bones: at its first corner, and from
+# there by the part u of the way to the next corner and v of the way to the last one, each from 0 to 1. It goes along
+# with the triangle there that katachi writes. An error code: AYATSURI_ERR_FACE for a place outside of the face.
+fn ayatsuri_root_on(h: *AyatsuriRoots, s: *AyatsuriSkin, part, face, u: f64, v: f64): i64 {
+    var p: f64[3];
+    var spot: AyatsuriSpot;
+    if (_ayatsuri_bindable(s) == 0) { return s.error; }
+    if (h.rig != s.rig) { return AYATSURI_ERR_RIG; }
+    var bad = _ayatsuri_face_place(s, part, face, u, v, &p);
+    if (bad != AYATSURI_ERR_NONE) { return bad; }
+    if (_ayatsuri_spot_of(s, part, face, &p, &spot) > _AYATSURI_BESIDE) { return AYATSURI_ERR_FACE; }
+    return _ayatsuri_root_at(h, s, part, face, &spot);
+}

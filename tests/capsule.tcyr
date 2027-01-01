@@ -256,18 +256,7 @@ fn anywhere() {
                 if (h.property == SR_ANIMATION_PROPERTY_SCALE) { h.joint_index = n; }
             }
         }
-        for (var j = 0; j < n; j = j + 1) {          # bound somewhere, by a turn
-            var t: f64[9];
-            var q: u8[16];
-            var w: f64[4];
-            some_turn(&q);
-            for (var k = 0; k < 4; k = k + 1) { w[k] = f32_to(load32(&q + 4 * k)); }
-            _ayatsuri_turn_matrix(&w, &t);
-            var to = f.s.joints + j * sizeof(SrJoint) + offsetof(SrJoint, inverse_bind);
-            only_turns(to, &t);
-            if (j == 0) { only_turns(f.above, &t); }                     # and all of it hangs on one thing
-            else { memcpy(f.above + 64 * j, f.above, 64); }
-        }
+        bound_by_turns(&f);
         bad = bad + rig_of(&r, &f) + ayatsuri_capsules(&c, &r) + ayatsuri_pose(&p, &r);
         for (var id = 1; id <= n; id = id + 1) {
             var a: *f64 = _ayatsuri_f64s(&ends + 48 * (id - 1));
@@ -350,14 +339,6 @@ fn through(m, x: *f64, out: *f64) {
     for (var r = 0; r < 3; r = r + 1) {
         out[r] = 0.0;
         for (var k = 0; k < 4; k = k + 1) { out[r] = out[r] + f32_to(load32(m + 16 * k + 4 * r)) * x[k]; }
-    }
-    return 0;
-}
-
-# Makes the matrix at m, 16 f32 by columns, one that only turns, as t says, and moves.
-fn only_turns(m, t: *f64) {
-    for (var c = 0; c < 3; c = c + 1) {
-        for (var r = 0; r < 3; r = r + 1) { store32(m + 16 * c + 4 * r, f32_from(t[3 * r + c])); }
     }
     return 0;
 }

@@ -505,17 +505,7 @@ fn _ayatsuri_capsule_to(it: *AyatsuriCapsule, m: *f64, seconds: f64): i64 {
 fn ayatsuri_capsules_tick(c: *AyatsuriCapsules, p: *AyatsuriPose, place: *f64, seconds: f64): i64 {
     if (place == 0) { return ayatsuri_capsules_tick_in(c, p, place, seconds); }
     var m: f64[12];
-    for (var k = 0; k < 4; k = k + 1) { if (_ayatsuri_near(place[k]) == 0) { return AYATSURI_ERR_PLACE; } }
-    var s, d = _ayatsuri_sine_of(place[3]);
-    memset(&m, 0, 96);
-    m[0] = d;
-    m[2] = s;
-    m[3] = place[0];
-    m[5] = 1.0;
-    m[7] = place[1];
-    m[8] = -s;
-    m[10] = d;
-    m[11] = place[2];
+    if (_ayatsuri_place_matrix(place, &m) == 0) { return AYATSURI_ERR_PLACE; }
     return ayatsuri_capsules_tick_in(c, p, &m, seconds);
 }
 

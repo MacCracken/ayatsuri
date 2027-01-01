@@ -2,6 +2,13 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+Hair on a figure.
+
+### Added
+- **Places on the skin** (`ayatsuri_roots`, `ayatsuri_root`, `ayatsuri_root_on`, `ayatsuri_roots_at`): where hair grows, or a button sits. They go along with their triangles in every pose, all in one call, each with its turn, as tawami takes them.
+
 ## [0.6.0] - 2026-12-31
 
 In the engine: figures from files, in a world of kiran, on the screen, and for others to touch. A game changes nothing in its manifest but the tag.

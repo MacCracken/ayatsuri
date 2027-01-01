@@ -58,6 +58,7 @@ enum AyatsuriErrorCode {
     AYATSURI_ERR_LIST = 40;          # a file that is no list of steps
     AYATSURI_ERR_READ = 41;          # a file that can't be read
     AYATSURI_ERR_LOADED = 42;        # a change to the bones or keys of a file, or what takes a rig that is made here
+    AYATSURI_ERR_FACE = 43;          # there is no such face, a place outside of it, or one without an area
 }
 
 # The text for a code, in lower case and without a full stop.
@@ -108,6 +109,7 @@ fn ayatsuri_error_text(code): cstring {
     if (code == AYATSURI_ERR_LIST) { return "this isn't a list of steps"; }
     if (code == AYATSURI_ERR_READ) { return "the file can't be read"; }
     if (code == AYATSURI_ERR_LOADED) { return "this rig or movement is from a file, and can't be changed like that"; }
+    if (code == AYATSURI_ERR_FACE) { return "there is no such face, or this is a place outside of it"; }
     return "unknown error";
 }
 
@@ -4083,17 +4085,7 @@ fn _ayatsuri_capsule_to(it: *AyatsuriCapsule, m: *f64, seconds: f64): i64 {
 fn ayatsuri_capsules_tick(c: *AyatsuriCapsules, p: *AyatsuriPose, place: *f64, seconds: f64): i64 {
     if (place == 0) { return ayatsuri_capsules_tick_in(c, p, place, seconds); }
     var m: f64[12];
-    for (var k = 0; k < 4; k = k + 1) { if (_ayatsuri_near(place[k]) == 0) { return AYATSURI_ERR_PLACE; } }
-    var s, d = _ayatsuri_sine_of(place[3]);
-    memset(&m, 0, 96);
-    m[0] = d;
-    m[2] = s;
-    m[3] = place[0];
-    m[5] = 1.0;
-    m[7] = place[1];
-    m[8] = -s;
-    m[10] = d;
-    m[11] = place[2];
+    if (_ayatsuri_place_matrix(place, &m) == 0) { return AYATSURI_ERR_PLACE; }
     return ayatsuri_capsules_tick_in(c, p, &m, seconds);
 }
 
@@ -4116,6 +4108,331 @@ fn ayatsuri_capsules_tick_in(c: *AyatsuriCapsules, p: *AyatsuriPose, m: *f64, se
             mine = &there;
         }
         _ayatsuri_capsule_to(it, mine, seconds);
+    }
+    return AYATSURI_ERR_NONE;
+}
+
+# --- root.cyr ---
+
+# root.cyr — places on a figure's surface that go along with it, and how each is turned: where hair grows, or a button
+# sits.
+#
+#     var h: AyatsuriRoots;
+#     ayatsuri_roots(&h, &r);
+#     ayatsuri_root(&h, vertices, a, b, c, 0.3, 0.3);  # on the triangle of the vertices a, b and c, as often as needed
+#     ...
+#     ayatsuri_roots_at(&h, &pose, &place, out);       # in every tick, all of them: seven numbers each
+#
+# A vertex goes to the sum of where its bones take it, by their weights, and a place between three vertices to the sum
+# of where these go. So such a place follows all their bones, and what it takes of each is the same in every pose. That
+# is worked out once. In a tick nothing of the surface is needed, and nothing of the tick before.
+#
+# How a place is turned is the turn of its triangle, by one edge and by the way that it looks, since it was at rest. So
+# what stands on the skin goes on standing on it.
+
+# What a root takes of a bone: with M the bone's matrix, M c is its share of the place, and M d and M e its shares of
+# two edges of the triangle. The fourth number of each goes with the way that the bone moves. bone 0 is what follows
+# none and stays.
+struct AyatsuriPull { bone; c: f64[4]; d: f64[4]; e: f64[4]; }
+
+# A root: which pulls are its own, `many` from number `first` on, and how its triangle lies at rest: three directions at
+# right angles, as long as 1, along its first edge, across that, and the way that it looks.
+struct AyatsuriRoot { first; many; lay: f64[9]; }
+
+# The roots of a figure, and all their pulls.
+struct AyatsuriRoots { rig: *AyatsuriRig; all: AyatsuriBuf; pulls: AyatsuriBuf; }
+
+fn _ayatsuri_roots_of(h: *AyatsuriRoots): *AyatsuriBuf { var p = h; return p + offsetof(AyatsuriRoots, all); }
+fn _ayatsuri_pulls_of(h: *AyatsuriRoots): *AyatsuriBuf { var p = h; return p + offsetof(AyatsuriRoots, pulls); }
+
+# Root `i` and pull `i`, from 0 and there.
+fn _ayatsuri_root_of(h: *AyatsuriRoots, i): *AyatsuriRoot {
+    var b: *AyatsuriBuf = _ayatsuri_roots_of(h);
+    return b.ptr + i * sizeof(AyatsuriRoot);
+}
+fn _ayatsuri_pull_of(h: *AyatsuriRoots, i): *AyatsuriPull {
+    var b: *AyatsuriBuf = _ayatsuri_pulls_of(h);
+    return b.ptr + i * sizeof(AyatsuriPull);
+}
+
+# The three kinds of numbers of a pull, one after the other: 12 f64.
+fn _ayatsuri_pull_numbers(q: *AyatsuriPull): *f64 { var a = q; return a + offsetof(AyatsuriPull, c); }
+
+# Makes `h` the roots of the finished rig `r`, of which there are none yet. Call it on a new record; it lives no longer
+# than the rig. An error code.
+fn ayatsuri_roots(h: *AyatsuriRoots, r: *AyatsuriRig): i64 {
+    memset(h, 0, sizeof(AyatsuriRoots));
+    h.rig = r;
+    if (r.error != AYATSURI_ERR_NONE || ayatsuri_bones(r) == 0) { return AYATSURI_ERR_RIG; }
+    return AYATSURI_ERR_NONE;
+}
+
+# Frees what they hold. The rig stays.
+fn ayatsuri_roots_drop(h: *AyatsuriRoots): i64 {
+    _ayatsuri_buf_drop(_ayatsuri_roots_of(h));
+    return _ayatsuri_buf_drop(_ayatsuri_pulls_of(h));
+}
+
+# How many roots there are.
+#must_use
+fn ayatsuri_roots_count(h: *AyatsuriRoots): i64 {
+    var b: *AyatsuriBuf = _ayatsuri_roots_of(h);
+    return b.len;
+}
+
+# How a triangle lies with the edges d and e from one corner: three directions at right angles, as long as 1, along the
+# first edge, across that, and the way that it looks: 9 f64 at `out`. 1, or 0 for one without an area.
+fn _ayatsuri_lies(d: *f64, e: *f64, out: *f64): i64 {
+    var x: f64 = d[1] * e[2] - d[2] * e[1];
+    var y: f64 = d[2] * e[0] - d[0] * e[2];
+    var z: f64 = d[0] * e[1] - d[1] * e[0];
+    var area: f64 = f64_sqrt(x * x + y * y + z * z);
+    var long: f64 = f64_sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+    if (!(area > 0.0000000000000001) || !(long > 0.000000001)) { return 0; }
+    area = 1.0 / area;
+    long = 1.0 / long;
+    x = x * area;
+    y = y * area;
+    z = z * area;
+    var a: f64 = d[0] * long;
+    var b: f64 = d[1] * long;
+    var c: f64 = d[2] * long;
+    out[0] = a;
+    out[1] = b;
+    out[2] = c;
+    out[3] = y * c - z * b;
+    out[4] = z * a - x * c;
+    out[5] = x * b - y * a;
+    out[6] = x;
+    out[7] = y;
+    out[8] = z;
+    return 1;
+}
+
+# Adds a root at the part u of the first edge and v of the second of a triangle. x: its three corners at rest, 3 f64
+# each. many, bones and weights: how many bones each corner follows, and four of each, as they come one after the other.
+# An error code.
+fn _ayatsuri_root_add(h: *AyatsuriRoots, x: *f64, many: *i64, bones: *i64, weights: *f64, u: f64, v: f64): i64 {
+    var mine: u8[1456];                              # 13 pulls: twelve bones at most, and what follows none
+    var n = 0;
+    if (!(u >= 0.0 && v >= 0.0 && u + v <= 1.000000000001)) { return AYATSURI_ERR_FACE; }
+    for (var i = 0; i < 9; i = i + 1) { if (_ayatsuri_near(x[i]) == 0) { return AYATSURI_ERR_PLACE; } }
+    for (var i = 0; i < 3; i = i + 1) {
+        var share: f64 = u * f64_from(i == 1) + v * f64_from(i == 2) + (1.0 - u - v) * f64_from(i == 0);
+        var first: f64 = f64_from((i == 1) - (i == 0));
+        var second: f64 = f64_from((i == 2) - (i == 0));
+        var loose = many[i] == 0;
+        for (var j = 0; j < many[i] + loose; j = j + 1) {
+            var id = 0;
+            var weight: f64 = 1.0;
+            if (loose == 0) { id = bones[4 * i + j]; weight = weights[4 * i + j]; }
+            if (!(weight >= 0.0 && weight <= 2.0)) { return AYATSURI_ERR_WEIGHT; }
+            if (id < 0 || id > ayatsuri_bones(h.rig)) { return AYATSURI_ERR_BONE; }
+            var k = 0;
+            while (k < n && load64(&mine + k * sizeof(AyatsuriPull)) != id) { k = k + 1; }
+            if (k == n) {
+                memset(&mine + k * sizeof(AyatsuriPull), 0, sizeof(AyatsuriPull));
+                store64(&mine + k * sizeof(AyatsuriPull), id);
+                n = n + 1;
+            }
+            var c: *f64 = _ayatsuri_f64s(&mine + k * sizeof(AyatsuriPull) + offsetof(AyatsuriPull, c));
+            for (var a = 0; a < 4; a = a + 1) {
+                var y: f64 = weight;
+                if (a < 3) { y = weight * x[3 * i + a]; }
+                c[a] = c[a] + share * y;
+                c[4 + a] = c[4 + a] + first * y;
+                c[8 + a] = c[8 + a] + second * y;
+            }
+        }
+    }
+    var d: f64[3];
+    var e: f64[3];
+    var lies: f64[9];
+    for (var k = 0; k < 3; k = k + 1) {
+        d[k] = x[3 + k] - x[k];
+        e[k] = x[6 + k] - x[k];
+    }
+    if (_ayatsuri_lies(&d, &e, &lies) == 0) { return AYATSURI_ERR_FACE; }
+    var pulls: *AyatsuriBuf = _ayatsuri_pulls_of(h);
+    var first = pulls.len;
+    if (_ayatsuri_buf_add(pulls, n, sizeof(AyatsuriPull)) == 0) { return AYATSURI_ERR_MEMORY; }
+    if (_ayatsuri_buf_add(_ayatsuri_roots_of(h), 1, sizeof(AyatsuriRoot)) == 0) {
+        pulls.len = first;
+        return AYATSURI_ERR_MEMORY;
+    }
+    memcpy(_ayatsuri_pull_of(h, first), &mine, n * sizeof(AyatsuriPull));
+    var root: *AyatsuriRoot = _ayatsuri_root_of(h, ayatsuri_roots_count(h) - 1);
+    var p = root;
+    root.first = first;
+    root.many = n;
+    memcpy(p + offsetof(AyatsuriRoot, lay), &lies, 72);
+    return AYATSURI_ERR_NONE;
+}
+
+# Adds a root on a triangle of a figure that soorat has loaded: `vertices` are its SrSkinnedVertex3Ds, and a, b and c
+# the numbers of three of them, from 0. It lies at a, and from there by the part u of the way to b and v of the way to
+# c: both 0 or more, and 1 together at most. Roots are numbered as they come. An error code: AYATSURI_ERR_FACE for a
+# place outside of the triangle, or one without an area.
+fn ayatsuri_root(h: *AyatsuriRoots, vertices, a, b, c, u: f64, v: f64): i64 {
+    if (vertices == 0 || a < 0 || b < 0 || c < 0) { return AYATSURI_ERR_MESH; }
+    var x: f64[9];
+    var many: i64[3];
+    var bones: i64[12];
+    var weights: f64[12];
+    var at: i64[3];
+    at[0] = a;
+    at[1] = b;
+    at[2] = c;
+    for (var i = 0; i < 3; i = i + 1) {
+        var from = vertices + at[i] * sizeof(SrSkinnedVertex3D);
+        many[i] = 0;
+        for (var k = 0; k < 3; k = k + 1) { x[3 * i + k] = f32_to(load32(from + 4 * k)); }
+        for (var k = 0; k < 4; k = k + 1) {
+            var weight: f64 = f32_to(load32(from + offsetof(SrSkinnedVertex3D, weights) + 4 * k));
+            if (weight == 0.0) { continue; }
+            bones[4 * i + many[i]] = _ayatsuri_bone_of(h.rig,
+              load32(from + offsetof(SrSkinnedVertex3D, joints) + 4 * k) & 0xFFFFFFFF);
+            weights[4 * i + many[i]] = weight;
+            many[i] = many[i] + 1;
+        }
+    }
+    return _ayatsuri_root_add(h, &x, &many, &bones, &weights, u, v);
+}
+
+# The place of a figure, 4 f64 as ayatsuri_led has them, as a matrix of 3 rows with 4 f64 each at `out`: 1, or 0 when it
+# is none.
+fn _ayatsuri_place_matrix(place: *f64, out: *f64): i64 {
+    for (var k = 0; k < 4; k = k + 1) { if (_ayatsuri_near(place[k]) == 0) { return 0; } }
+    var s, d = _ayatsuri_sine_of(place[3]);
+    memset(out, 0, 96);
+    out[0] = d;
+    out[2] = s;
+    out[3] = place[0];
+    out[5] = 1.0;
+    out[7] = place[1];
+    out[8] = -s;
+    out[10] = d;
+    out[11] = place[2];
+    return 1;
+}
+
+# How a bone with the matrix m, 3 rows with 4 f64 each, is turned in a figure that stands as `stands` says, or is not in
+# the world for world = 0: 4 f64 at `out`. 1, or 0 for a bone that does more than turn and move. A file has its numbers
+# in f32, so what is as near to a turn as these can be is one.
+fn _ayatsuri_only_turns(m: *f64, stands: *f64, world, out: *f64): i64 {
+    var c: f64[9];                                   # where it takes x, y and z
+    for (var k = 0; k < 3; k = k + 1) {
+        var x: f64 = m[k];
+        var z: f64 = m[8 + k];
+        c[3 * k] = x;
+        c[3 * k + 1] = m[4 + k];
+        c[3 * k + 2] = z;
+        if (world == 0) { continue; }
+        c[3 * k] = stands[0] * x + stands[2] * z;
+        c[3 * k + 2] = stands[8] * x + stands[10] * z;
+    }
+    for (var k = 0; k < 3; k = k + 1) {
+        var i = 3 * k;
+        var j = (i + 3) % 9;
+        var one: f64 = c[i] * c[i] + c[i + 1] * c[i + 1] + c[i + 2] * c[i + 2];
+        var none: f64 = c[i] * c[j] + c[i + 1] * c[j + 1] + c[i + 2] * c[j + 2];
+        if (!(f64_abs(one - 1.0) < 0.000001 && f64_abs(none) < 0.000001)) { return 0; }
+    }
+    var right: f64 = (c[1] * c[5] - c[2] * c[4]) * c[6] + (c[2] * c[3] - c[0] * c[5]) * c[7];
+    if (right + (c[0] * c[4] - c[1] * c[3]) * c[8] < 0.0) { return 0; }  # a mirror
+    _ayatsuri_turn_to(&c, _ayatsuri_f64s(&c + 24), _ayatsuri_f64s(&c + 48), out);
+    _ayatsuri_unit4(out);
+    return 1;
+}
+
+# Where all roots are in the pose `p`: for each, in their order, seven f64 at `out`: its place, and how it is turned
+# since the surface was at rest, as x, y, z and w, as long as 1. tawami_hair_lead_each takes them as they are. `place`
+# is where the figure is, as ayatsuri_led has it, or 0 for roots as they are seen from the figure. An error code, and
+# then `out` is as it was.
+fn ayatsuri_roots_at(h: *AyatsuriRoots, p: *AyatsuriPose, place: *f64, out: *f64): i64 {
+    var all: f64[1548];                              # a matrix for each of 128 bones, behind that of no bone
+    var stands: f64[12];
+    if (p.rig != h.rig) { return AYATSURI_ERR_RIG; }
+    if (place != 0) { if (_ayatsuri_place_matrix(place, &stands) == 0) { return AYATSURI_ERR_PLACE; } }
+    var bad = ayatsuri_matrices(p, _ayatsuri_f64s(&all + 96));
+    if (bad != AYATSURI_ERR_NONE) { return bad; }
+    memset(&all, 0, 96);
+    for (var k = 0; k < 3; k = k + 1) { all[5 * k] = 1.0; }
+    var turns: f64[516];                             # of each bone, for the many roots that follow one alone
+    var known: u8[AYATSURI_MOST_BONES + 1];          # 1 when it is there, and 2 for a bone that does more than turn
+    memset(&known, 0, AYATSURI_MOST_BONES + 1);
+    for (var i = 0; i < ayatsuri_roots_count(h); i = i + 1) {
+        var root: *AyatsuriRoot = _ayatsuri_root_of(h, i);
+        if (root.many == 1) {
+            var q: *AyatsuriPull = _ayatsuri_pull_of(h, root.first);
+            var m: *f64 = _ayatsuri_f64s(&all + 96 * q.bone);
+            var turn: *f64 = _ayatsuri_f64s(&turns + 32 * q.bone);
+            if (load8(&known + q.bone) == 0) {
+                store8(&known + q.bone, 2 - _ayatsuri_only_turns(m, &stands, place != 0, turn));
+            }
+            if (load8(&known + q.bone) == 1) {
+                var c: *f64 = _ayatsuri_pull_numbers(q);
+                var to: *f64 = out + 7 * i;
+                var x: f64 = m[0] * c[0] + m[1] * c[1] + m[2] * c[2] + m[3] * c[3];
+                var y: f64 = m[4] * c[0] + m[5] * c[1] + m[6] * c[2] + m[7] * c[3];
+                var z: f64 = m[8] * c[0] + m[9] * c[1] + m[10] * c[2] + m[11] * c[3];
+                to[0] = x;
+                to[1] = y;
+                to[2] = z;
+                if (place != 0) {
+                    to[0] = stands[0] * x + stands[2] * z + stands[3];
+                    to[1] = y + stands[7];
+                    to[2] = stands[8] * x + stands[10] * z + stands[11];
+                }
+                memcpy(to + 3, turn, 32);
+                continue;
+            }
+        }
+        var sum: f64[9];
+        var lies: f64[9];
+        memset(&sum, 0, 72);
+        for (var j = 0; j < root.many; j = j + 1) {
+            var q: *AyatsuriPull = _ayatsuri_pull_of(h, root.first + j);
+            var m: *f64 = _ayatsuri_f64s(&all + 96 * q.bone);
+            var c: *f64 = _ayatsuri_pull_numbers(q);
+            for (var k = 0; k < 3; k = k + 1) {
+                var x: f64 = m[0];
+                var y: f64 = m[1];
+                var z: f64 = m[2];
+                var t: f64 = m[3];
+                sum[k] = sum[k] + (x * c[0] + y * c[1] + z * c[2] + t * c[3]);
+                sum[3 + k] = sum[3 + k] + (x * c[4] + y * c[5] + z * c[6] + t * c[7]);
+                sum[6 + k] = sum[6 + k] + (x * c[8] + y * c[9] + z * c[10] + t * c[11]);
+                m = m + 4;
+            }
+        }
+        # The weights of a file sum to 1 as nearly as f32 do, so where the figure is comes once, and not with each.
+        for (var j = 0; j < 9 && place != 0; j = j + 3) {
+            var x: f64 = sum[j];
+            var z: f64 = sum[j + 2];
+            sum[j] = stands[0] * x + stands[2] * z;
+            sum[j + 2] = stands[8] * x + stands[10] * z;
+            if (j == 0) { for (var k = 0; k < 3; k = k + 1) { sum[k] = sum[k] + stands[4 * k + 3]; } }
+        }
+        var to: *f64 = out + 7 * i;
+        var was = root;
+        memcpy(to, &sum, 24);
+        to[3] = 0.0;
+        to[4] = 0.0;
+        to[5] = 0.0;
+        to[6] = 1.0;
+        if (_ayatsuri_lies(_ayatsuri_f64s(&sum + 24), _ayatsuri_f64s(&sum + 48), &lies) == 0) { continue; }
+        # The turn from how it lay to how it lies: where that takes x, y and z.
+        var lay: *f64 = _ayatsuri_f64s(was + offsetof(AyatsuriRoot, lay));
+        for (var k = 0; k < 3; k = k + 1) {
+            var a: f64 = lay[k];
+            var b: f64 = lay[3 + k];
+            var c: f64 = lay[6 + k];
+            sum[3 * k] = lies[0] * a + lies[3] * b + lies[6] * c;
+            sum[3 * k + 1] = lies[1] * a + lies[4] * b + lies[7] * c;
+            sum[3 * k + 2] = lies[2] * a + lies[5] * b + lies[8] * c;
+        }
+        _ayatsuri_turn_to(&sum, _ayatsuri_f64s(&sum + 24), _ayatsuri_f64s(&sum + 48), to + 3);
     }
     return AYATSURI_ERR_NONE;
 }
@@ -6154,6 +6471,165 @@ fn ayatsuri_check_pose(s: *AyatsuriSkin, p: *AyatsuriPose, r: *AyatsuriReport): 
         _ayatsuri_warm_drop(_ayatsuri_work(&k));
     }
     return bad;
+}
+
+# --- hair.cyr ---
+
+# hair.cyr — where hair grows on a model that a program makes, or a window: places on the faces of its parts.
+#
+#     var h: AyatsuriRoots;
+#     ayatsuri_roots(&h, &r);
+#     ayatsuri_root_on(&h, &s, body, face, 0.3, 0.3);  # once the surface is bound to its bones
+
+const _AYATSURI_BESIDE = 0.000000001;                # by which part of an edge a place may lie outside of its face
+
+# A triangle on a face: three of its corners, by their numbers there, and a place in it, by the parts of its two edges
+# from the first corner.
+struct AyatsuriSpot { corner: i64[3]; u: f64; v: f64; }
+
+# Where corner `i` of the face is at rest: 3 f64.
+fn _ayatsuri_corner_still(s: *AyatsuriSkin, part, face, i): *f64 {
+    var v = katachi_face_vertex(s.mesh, part, face, i);
+    return _ayatsuri_still_at(s, katachi_vertex_number(s.mesh, part, v));
+}
+
+# The way in which the triangle a, b, c looks, as long as twice its area: 3 f64 at `out`.
+fn _ayatsuri_area_way(a: *f64, b: *f64, c: *f64, out: *f64): i64 {
+    var d: f64[3];
+    var e: f64[3];
+    for (var k = 0; k < 3; k = k + 1) {
+        d[k] = b[k] - a[k];
+        e[k] = c[k] - a[k];
+    }
+    return _ayatsuri_cross_of(&d, &e, out);
+}
+
+# How much of the triangle of corners a, b and c of the face looks the way n does.
+fn _ayatsuri_same_way(s: *AyatsuriSkin, part, face, a, b, c, n: *f64): f64 {
+    var x: f64[3];
+    _ayatsuri_area_way(_ayatsuri_corner_still(s, part, face, a), _ayatsuri_corner_still(s, part, face, b),
+      _ayatsuri_corner_still(s, part, face, c), &x);
+    return x[0] * n[0] + x[1] * n[1] + x[2] * n[2];
+}
+
+# The square of how far two corners of the face are apart.
+fn _ayatsuri_corners_apart(s: *AyatsuriSkin, part, face, i, j): f64 {
+    var a: *f64 = _ayatsuri_corner_still(s, part, face, i);
+    var b: *f64 = _ayatsuri_corner_still(s, part, face, j);
+    return (a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]) + (a[2] - b[2]) * (a[2] - b[2]);
+}
+
+# The corner from which the face is cut into triangles, 0 or 1: as katachi cuts a face of four corners for its files,
+# along the shorter diagonal that lies inside it. Larger ones are cut from their first corner.
+fn _ayatsuri_cut_from(s: *AyatsuriSkin, part, face, n): i64 {
+    if (n != 4) { return 0; }
+    var x: f64[3];
+    var y: f64[3];
+    _ayatsuri_area_way(_ayatsuri_corner_still(s, part, face, 0), _ayatsuri_corner_still(s, part, face, 1),
+      _ayatsuri_corner_still(s, part, face, 2), &x);
+    _ayatsuri_area_way(_ayatsuri_corner_still(s, part, face, 0), _ayatsuri_corner_still(s, part, face, 2),
+      _ayatsuri_corner_still(s, part, face, 3), &y);
+    for (var k = 0; k < 3; k = k + 1) { x[k] = x[k] + y[k]; }
+    var first = _ayatsuri_same_way(s, part, face, 0, 1, 2, &x) > 0.0;
+    if (first == 1) { first = _ayatsuri_same_way(s, part, face, 0, 2, 3, &x) > 0.0; }
+    var second = _ayatsuri_same_way(s, part, face, 1, 2, 3, &x) > 0.0;
+    if (second == 1) { second = _ayatsuri_same_way(s, part, face, 1, 3, 0, &x) > 0.0; }
+    if (first == 1 && second == 1) {
+        return _ayatsuri_corners_apart(s, part, face, 0, 2) > _ayatsuri_corners_apart(s, part, face, 1, 3);
+    }
+    return first == 0;
+}
+
+# In which triangle of the face the place p lies, at rest, and where in it: at `out`. How far it is outside of it, as a
+# part of its edges: 0 or less for one inside.
+fn _ayatsuri_spot_of(s: *AyatsuriSkin, part, face, p: *f64, out: *AyatsuriSpot): f64 {
+    var n = katachi_face_corners(s.mesh, part, face);
+    var from = _ayatsuri_cut_from(s, part, face, n);
+    var best: f64 = 1000000000000.0;
+    for (var i = 1; i + 1 < n; i = i + 1) {
+        var a: *f64 = _ayatsuri_corner_still(s, part, face, from);
+        var b: *f64 = _ayatsuri_corner_still(s, part, face, (from + i) % n);
+        var c: *f64 = _ayatsuri_corner_still(s, part, face, (from + i + 1) % n);
+        var dd: f64 = 0.0;
+        var de: f64 = 0.0;
+        var ee: f64 = 0.0;
+        var pd: f64 = 0.0;
+        var pe: f64 = 0.0;
+        for (var k = 0; k < 3; k = k + 1) {
+            var d: f64 = b[k] - a[k];
+            var e: f64 = c[k] - a[k];
+            var x: f64 = p[k] - a[k];
+            dd = dd + d * d;
+            de = de + d * e;
+            ee = ee + e * e;
+            pd = pd + x * d;
+            pe = pe + x * e;
+        }
+        var all: f64 = dd * ee - de * de;
+        if (!(all > 0.000000000000000000000001)) { continue; }           # no area
+        var u: f64 = (pd * ee - pe * de) / all;
+        var v: f64 = (pe * dd - pd * de) / all;
+        var out_by: f64 = u + v - 1.0;
+        if (-u > out_by) { out_by = -u; }
+        if (-v > out_by) { out_by = -v; }
+        if (out_by >= best) { continue; }
+        best = out_by;
+        if (u < 0.0) { u = 0.0; }
+        if (v < 0.0) { v = 0.0; }
+        if (u + v > 1.0) { u = u / (u + v); v = 1.0 - u; }
+        out.corner[0] = from;
+        out.corner[1] = (from + i) % n;
+        out.corner[2] = (from + i + 1) % n;
+        out.u = u;
+        out.v = v;
+    }
+    return best;
+}
+
+# The place on face `face` of `part` at rest that lies at its first corner, and from there by the part u of the way to
+# the next corner and v of the way to the last one: 3 f64 at `out`. An error code.
+fn _ayatsuri_face_place(s: *AyatsuriSkin, part, face, u: f64, v: f64, out: *f64): i64 {
+    if (part < 1 || part > katachi_parts(s.mesh)) { return AYATSURI_ERR_PART; }
+    if (face < 0 || face >= katachi_part_faces(s.mesh, part)) { return AYATSURI_ERR_FACE; }
+    if (!(u >= 0.0 && u <= 1.0 && v >= 0.0 && v <= 1.0)) { return AYATSURI_ERR_FACE; }
+    var a: *f64 = _ayatsuri_corner_still(s, part, face, 0);
+    var b: *f64 = _ayatsuri_corner_still(s, part, face, 1);
+    var c: *f64 = _ayatsuri_corner_still(s, part, face, katachi_face_corners(s.mesh, part, face) - 1);
+    for (var k = 0; k < 3; k = k + 1) { out[k] = a[k] + u * (b[k] - a[k]) + v * (c[k] - a[k]); }
+    return AYATSURI_ERR_NONE;
+}
+
+# Adds a root at a spot of a face. An error code.
+fn _ayatsuri_root_at(h: *AyatsuriRoots, s: *AyatsuriSkin, part, face, spot: *AyatsuriSpot): i64 {
+    var x: f64[9];
+    var many: i64[3];
+    var bones: i64[12];
+    var weights: f64[12];
+    for (var i = 0; i < 3; i = i + 1) {
+        var v = katachi_vertex_number(s.mesh, part, katachi_face_vertex(s.mesh, part, face, spot.corner[i]));
+        var hold: *AyatsuriHold = _ayatsuri_hold_at(s, v);
+        memcpy(&x + 24 * i, _ayatsuri_still_at(s, v), 24);
+        many[i] = hold.many;
+        for (var k = 0; k < hold.many; k = k + 1) {
+            bones[4 * i + k] = hold.bone[k];
+            weights[4 * i + k] = hold.weight[k];
+        }
+    }
+    return _ayatsuri_root_add(h, &x, &many, &bones, &weights, spot.u, spot.v);
+}
+
+# Adds a root on face `face` of `part`, from 0, of a model that is bound to its bones: at its first corner, and from
+# there by the part u of the way to the next corner and v of the way to the last one, each from 0 to 1. It goes along
+# with the triangle there that katachi writes. An error code: AYATSURI_ERR_FACE for a place outside of the face.
+fn ayatsuri_root_on(h: *AyatsuriRoots, s: *AyatsuriSkin, part, face, u: f64, v: f64): i64 {
+    var p: f64[3];
+    var spot: AyatsuriSpot;
+    if (_ayatsuri_bindable(s) == 0) { return s.error; }
+    if (h.rig != s.rig) { return AYATSURI_ERR_RIG; }
+    var bad = _ayatsuri_face_place(s, part, face, u, v, &p);
+    if (bad != AYATSURI_ERR_NONE) { return bad; }
+    if (_ayatsuri_spot_of(s, part, face, &p, &spot) > _AYATSURI_BESIDE) { return AYATSURI_ERR_FACE; }
+    return _ayatsuri_root_at(h, s, part, face, &spot);
 }
 
 # --- reach.cyr ---

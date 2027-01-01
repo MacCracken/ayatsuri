@@ -1,0 +1,216 @@
+# scalp.tcyr — places on the faces of a model go with the mesh that ayatsuri_bend has bent: on the figure of the soft
+# skin, raising an arm and stepping, with its belt and its helmet, and on a box whose faces have four corners.
+
+include "tests/model.cyr"
+include "tests/figure.cyr"
+
+const MANY = 300;
+
+# Where corner `i` of the face is now: 3 f64 at `out`.
+fn corner(m: *KatachiMesh, part, face, i, out: *f64) {
+    return katachi_vertex_place(m, part, katachi_face_vertex(m, part, face, i), out);
+}
+
+# How far the place p is from the triangle of corners a, b and c of the face as it is now.
+fn from_triangle(m: *KatachiMesh, part, face, a, b, c, p: *f64): f64 {
+    var x: f64[3];
+    var y: f64[3];
+    var z: f64[3];
+    corner(m, part, face, a, &x);
+    corner(m, part, face, b, &y);
+    corner(m, part, face, c, &z);
+    # The way out of the triangle's plane, and whether p lies between its edges.
+    var n: f64[3];
+    _ayatsuri_area_way(&x, &y, &z, &n);
+    var area: f64 = f64_sqrt(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+    var far: f64 = 0.0;
+    for (var k = 0; k < 3; k = k + 1) { far = far + n[k] / area * (p[k] - x[k]); }
+    far = f64_abs(far);
+    var q: f64[3];
+    var sum: f64 = 0.0;
+    for (var i = 0; i < 3; i = i + 1) {
+        if (i == 0) { _ayatsuri_area_way(p, &y, &z, &q); }
+        if (i == 1) { _ayatsuri_area_way(&x, p, &z, &q); }
+        if (i == 2) { _ayatsuri_area_way(&x, &y, p, &q); }
+        sum = sum + f64_sqrt(q[0] * q[0] + q[1] * q[1] + q[2] * q[2]);
+    }
+    # Three smaller triangles have the same area together only when p is between the edges.
+    var beside: f64 = (sum - area) / f64_sqrt(area);
+    if (beside < 0.0) { beside = 0.0; }
+    return far + beside;
+}
+
+# MANY places anywhere on the model in the poses of its movements: how far they are from the mesh as it is bent. `off`:
+# how far what stood on the skin is from standing there now, and behind that how far any place has gone.
+fn on_it(r: *AyatsuriRig, s: *AyatsuriSkin, m: *KatachiMesh, off: *f64, looks: *i64): f64 {
+    var h: AyatsuriRoots;
+    var p: AyatsuriPose;
+    var out: f64[2100];
+    var parts: i64[MANY];
+    var faces: i64[MANY];
+    var spot: AyatsuriSpot[MANY];
+    var far: f64 = 0.0;
+    var bad = ayatsuri_roots(&h, r) + ayatsuri_pose(&p, r);
+    var i = 0;
+    while (i < MANY) {
+        parts[i] = 1 + below(katachi_parts(m));
+        faces[i] = below(katachi_part_faces(m, parts[i]));
+        var at: f64[3];
+        var u: f64 = f64_abs(within(1.0));
+        var v: f64 = f64_abs(within(1.0));
+        if (ayatsuri_root_on(&h, s, parts[i], faces[i], u, v) != 0) { continue; }                     # outside of it
+        bad = bad + _ayatsuri_face_place(s, parts[i], faces[i], u, v, &at);
+        _ayatsuri_spot_of(s, parts[i], faces[i], &at, &spot + i * sizeof(AyatsuriSpot));
+        i = i + 1;
+    }
+    for (var c = 1; c <= ayatsuri_clips(r); c = c + 1) {
+        for (var tick = 0; tick <= 8; tick = tick + 1) {
+            var clip: *AyatsuriClip = ayatsuri_clip_at(r, c);
+            bad = bad + ayatsuri_at(clip, clip.length * f64_from(tick) / 8.0, &p) + ayatsuri_bend(s, AYATSURI_ALL, &p);
+            bad = bad + ayatsuri_roots_at(&h, &p, 0, &out);
+            for (var i = 0; i < MANY; i = i + 1) {
+                var o: *AyatsuriSpot = &spot + i * sizeof(AyatsuriSpot);
+                var mine: *f64 = &out + 56 * i;
+                var beside: f64 = from_triangle(m, parts[i], faces[i], o.corner[0], o.corner[1], o.corner[2], mine);
+                far = worse(far, beside);
+                looks[0] = looks[0] + 1;
+                off[1] = worse(off[1], 1.0 - f64_abs(mine[6]));
+                # The way in which the triangle looked, turned as the place says, is the one in which it looks.
+                var was: f64[3];
+                var is: f64[3];
+                var x: f64[9];
+                for (var j = 0; j < 3; j = j + 1) { corner(m, parts[i], faces[i], o.corner[j], &x + 24 * j); }
+                _ayatsuri_area_way(&x, &x + 24, &x + 48, &is);
+                _ayatsuri_area_way(_ayatsuri_corner_still(s, parts[i], faces[i], o.corner[0]),
+                  _ayatsuri_corner_still(s, parts[i], faces[i], o.corner[1]),
+                  _ayatsuri_corner_still(s, parts[i], faces[i], o.corner[2]), &was);
+                var t: f64[9];
+                _ayatsuri_turn_matrix(mine + 3, &t);
+                var a: f64 = f64_sqrt(was[0] * was[0] + was[1] * was[1] + was[2] * was[2]);
+                var b: f64 = f64_sqrt(is[0] * is[0] + is[1] * is[1] + is[2] * is[2]);
+                for (var k = 0; k < 3; k = k + 1) {
+                    var to: f64 = (t[3 * k] * was[0] + t[3 * k + 1] * was[1] + t[3 * k + 2] * was[2]) / a;
+                    off[0] = worse(off[0], to - is[k] / b);
+                }
+            }
+        }
+    }
+    ayatsuri_unbend(s, AYATSURI_ALL);
+    ayatsuri_roots_drop(&h);
+    ayatsuri_pose_drop(&p);
+    assert_eq(bad, 0, "all of it can be done");
+    return far;
+}
+
+# What a place on a face is, and isn't.
+fn faces(r: *AyatsuriRig, s: *AyatsuriSkin) {
+    var h: AyatsuriRoots;
+    var p: AyatsuriPose;
+    var out: f64[14];
+    ayatsuri_roots(&h, r);
+    ayatsuri_pose(&p, r);
+    test_group("a place on a face");
+    # The top of the box, a metre each way at 1 m: from its first corner along both edges.
+    var top = -1;
+    for (var f = 0; f < katachi_part_faces(s.mesh, 1); f = f + 1) {
+        var all = 1;
+        for (var i = 0; i < 4; i = i + 1) {
+            var x: *f64 = _ayatsuri_corner_still(s, 1, f, i);
+            if (x[1] != 1.0) { all = 0; }
+        }
+        if (all == 1) { top = f; }
+    }
+    var a: *f64 = _ayatsuri_corner_still(s, 1, top, 0);
+    var b: *f64 = _ayatsuri_corner_still(s, 1, top, 1);
+    var d: *f64 = _ayatsuri_corner_still(s, 1, top, 3);
+    assert_eq(ayatsuri_root_on(&h, s, 1, top, 0.25, 0.75), AYATSURI_ERR_NONE, "on a face of four corners");
+    assert_eq(ayatsuri_root_on(&h, s, 1, top, 1.0, 1.0), AYATSURI_ERR_NONE, "also in the corner across");
+    ayatsuri_roots_at(&h, &p, 0, &out);
+    var far: f64 = 0.0;
+    for (var k = 0; k < 3; k = k + 1) {
+        var x: f64 = a[k] + 0.25 * (b[k] - a[k]) + 0.75 * (d[k] - a[k]);
+        far = worse(far, out[k] - x);
+    }
+    assert(far < 0.0000000000000003 && out[6] == 1.0, "lies as far along both edges, and isn't turned at rest");
+    assert_eq(ayatsuri_root_on(&h, s, 1, top, 1.1, 0.0), AYATSURI_ERR_FACE, "beyond its edge there is none");
+    assert_eq(ayatsuri_root_on(&h, s, 1, 6, 0.1, 0.1), AYATSURI_ERR_FACE, "nor on a seventh face of a box");
+    assert_eq(ayatsuri_root_on(&h, s, 2, 0, 0.1, 0.1), AYATSURI_ERR_PART, "nor on a part that there isn't");
+    assert_eq(ayatsuri_roots_count(&h), 2, "what is refused adds none");
+    ayatsuri_roots_drop(&h);
+    ayatsuri_pose_drop(&p);
+    return 0;
+}
+
+# Runs the suite.
+fn main() {
+    begin();
+    var m: KatachiMesh;
+    var r: AyatsuriRig;
+    var s: AyatsuriSkin;
+    var off: f64[2];
+    var looks: i64[1];
+    looks[0] = 0;
+    off[0] = 0.0;
+    off[1] = 0.0;
+
+    katachi_init(&m);
+    ayatsuri_init(&r);
+    figure(&m, 0.025, 0);
+    var round = belt(&m);
+    var hard = helmet(&m);
+    figure_rig(&r);
+    ayatsuri_skin(&s, &r, &m);
+    figure_ends(&s, 1);
+    ayatsuri_bind_warm(&s, 1);
+    ayatsuri_bind_like(&s, round, 1);
+    ayatsuri_bind(&s, hard, HEAD);
+    var raise: *AyatsuriClip = ayatsuri_clip(&r, "raise", 2.0);
+    ayatsuri_ease(raise, AYATSURI_SOFT);
+    ayatsuri_key_turn(raise, UPPER_ARM, 1.0, AYATSURI_Z, 80.0);
+    ayatsuri_key_turn(raise, HEAD, 1.0, AYATSURI_Y, 60.0);
+    var step: *AyatsuriClip = ayatsuri_clip(&r, "step", 1.0);
+    ayatsuri_key_turn(step, THIGH, 0.5, AYATSURI_X, -60.0);
+    ayatsuri_key_turn(step, SHIN, 0.5, AYATSURI_X, 60.0);
+    test_group("300 places on a figure that raises an arm, turns its head and steps");
+    var far: f64 = on_it(&r, &s, &m, &off, &looks);
+    told("they are away from the bent mesh by, in metres", far);
+    told("and what stands on the skin is turned beside it by", off[0]);
+    assert(far < 0.000000000001 && off[0] < 0.00000000001 && looks[0] == 5400, "they stay on the skin");
+    assert(off[1] > 0.1, "which has turned under them");
+    ayatsuri_skin_drop(&s);
+    ayatsuri_drop(&r);
+    katachi_drop(&m);
+
+    katachi_init(&m);
+    ayatsuri_init(&r);
+    var box = katachi_box(&m, "box", 1.0, 1.0, 1.0);
+    katachi_move(&m, box, 0.0, 0.5, 0.0);            # it stands on the ground
+    var low = ayatsuri_bone(&r, "low", 0, 0.0, 0.0, 0.0);
+    var high = ayatsuri_bone(&r, "high", low, 0.0, 0.5, 0.0);
+    ayatsuri_skin(&s, &r, &m);
+    var begin_at: f64[3];
+    var end_at: f64[3];
+    memset(&begin_at, 0, 24);
+    memset(&end_at, 0, 24);
+    begin_at[1] = 0.1;
+    end_at[1] = 0.9;
+    ayatsuri_bind(&s, box, low);
+    ayatsuri_bind_run(&s, box, low, high, &begin_at, &end_at);
+    var twist: *AyatsuriClip = ayatsuri_clip(&r, "twist", 1.0);
+    ayatsuri_key_turn(twist, high, 1.0, AYATSURI_Y, 70.0);
+    ayatsuri_key_size(twist, high, 1.0, 1.5, 1.2, 0.7);
+    test_group("and on a box that is twisted, whose faces of four corners are no longer flat");
+    off[0] = 0.0;
+    off[1] = 0.0;
+    far = on_it(&r, &s, &m, &off, &looks);
+    told("they are away from the triangles that katachi writes by, in metres", far);
+    assert(far < 0.000000000001 && off[0] < 0.00000000001 && off[1] > 0.1, "they stay on them as they turn");
+    faces(&r, &s);
+    ayatsuri_skin_drop(&s);
+    ayatsuri_drop(&r);
+    katachi_drop(&m);
+    return verdict();
+}
+
+var r = main();
+sys_exit_group(r);

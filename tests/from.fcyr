@@ -56,8 +56,8 @@ fn turn(p): i64 {
     return f64_abs(square - 1.0) < 0.0000004;
 }
 
-# Capsules by a surface that mostly is one, and by hand: what is taken is somewhere, and memory comes back. 0 when all
-# is well.
+# Capsules and roots by a surface that mostly is one, and by hand: what is taken is somewhere, and memory comes back.
+# 0 when all is well.
 fn solid(r: *AyatsuriRig, p: *AyatsuriPose, n): i64 {
     var c: AyatsuriCapsules;
     var many = 1 + below(40);
@@ -75,6 +75,13 @@ fn solid(r: *AyatsuriRig, p: *AyatsuriPose, n): i64 {
         }
     }
     if (below(6) == 0) { fl_fail_after(below(4)); }
+    var h: AyatsuriRoots;
+    var at: f64[140];
+    var rooted = ayatsuri_roots(&h, r);
+    for (var i = 0; i < 20 && rooted == 0; i = i + 1) {
+        var u: f64 = f64_abs(odd()) * 0.25;
+        ayatsuri_root(&h, vertices, below(many), below(many), below(many), u, f64_abs(odd()) * 0.25);
+    }
     var bad = ayatsuri_capsules(&c, r);
     if (bad == AYATSURI_ERR_NONE) { bad = ayatsuri_capsules_fit(&c, vertices, many); }
     fl_fail_after(-1);
@@ -100,7 +107,11 @@ fn solid(r: *AyatsuriRig, p: *AyatsuriPose, n): i64 {
         if (!(it.round > 0.0 && it.half >= 0.0)) { wrong = 1; }
     }
     ayatsuri_capsules_drop(&c);
-    if (wrong == 1) { return broken("a capsule that is none"); }
+    var roots = ayatsuri_roots_count(&h);
+    if (ayatsuri_roots_at(&h, p, &place, &at) != 0) { roots = ayatsuri_roots_at(&h, p, 0, &at) * 0; }
+    for (var i = 0; i < 7 * roots; i = i + 1) { if (f64_is_finite(at[i]) == 0) { wrong = 1; } }
+    ayatsuri_roots_drop(&h);
+    if (wrong == 1) { return broken("a capsule or a root that is none"); }
     return 0;
 }
 

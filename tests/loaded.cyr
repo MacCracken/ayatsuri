@@ -78,6 +78,31 @@ fn some_skeleton(f: *Loaded, n, plain) {
     return 0;
 }
 
+# Makes the matrix at m, 16 f32 by columns, one that only turns, as t says, and moves.
+fn only_turns(m, t: *f64) {
+    for (var c = 0; c < 3; c = c + 1) {
+        for (var r = 0; r < 3; r = r + 1) { store32(m + 16 * c + 4 * r, f32_from(t[3 * r + c])); }
+    }
+    return 0;
+}
+
+# Binds all bones of the file where they are by a turn and a way each, and lets all of it hang on one thing that only
+# turns and moves: as in the files of most modelers.
+fn bound_by_turns(f: *Loaded) {
+    for (var j = 0; j < f.s.joint_count; j = j + 1) {
+        var t: f64[9];
+        var q: u8[16];
+        var w: f64[4];
+        some_turn(&q);
+        for (var k = 0; k < 4; k = k + 1) { w[k] = f32_to(load32(&q + 4 * k)); }
+        _ayatsuri_turn_matrix(&w, &t);
+        only_turns(f.s.joints + j * sizeof(SrJoint) + offsetof(SrJoint, inverse_bind), &t);
+        if (j == 0) { only_turns(f.above, &t); }
+        else { memcpy(f.above + 64 * j, f.above, 64); }
+    }
+    return 0;
+}
+
 # Gives the file room for `many` movements.
 fn some_clips(f: *Loaded, many) {
     f.clips = alloc(many * sizeof(SrAnimationClip) + 8);
