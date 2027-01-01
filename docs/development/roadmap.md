@@ -182,7 +182,7 @@ The maintainer's word of 2026-12-31: first everything that is there is made soun
 
 ## 0.9.0 — The freeze
 
-- [ ] **9.1 Names and shapes of the calls are settled.** Whatever is to change changes here, with a guide for rigs written before. What there is to decide was gathered during 0.8.0: [seven questions](freeze.md).
+- [ ] **9.1 Names and shapes of the calls are settled.** Whatever is to change changes here, with a guide for rigs written before. What there is to decide was gathered during 0.8.0, and kiran's agent was asked: [eleven points with a recommendation each](freeze.md).
   - *Done when* the list of public calls is written down, and the gate fails when it changes.
 - [ ] **Release 0.9.0**, then only repairs.
 

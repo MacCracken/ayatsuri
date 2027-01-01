@@ -38,7 +38,7 @@
   - A row of bones lies along points: a ponytail that a rope of tawami swings, which any player of glTF shows ([ADR 0033](../adr/0033-a-tail-is-a-row-of-bones.md)).
   - Loose hair is combed by a few locks, in a program or in a window ([ADR 0035](../adr/0035-hair-is-combed-by-a-few-locks.md)), and lies in the `.glb` as a chunk of its own ([ADR 0034](../adr/0034-hair-is-a-chunk-of-its-own.md)). What kiran has to do to show it is [R17](plan.md#r17-in-full).
 - **0.8.0, hardening, is released**: a [hardening pass](../audit/2026-12-31-hardening.md) and a [security audit](../audit/2026-12-31-security.md), with nothing open. What a stranger's file can ask for has limits, every public call is fuzzed and run by a suite, and every example of the guides is compiled and run. It was tried from GitHub in five fresh projects on all three targets.
-- **Next** is 0.9.0, the freeze ([roadmap](roadmap.md#090--the-freeze)): [seven questions](freeze.md) about names and calls are for the maintainer.
+- **Next** is 0.9.0, the freeze ([roadmap](roadmap.md#090--the-freeze)): [eleven points](freeze.md) about names, calls and promises are for the maintainer, each with a recommendation and what kiran says to it.
 - **Known limits since 0.7.0**
   - Loose hair was never drawn by soorat here, only measured, and painted by a script: the component for that is kiran's (R17).
   - Hair was moved with tawami 0.6.0, whose bodies stand still in their world. That is right for a trunk that carries all of it and a head that turns. Arms that swing under long hair take bodies that can be led. tawami 0.7.0 has them, and the cape lies on such, but hair wasn't tried with them yet.
