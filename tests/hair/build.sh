@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Builds a program of this folder: build.sh <name> [flags for cyrius build...] makes build/<name> of src/<name>.cyr, or
+# $OUT.
+set -euo pipefail
+cd "$(dirname "$0")"
+name=$1
+shift
+mkdir -p build
+(flock 9; [ -f lib/tawami.cyr ] || cyrius deps) 9> build/deps.lock      # one of several builds at a time
+for one in ../../dist/ayatsuri-rig.cyr ../tell.cyr ../figure.cyr ../written.cyr; do          # at once, as somebody else may be reading it
+    cp "$one" "build/$$.part"
+    mv "build/$$.part" "build/$(basename "$one")"
+done
+cyrius build "$@" "src/$name.cyr" "${OUT:-build/$name}"

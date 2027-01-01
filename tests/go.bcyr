@@ -231,6 +231,26 @@ fn main() {
         bench_stop(b);
     }
     bench_report(b);
+
+    # The eight bones of a ponytail along points, on a head that hangs eight bones deep.
+    var tail: AyatsuriRig;
+    var hangs: AyatsuriPose;
+    var points: f64[27];
+    ayatsuri_init(&tail);
+    for (var i = 0; i < 16; i = i + 1) {
+        var name: u8[8];
+        fmt_int_buf(i, &name);
+        ayatsuri_bone(&tail, &name, i, 0.0, 0.1 * f64_from(i), 0.0);
+    }
+    ayatsuri_pose(&hangs, &tail);
+    b = bench_new("a ponytail of 8 bones along points");
+    for (var i = 0; i < 2000; i = i + 1) {
+        for (var j = 0; j < 27; j = j + 1) { points[j] = f64_from((i * 7 + j * j) % 11) * 0.1; }
+        bench_start(b);
+        ayatsuri_along(&hangs, 9, &points, 8);
+        bench_stop(b);
+    }
+    bench_report(b);
     return 0;
 }
 

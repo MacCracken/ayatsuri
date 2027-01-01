@@ -51,6 +51,7 @@ enum AyatsuriErrorCode {
     AYATSURI_ERR_READ = 41;          # a file that can't be read
     AYATSURI_ERR_LOADED = 42;        # a change to the bones or keys of a file, or what takes a rig that is made here
     AYATSURI_ERR_FACE = 43;          # there is no such face, a place outside of it, or one without an area
+    AYATSURI_ERR_ROW = 44;           # fewer bones in a row than it is to have, or a row of none
 }
 
 # The text for a code, in lower case and without a full stop.
@@ -102,5 +103,6 @@ fn ayatsuri_error_text(code): cstring {
     if (code == AYATSURI_ERR_READ) { return "the file can't be read"; }
     if (code == AYATSURI_ERR_LOADED) { return "this rig or movement is from a file, and can't be changed like that"; }
     if (code == AYATSURI_ERR_FACE) { return "there is no such face, or this is a place outside of it"; }
+    if (code == AYATSURI_ERR_ROW) { return "there are fewer bones in the row"; }
     return "unknown error";
 }

@@ -59,6 +59,7 @@ enum AyatsuriErrorCode {
     AYATSURI_ERR_READ = 41;          # a file that can't be read
     AYATSURI_ERR_LOADED = 42;        # a change to the bones or keys of a file, or what takes a rig that is made here
     AYATSURI_ERR_FACE = 43;          # there is no such face, a place outside of it, or one without an area
+    AYATSURI_ERR_ROW = 44;           # fewer bones in a row than it is to have, or a row of none
 }
 
 # The text for a code, in lower case and without a full stop.
@@ -110,6 +111,7 @@ fn ayatsuri_error_text(code): cstring {
     if (code == AYATSURI_ERR_READ) { return "the file can't be read"; }
     if (code == AYATSURI_ERR_LOADED) { return "this rig or movement is from a file, and can't be changed like that"; }
     if (code == AYATSURI_ERR_FACE) { return "there is no such face, or this is a place outside of it"; }
+    if (code == AYATSURI_ERR_ROW) { return "there are fewer bones in the row"; }
     return "unknown error";
 }
 
@@ -4435,6 +4437,196 @@ fn ayatsuri_roots_at(h: *AyatsuriRoots, p: *AyatsuriPose, place: *f64, out: *f64
         _ayatsuri_turn_to(&sum, _ayatsuri_f64s(&sum + 24), _ayatsuri_f64s(&sum + 48), to + 3);
     }
     return AYATSURI_ERR_NONE;
+}
+
+# --- along.cyr ---
+
+# along.cyr — a row of bones that lies along some points: a ponytail, a braid, a tail or a chain, as something else
+# moves it.
+#
+#     ayatsuri_show(&f, &p);                           # the figure as it moves
+#     ...                                              # a rope swings from its head, seen from the figure
+#     ayatsuri_along(&p, tail, &points, 8);            # eight bones from `tail` on go along nine points of it
+#
+# Each bone turns so that the next one comes as near to its point as it can. The smallest turn from how it lies at rest
+# on the bone before does that, so nothing is twisted, and nothing of the tick before is needed. Bones keep their
+# length: where the points are as far apart as the bones are long, each bone is where its point is.
+
+# The bone that hangs on bone `id`, the first of them, or 0.
+fn _ayatsuri_next_bone(r: *AyatsuriRig, id): i64 {
+    for (var i = id + 1; i <= ayatsuri_bones(r); i = i + 1) { if (ayatsuri_bone_parent(r, i) == id) { return i; } }
+    return 0;
+}
+
+# The smallest turn that takes the direction of a to that of d, both of any length: 4 f64 at `out`. None when one of
+# them has no length.
+fn _ayatsuri_smallest_turn(a: *f64, d: *f64, out: *f64): i64 {
+    var x: f64 = f64_sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]);
+    var y: f64 = f64_sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+    memset(out, 0, 24);
+    out[3] = 1.0;
+    if (!(x > 0.000000000001) || !(y > 0.000000000001)) { return 0; }
+    var u: f64[3];
+    var v: f64[3];
+    for (var k = 0; k < 3; k = k + 1) {
+        u[k] = a[k] / x;
+        v[k] = d[k] / y;
+    }
+    # Halfway between both the turn has half its angle: with the sum of them for that way it stays exact for small ones.
+    var h: f64[3];
+    var long: f64 = 0.0;
+    for (var k = 0; k < 3; k = k + 1) {
+        h[k] = u[k] + v[k];
+        long = long + h[k] * h[k];
+    }
+    long = f64_sqrt(long);
+    if (long < 0.0000000001) {                       # right back: about any axis across
+        _ayatsuri_across(&u, out);
+        out[3] = 0.0;
+        return 0;
+    }
+    for (var k = 0; k < 3; k = k + 1) { h[k] = h[k] / long; }
+    _ayatsuri_cross_of(&u, &h, out);
+    out[3] = u[0] * h[0] + u[1] * h[1] + u[2] * h[2];
+    return _ayatsuri_unit4(out);
+}
+
+# The direction d as it is before the matrix m, 3 rows with 4 f64 each, has turned, sized and slanted it: at `out`, of
+# any length. 1, or 0 when m leaves no way back.
+fn _ayatsuri_before(m: *f64, d: *f64, out: *f64): i64 {
+    var a: f64[3];
+    var b: f64[3];
+    var c: f64[3];
+    var x: f64[3];
+    for (var k = 0; k < 3; k = k + 1) {
+        a[k] = m[4 * k];
+        b[k] = m[4 * k + 1];
+        c[k] = m[4 * k + 2];
+    }
+    _ayatsuri_cross_of(&b, &c, &x);
+    var all: f64 = a[0] * x[0] + a[1] * x[1] + a[2] * x[2];
+    if (!(f64_abs(all) > 0.000000000000000001)) { return 0; }
+    out[0] = (d[0] * x[0] + d[1] * x[1] + d[2] * x[2]) / all;
+    _ayatsuri_cross_of(&c, &a, &x);
+    out[1] = (d[0] * x[0] + d[1] * x[1] + d[2] * x[2]) / all;
+    _ayatsuri_cross_of(&a, &b, &x);
+    out[2] = (d[0] * x[0] + d[1] * x[1] + d[2] * x[2]) / all;
+    return 1;
+}
+
+# What bone `id` hangs on: the matrix by which that takes along what it carries, at `out`. An error code.
+fn _ayatsuri_hangs_on(p: *AyatsuriPose, id, out: *f64): i64 {
+    var r: *AyatsuriRig = p.rig;
+    var parent = ayatsuri_bone_parent(r, id);
+    memset(out, 0, 96);
+    for (var k = 0; k < 3; k = k + 1) { out[5 * k] = 1.0; }
+    if (r.loaded == 0) {
+        if (parent == 0) { return AYATSURI_ERR_NONE; }
+        return ayatsuri_matrix(p, parent, out);
+    }
+    if (parent != 0) { return _ayatsuri_stand(p, parent, out); }
+    var it = _ayatsuri_loaded_at(r, id);
+    memcpy(out, it + offsetof(AyatsuriLoaded, above), 96);
+    return AYATSURI_ERR_NONE;
+}
+
+# Where bone `id` begins on what it hangs on, before that takes it along: 3 f64 at `out`.
+fn _ayatsuri_begins(p: *AyatsuriPose, id, out: *f64): i64 {
+    var c: *AyatsuriChange = _ayatsuri_change_at(p, id);
+    memset(out, 0, 24);
+    if (p.rig.loaded == 0) { _ayatsuri_rest(p.rig, id, out); }
+    out[0] = out[0] + c.vx;
+    out[1] = out[1] + c.vy;
+    out[2] = out[2] + c.vz;
+    return 0;
+}
+
+# In which direction the bone after `id` lies from it, in the directions of what `id` hangs on, while `id` isn't turned
+# from rest: 3 f64 at `out`. The last bone of a row goes on the way that leads to it at rest, from `before`.
+fn _ayatsuri_lies_ahead(p: *AyatsuriPose, id, next, before, out: *f64): i64 {
+    var r: *AyatsuriRig = p.rig;
+    var a: f64[3];
+    var c: *AyatsuriChange = _ayatsuri_change_at(p, id);
+    memset(out, 0, 24);
+    if (next == 0) {
+        if (r.loaded != 0) { return memcpy(out, _ayatsuri_loaded_rest(r, id), 24); }
+        if (before == 0) { return 0; }
+        _ayatsuri_rest(r, id, out);
+        _ayatsuri_rest(r, before, &a);
+        for (var k = 0; k < 3; k = k + 1) { out[k] = out[k] - a[k]; }
+        return 0;
+    }
+    _ayatsuri_begins(p, next, &a);
+    if (r.loaded == 0) { _ayatsuri_rest(r, id, out); }
+    a[0] = (a[0] - out[0]) * c.sx;
+    a[1] = (a[1] - out[1]) * c.sy;
+    a[2] = (a[2] - out[2]) * c.sz;
+    if (r.loaded == 0) { return memcpy(out, &a, 24); }
+    var t: f64[9];
+    _ayatsuri_turn_matrix(_ayatsuri_loaded_rest(r, id) + 3, &t);
+    for (var k = 0; k < 3; k = k + 1) { out[k] = t[3 * k] * a[0] + t[3 * k + 1] * a[1] + t[3 * k + 2] * a[2]; }
+    return 0;
+}
+
+# The matrix m of what bone `id` hangs on becomes that of the bone itself, as it is turned now. 1, or 0 when it has
+# become too large.
+fn _ayatsuri_one_on(p: *AyatsuriPose, id, m: *f64): i64 {
+    var above: f64[12];
+    memcpy(&above, m, 96);
+    if (p.rig.loaded != 0) { return _ayatsuri_stand_on(p, id, &above, m); }
+    var own: f64[12];
+    _ayatsuri_alone(p, id, &own);
+    _ayatsuri_join(&above, &own, m);
+    return _ayatsuri_tame(m);
+}
+
+# Lays a row of `n` bones along n + 1 points: the bone `first`, the first bone that hangs on that, and so on. points: 3
+# f64 each, in the model as it is seen from the figure. The first point is where the row begins, which is for the bone
+# that it hangs on to say, and isn't used. Each bone is turned from rest, whatever turn it had; its way and its size
+# stay. An error code, and then the pose is as it was: AYATSURI_ERR_ROW when there are fewer bones in the row.
+fn ayatsuri_along(p: *AyatsuriPose, first, points: *f64, n): i64 {
+    if (_ayatsuri_change(p, first) == 0) { return _ayatsuri_why(p); }
+    if (n < 1 || n > AYATSURI_MOST_BONES) { return _ayatsuri_refuse(p, AYATSURI_ERR_ROW, first); }
+    var row: i64[AYATSURI_MOST_BONES + 1];
+    var was: f64[512];                               # the turns that they had
+    var id = first;
+    for (var i = 0; i < n; i = i + 1) {
+        if (id == 0) { return _ayatsuri_refuse(p, AYATSURI_ERR_ROW, first); }
+        row[i] = id;
+        memcpy(&was + 32 * i, _ayatsuri_turn_at(_ayatsuri_change_at(p, id)), 32);
+        id = _ayatsuri_next_bone(p.rig, id);
+    }
+    row[n] = id;
+    for (var i = 3; i < 3 * n + 3; i = i + 1) {
+        if (_ayatsuri_near(points[i]) == 0) { return _ayatsuri_refuse(p, AYATSURI_ERR_PLACE, first); }
+    }
+    var m: f64[12];
+    var bad = _ayatsuri_hangs_on(p, first, &m);
+    var before = ayatsuri_bone_parent(p.rig, first);
+    for (var i = 0; i < n && bad == AYATSURI_ERR_NONE; i = i + 1) {
+        var at: f64[3];
+        var to: f64[3];
+        var local: f64[3];
+        var ahead: f64[3];
+        var turn: f64[4];
+        var still: AyatsuriChange;
+        var mine: *f64 = _ayatsuri_f64s(_ayatsuri_turn_at(_ayatsuri_change_at(p, row[i])));
+        _ayatsuri_begins(p, row[i], &at);
+        for (var k = 0; k < 3; k = k + 1) {
+            var x: f64 = m[4 * k] * at[0] + m[4 * k + 1] * at[1] + m[4 * k + 2] * at[2] + m[4 * k + 3];
+            to[k] = points[3 * i + 3 + k] - x;
+        }
+        if (_ayatsuri_before(&m, &to, &local) == 0) { bad = AYATSURI_ERR_SIZE; }
+        _ayatsuri_lies_ahead(p, row[i], row[i + 1], before, &ahead);
+        _ayatsuri_smallest_turn(&ahead, &local, &turn);
+        _ayatsuri_resting(p.rig, row[i], &still);
+        _ayatsuri_then(_ayatsuri_f64s(_ayatsuri_turn_at(&still)), &turn, mine);
+        if (bad == AYATSURI_ERR_NONE && _ayatsuri_one_on(p, row[i], &m) == 0) { bad = AYATSURI_ERR_PLACE; }
+        before = row[i];
+    }
+    if (bad == AYATSURI_ERR_NONE) { return bad; }
+    for (var i = 0; i < n; i = i + 1) { memcpy(_ayatsuri_turn_at(_ayatsuri_change_at(p, row[i])), &was + 32 * i, 32); }
+    return _ayatsuri_refuse(p, bad, first);
 }
 
 # --- bind.cyr ---

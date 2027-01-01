@@ -52,3 +52,5 @@ Decisions about ayatsuri — what we chose, the context, and the consequences we
 | [0029](0029-a-rig-from-a-file-keeps-its-numbers.md) | A rig from a file keeps the file's numbers | M7 |
 | [0030](0030-in-kiran-one-call-moves-all-figures.md) | In kiran one call moves all figures, and steps keep up with the game | D10 |
 | [0031](0031-a-figure-is-capsules-for-others.md) | For others a figure is capsules, measured by its surface or told by hand | M7 |
+| [0032](0032-a-root-goes-along-with-its-triangle.md) | A root goes along with its triangle | M8 |
+| [0033](0033-a-tail-is-a-row-of-bones.md) | A tail is a row of bones, turned from rest by the smallest turn | M8 |

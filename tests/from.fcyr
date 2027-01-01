@@ -115,6 +115,35 @@ fn solid(r: *AyatsuriRig, p: *AyatsuriPose, n): i64 {
     return 0;
 }
 
+var laid = 0;                                        # how many bones rows of them have turned
+
+# A row of bones along points that mostly are some: what comes out are turns, and what is refused changes nothing. 0
+# when all is well.
+fn rows(r: *AyatsuriRig, p: *AyatsuriPose, n): i64 {
+    var points: f64[27];
+    var was: u8[10240];
+    for (var j = 0; j < 27; j = j + 1) { points[j] = odd(); }
+    for (var i = 0; i < 4; i = i + 1) {
+        memcpy(&was, _ayatsuri_change_at(p, 1), n * sizeof(AyatsuriChange));
+        var first = below(n + 2);
+        var many = below(9);
+        var bad = ayatsuri_along(p, first, &points, many);
+        if (bad != 0 && memeq(&was, _ayatsuri_change_at(p, 1), n * sizeof(AyatsuriChange)) == 0) {
+            return broken("a row that is refused, and the pose is another");
+        }
+        for (var id = 1; id <= n; id = id + 1) {
+            var c: *AyatsuriChange = _ayatsuri_change_at(p, id);
+            if (memeq(&was + (id - 1) * sizeof(AyatsuriChange), c, sizeof(AyatsuriChange)) == 1) { continue; }
+            laid = laid + 1;
+            var square: f64 = c.qx * c.qx + c.qy * c.qy + c.qz * c.qz + c.qw * c.qw;
+            # As _ayatsuri_fit leaves one: its largest number from 1 up to 2. Its length doesn't matter.
+            if (!(square >= 1.0 && square < 16.0)) { return broken("a row with a turn that is none"); }
+        }
+        for (var j = 0; j < 27; j = j + 1) { points[j] = within(3.0); }
+    }
+    return 0;
+}
+
 # What a rig that was taken does, against soorat's player. 0 when all is well.
 fn plays(r: *AyatsuriRig, f: *Loaded): i64 {
     var p: AyatsuriPose;
@@ -147,7 +176,7 @@ fn plays(r: *AyatsuriRig, f: *Loaded): i64 {
     }
     if (bad != 0) { return broken("a call is refused that shouldn't be"); }
     ayatsuri_add(&p, &q, 0, 0.5);                    # a bone without a size refuses it
-    if (solid(r, &p, n) != 0) { return 1; }
+    if (solid(r, &p, n) != 0 || rows(r, &q, n) != 0) { return 1; }
     ayatsuri_play_drop(&g);
     ayatsuri_pose_drop(&p);
     ayatsuri_pose_drop(&q);
@@ -184,7 +213,7 @@ fn main() {
     if (fl_poison_violations() != 0) { return broken("a write outside of a block"); }
     var kinds = 0;
     for (var i = 1; i < 64; i = i + 1) { kinds = kinds + (refused[i] > 0); }
-    if (taken < 2000 || kinds < 8) { return broken("the numbers aren't what they should be"); }
+    if (taken < 2000 || kinds < 8 || laid < 2000) { return broken("the numbers aren't what they should be"); }
     print("fuzz: ", 6);
     fmt_int(taken);
     print(" files of 6000 are rigs, the others refused for ", 48);

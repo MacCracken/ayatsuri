@@ -3,7 +3,7 @@
 #
 #     read <name>...                                   # in the folder with <name>.glb and <name>.txt
 #
-# The text says what the model has; its form is at the head of tests/files.cyr. Nothing of ayatsuri is in this program.
+# The text says what the model has; its form is at the head of tests/written.cyr. Nothing of ayatsuri is in here.
 # Bones and keys come from soorat's loader, sr_load_gltf_animations. Whose vertex is whose is found by the faces of the
 # meshes that sr_load_gltf_meshes gives. soorat doesn't hand out weights yet, so those are taken from what its loader
 # has read and checked.

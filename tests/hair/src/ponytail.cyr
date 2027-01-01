@@ -1,0 +1,380 @@
+# ponytail.cyr — a figure with a ponytail of eight bones, which a rope of tawami swings: it stands and turns its head,
+# and it walks off and looks back. What the tail does is written into two movements and a file, so a game needs neither
+# tawami nor anything new that draws it.
+#
+#     ponytail                                         # writes ponytail.glb and what is beside it (tests/written.cyr)
+#
+# The world of tawami goes along with the trunk (tawami_carry), and as its origin is that of the figure, everything in
+# it is where it is in the model at rest: trunk, head and arms stay there. The head turns about the axis of its own
+# capsule, so that stays as well, and the first link of the rope goes along with it.
+
+include "build/ayatsuri-rig.cyr"
+include "build/tell.cyr"
+
+# A place at `out`.
+fn put(out: *f64, x: f64, y: f64, z: f64) {
+    out[0] = x;
+    out[1] = y;
+    out[2] = z;
+    return 0;
+}
+
+include "build/figure.cyr"
+include "build/written.cyr"
+
+const LINKS = 8;
+const LINK = 0.05;                                   # metres
+const ROUND = 0.018;                                 # half as thick as the tail is at most
+const APART = 0.020;                                 # how far its middle stays away from the figure
+const FRAMES = 240;                                  # of each movement: four seconds
+const TAIL = 16;                                     # the tail's first bone, after the figure's 15
+
+# What goes on. down: how the arms hang, as four numbers of a pose for each bone that is turned for good.
+struct Scene { r: *AyatsuriRig; s: *AyatsuriSkin; m: *KatachiMesh; w: *TawamiWorld; p: *AyatsuriPose; tail; first; }
+
+# What was measured. deep: the deepest that the skin of the tail was in the figure, by this program; into: the deepest
+# that the rope came too near to a body, by tawami. off: how far a bone was from its point of the rope. near: the
+# least that was between the tail and the figure.
+struct Found { deep: f64; into: f64; off: f64; near: f64; }
+
+# Where point i of the tail is at rest: it begins behind the head and stands off a little.
+fn tail_at(i, out: *f64) {
+    put(out, 0.0, 1.66 - 0.92 * LINK * f64_from(i), -0.12 - 0.3919183588453085 * LINK * f64_from(i));
+    return 0;
+}
+
+# Gives the figure a tail: eight bones on its head, and a tapered tube around them as a part, bound from bone to bone.
+fn grow(c: *Scene) {
+    var x: f64[3];
+    var y: f64[3];
+    var name: u8[16];
+    var o: KatachiPath;
+    memcpy(&name, "tail 1", 7);
+    for (var i = 0; i < LINKS; i = i + 1) {
+        store8(&name + 5, 49 + i);
+        var on = HEAD;
+        if (i > 0) { on = TAIL + i - 1; }
+        tail_at(i, &x);
+        ayatsuri_bone(c.r, &name, on, x[0], x[1], x[2]);
+    }
+    # A lathe stands on the ground and looks up. It is turned to look along the tail, whose end is thin.
+    katachi_path_init(&o);
+    katachi_to(&o, 0.0, 0.0);
+    for (var i = 0; i <= 2 * LINKS; i = i + 1) {
+        var t: f64 = f64_from(i) / f64_from(2 * LINKS);
+        katachi_to(&o, ROUND * (0.55 + 1.8 * t * (1.0 - t)) * (1.0 - 0.5 * t * t), LINK * f64_from(LINKS) * t);
+    }
+    katachi_to(&o, 0.0, LINK * f64_from(LINKS));
+    c.tail = katachi_lathe(c.m, "tail", &o, 10);
+    katachi_path_drop(&o);
+    tail_at(0, &x);
+    katachi_turn(c.m, c.tail, KATACHI_X, -(90.0 + 66.92608193493107));                       # asin 0.92 below behind
+    katachi_move(c.m, c.tail, x[0], x[1], x[2]);
+    return 0;
+}
+
+# Binds the tail: each bone takes over from the one before around the place where it begins.
+fn bind_tail(c: *Scene) {
+    var x: f64[3];
+    var y: f64[3];
+    var z: f64[3];
+    ayatsuri_bind(c.s, c.tail, TAIL);
+    for (var i = 1; i < LINKS; i = i + 1) {
+        tail_at(i - 1, &x);
+        tail_at(i, &y);
+        tail_at(i + 1, &z);
+        for (var k = 0; k < 3; k = k + 1) {
+            x[k] = 0.5 * (x[k] + y[k]);
+            z[k] = 0.5 * (z[k] + y[k]);
+        }
+        ayatsuri_bind_run(c.s, c.tail, TAIL + i - 1, TAIL + i, &x, &z);
+    }
+    return 0;
+}
+
+# The two ends of bone `id` of the figure, 1 to 15, as the pose has them: 3 f64 each. How thick the body is around it.
+fn limb_now(c: *Scene, id, a: *f64, b: *f64): f64 {
+    var from = id - 1;
+    var side: f64 = 1.0;
+    if (id > 9) {
+        from = id - 7;
+        side = -1.0;
+    }
+    var l: *f64 = _ayatsuri_f64s(&figure_bones + 56 * from);
+    ayatsuri_follow(c.p, id, side * l[0], l[1], l[2], a);
+    ayatsuri_follow(c.p, id, side * l[3], l[4], l[5], b);
+    return l[6];
+}
+
+# Everything that hangs on the trunk becomes a body of tawami, where it is while the arms hang. The legs are far away.
+fn bodies(c: *Scene) {
+    for (var id = 1; id <= 15; id = id + 1) {
+        if ((id >= THIGH && id <= FOOT) || id >= THIGH + 6) { continue; }
+        var a: f64[3];
+        var b: f64[3];
+        var round: f64 = limb_now(c, id, &a, &b);
+        tawami_capsule(c.w, &a, &b, round, 0.3);
+    }
+    return 0;
+}
+
+# A way from 0 to 1 between the times a and b, which begins and ends slowly.
+fn soft(t: f64, a: f64, b: f64): f64 {
+    var x: f64 = (t - a) / (b - a);
+    if (x < 0.0) { return 0.0; }
+    if (x > 1.0) { return 1.0; }
+    return x * x * (3.0 - 2.0 * x);
+}
+
+# The figure without its tail at the time t of a movement: 0 looks around, 1 walks off. How far its head is turned.
+fn figure_at(c: *Scene, which, t: f64): f64 {
+    var p = c.p;
+    ayatsuri_rest(p);
+    ayatsuri_turn(p, UPPER_ARM, AYATSURI_Z, -76.0);
+    ayatsuri_turn(p, UPPER_ARM + 6, AYATSURI_Z, 76.0);
+    if (which == 0) {
+        var look: f64 = 70.0 * (soft(t, 0.5, 1.0) - 2.0 * soft(t, 1.6, 2.3) + soft(t, 2.8, 3.2));
+        ayatsuri_turn(p, HEAD, AYATSURI_Y, look);
+        return look;
+    }
+    # It speeds up to 1.4 m/s within a second, with two steps a second, each of which lifts the trunk and lets it lean.
+    var way: f64 = 1.4 * (t - 0.5);
+    if (t < 1.0) { way = 0.7 * t * t; }
+    var on: f64 = soft(t, 0.0, 1.0);
+    var step, other = ganita_f64_sincos_cr(6.283185307179586 * t);
+    ayatsuri_move(p, SPINE, 0.02 * on * step, 0.025 * on * (step * step - 0.5), way);
+    ayatsuri_turn(p, SPINE, AYATSURI_Y, 6.0 * on * step);
+    ayatsuri_turn(p, SPINE, AYATSURI_X, 3.0 * on);
+    ayatsuri_turn(p, THIGH, AYATSURI_X, -24.0 * on * step);
+    ayatsuri_turn(p, THIGH + 6, AYATSURI_X, 24.0 * on * step);
+    var back: f64 = 65.0 * (soft(t, 1.8, 2.3) - soft(t, 2.9, 3.4));
+    ayatsuri_turn(p, HEAD, AYATSURI_Y, back);
+    return back;
+}
+
+# Where the trunk is: its way and its turn, as tawami_carry takes them, and its matrix at `m`.
+fn trunk(c: *Scene, m: *f64, at: *f64, turn: *f64) {
+    var x: f64[3];
+    var y: f64[3];
+    var z: f64[3];
+    ayatsuri_matrix(c.p, CHEST, m);
+    for (var k = 0; k < 3; k = k + 1) {
+        at[k] = m[4 * k + 3];
+        x[k] = m[4 * k];
+        y[k] = m[4 * k + 1];
+        z[k] = m[4 * k + 2];
+    }
+    _ayatsuri_turn_to(&x, &y, &z, turn);
+    return _ayatsuri_unit4(turn);
+}
+
+# Where the first two points of the rope are in tawami's world, with the head turned: the second at `out` + 3.
+fn led(degrees: f64, out: *f64) {
+    var sine, cosine = ganita_f64_sincos_cr(degrees * 0.017453292519943295);
+    for (var i = 0; i < 2; i = i + 1) {
+        var x: f64[3];
+        tail_at(i, &x);
+        put(out + 3 * i, cosine * x[0] + sine * x[2], x[1], cosine * x[2] - sine * x[0]);
+    }
+    return 0;
+}
+
+# How far the place p is from the line from a to b.
+fn from_line(p: *f64, a: *f64, b: *f64): f64 {
+    var t: f64 = 0.0;
+    var long: f64 = 0.0;
+    var far: f64 = 0.0;
+    for (var k = 0; k < 3; k = k + 1) {
+        t = t + (p[k] - a[k]) * (b[k] - a[k]);
+        long = long + (b[k] - a[k]) * (b[k] - a[k]);
+    }
+    t = f64_max(f64_min(t / long, 1.0), 0.0);
+    for (var k = 0; k < 3; k = k + 1) {
+        var x: f64 = p[k] - a[k] - t * (b[k] - a[k]);
+        far = far + x * x;
+    }
+    return f64_sqrt(far);
+}
+
+# Lays the tail along the rope, and measures: the rope against tawami's bodies, each corner of the tail's skin against
+# all limbs as the pose has them, and the bones against the points.
+fn follow(c: *Scene, m: *f64, f: *Found): i64 {
+    var points: f64[27];
+    var x: f64[3];
+    for (var i = 0; i <= LINKS; i = i + 1) {
+        tawami_where(c.w, c.first + i, &x);
+        for (var k = 0; k < 3; k = k + 1) {
+            points[3 * i + k] = m[4 * k] * x[0] + m[4 * k + 1] * x[1] + m[4 * k + 2] * x[2] + m[4 * k + 3];
+        }
+        if (i == 0) { continue; }
+        var y: f64[3];
+        tawami_where(c.w, c.first + i - 1, &y);
+        for (var part = 0; part < 4; part = part + 1) {
+            var q: f64[4];
+            var n: f64[4];
+            for (var k = 0; k < 3; k = k + 1) { q[k] = x[k] + 0.25 * f64_from(part) * (y[k] - x[k]); }
+            for (var b = 0; b < tawami_bodies(c.w); b = b + 1) {
+                var gap: f64 = _tawami_gap(_tawami_body_at(c.w, b), &q, &n) - APART;
+                if (-gap > f.into) { f.into = -gap; }
+            }
+        }
+    }
+    var bad = ayatsuri_along(c.p, TAIL, &points, LINKS);
+    for (var i = 0; i < LINKS; i = i + 1) {
+        bad = bad + ayatsuri_where(c.p, TAIL + i, &x);
+        for (var k = 0; k < 3; k = k + 1) { f.off = worse(f.off, x[k] - points[3 * i + k]); }
+    }
+    bad = bad + ayatsuri_bend(c.s, c.tail, c.p);
+    for (var id = 1; id <= 15; id = id + 1) {
+        var a: f64[3];
+        var b: f64[3];
+        var round: f64 = limb_now(c, id, &a, &b);
+        for (var v = 0; v < katachi_part_vertices(c.m, c.tail); v = v + 1) {
+            katachi_vertex_place(c.m, c.tail, v, &x);
+            var gap: f64 = from_line(&x, &a, &b) - round;
+            if (gap < f.near) { f.near = gap; }
+        }
+    }
+    if (-f.near > f.deep) { f.deep = -f.near; }
+    ayatsuri_unbend(c.s, c.tail);
+    return bad;
+}
+
+# Where the end of the tail is, seen from the trunk: 3 f64 at `out`.
+fn tip(c: *Scene, out: *f64): i64 { return tawami_where(c.w, c.first + LINKS, out); }
+
+# Hangs the rope on the head and lets it come to rest. Its first two points are the head's to lead.
+fn hang(c: *Scene, which): i64 {
+    var m: f64[12];
+    var at: f64[3];
+    var turn: f64[4];
+    var a: f64[6];
+    tawami_init(c.w);
+    tawami_rate(c.w, 60, 30);
+    tawami_drag(c.w, 1.5);
+    figure_at(c, which, 0.0);
+    bodies(c);
+    tail_at(0, &a);
+    tail_at(LINKS, &a + 24);
+    # 80 g are 40,000 hairs of this length. Each is 70 µm thick and has 3.9 GPa, so it resists bending by 4.6e-9 N·m²,
+    # and as they slide along each other, all of them together do by 40,000 times that.
+    c.first = tawami_rope(c.w, &a, &a + 24, LINKS, 0.08, 5000.0);
+    tawami_stiffen(c.w, c.first, LINKS, 0.0002);
+    tawami_thick(c.w, c.first, LINKS + 1, APART);
+    tawami_hold(c.w, c.first);
+    tawami_hold(c.w, c.first + 1);
+    trunk(c, &m, &at, &turn);
+    tawami_jump(c.w, &at, &turn);
+    tawami_settle(c.w, 4.0);
+    return tawami_error(c.w);
+}
+
+# Plays one movement in tawami and keeps every other picture of it as a key, 30 a second: an error code.
+fn play(c: *Scene, which, name: cstring, f: *Found, tips: *f64): i64 {
+    var m: f64[12];
+    var at: f64[3];
+    var turn: f64[4];
+    var a: f64[6];
+    var clip: *AyatsuriClip = ayatsuri_clip(c.r, name, f64_from(FRAMES) / 60.0);
+    var bad = hang(c, which);
+    for (var i = 0; i <= FRAMES && bad == 0; i = i + 1) {
+        var t: f64 = f64_from(i) / 60.0;
+        var degrees: f64 = figure_at(c, which, t);
+        trunk(c, &m, &at, &turn);
+        if (i > 0) {
+            led(degrees, &a);
+            tawami_lead(c.w, c.first, a[0], a[1], a[2]);
+            tawami_lead(c.w, c.first + 1, a[3], a[4], a[5]);
+            tawami_carry(c.w, &at, &turn);
+            bad = bad + tawami_frame(c.w);
+        }
+        bad = bad + follow(c, &m, f);
+        tip(c, tips + 3 * i);
+        if (i % 2 == 0) { bad = bad + ayatsuri_key_pose(clip, t, c.p); }
+    }
+    tawami_drop(c.w);
+    return bad;
+}
+
+# By how many metres two places are apart.
+fn apart(a: *f64, b: *f64): f64 {
+    var x: f64 = a[0] - b[0];
+    var y: f64 = a[1] - b[1];
+    var z: f64 = a[2] - b[2];
+    return f64_sqrt(x * x + y * y + z * z);
+}
+
+# What one movement has to be: it can be done, nothing is in the figure by either count, and bones are at their points.
+fn judge(bad, f: *Found) {
+    assert_eq(bad, 0, "all of it can be done");
+    told("the skin of the tail was in the figure by, in metres", f.deep);
+    told("the rope came nearer than it may to tawami's bodies by, in metres", f.into);
+    told("the tail came as near to the figure as, in metres", f.near);
+    told("a bone was away from its point of the rope by, in metres", f.off);
+    assert(f.deep == 0.0, "no corner of the tail's skin is in the figure, by this program");
+    assert(f.into < 0.001, "nor is the rope nearer to it than its thickness, by tawami's own count");
+    assert(f.off < 0.0005, "every bone is where its point is, but for what a rope gives");
+    return 0;
+}
+
+# Runs it.
+fn main(): i64 {
+    alloc_init();
+    var r: AyatsuriRig;
+    var m: KatachiMesh;
+    var s: AyatsuriSkin;
+    var w: TawamiWorld;
+    var p: AyatsuriPose;
+    var c: Scene;
+    var f: Found;
+    var tips: f64[723];
+    katachi_init(&m);
+    ayatsuri_init(&r);
+    c.r = &r;
+    c.m = &m;
+    c.s = &s;
+    c.w = &w;
+    c.p = &p;
+    var body = figure(&m, 0.03, 0);
+    figure_rig(&r);
+    grow(&c);
+    ayatsuri_skin(&s, &r, &m);
+    figure_ends(&s, 0);
+    for (var i = 0; i < LINKS; i = i + 1) { ayatsuri_cold(&s, TAIL + i); }   # the body doesn't follow the tail
+    ayatsuri_bind_warm(&s, body);
+    bind_tail(&c);
+    ayatsuri_pose(&p, &r);
+
+    test_group("it looks around");
+    memset(&f, 0, sizeof(Found));
+    f.near = 1000.0;
+    var was: Found;
+    judge(play(&c, 0, "look around", &f, &tips), &f);
+    # The head has turned by 70 degrees from 0.5 to 1 s, and back to the front from 2.8 to 3.2 s.
+    var behind: f64[3];
+    var sine, cosine = ganita_f64_sincos_cr(70.0 * 0.017453292519943295);
+    put(&behind, cosine * tips[0] + sine * tips[2], tips[1], cosine * tips[2] - sine * tips[0]);
+    var lag: f64 = apart(&tips + 24 * 60, &behind);
+    var on: f64 = 0.0;
+    for (var i = 60; i <= 96; i = i + 1) { on = f64_max(on, apart(&tips + 24 * i, &tips + 24 * 60)); }
+    told("its end is behind when the head stops, in metres", lag);
+    told("and swings on by", on);
+    told("the end hangs below its beginning by", 1.66 - tips[1]);
+    assert(lag > 0.02 && on > 0.02, "the tail swings when the head turns");
+    assert(1.66 - tips[1] > 0.3, "and hangs when it doesn't");
+    assert(f.near < 0.005, "it lies on the back");
+
+    test_group("it walks off and looks back");
+    memset(&f, 0, sizeof(Found));
+    f.near = 1000.0;
+    judge(play(&c, 1, "walk off", &f, &tips), &f);
+
+    assert_eq(ayatsuri_error(&r) + s.error + katachi_error(&m), 0, "nothing was refused");
+    ayatsuri_pose_drop(&p);
+    write("ponytail", &s, &r, &m);
+    assert(written == 1 && bad == 0, "the file is written");
+    return assert_summary() > 0;
+}
+
+var r = main();
+sys_exit_group(r);

@@ -1,0 +1,203 @@
+# written.cyr — writes a model with bones and movements into the folder that a program is started in, and beside it what
+# it has to say, for tests/reference/judge.py and tests/soorat: <name>.glb; the same with 60 straight keys a second in
+# <name>.sampled.glb; the mesh by katachi alone in <name>.plain.glb; and <name>.txt.
+#
+# The text has a line for each thing, with f64s as their bits:
+#   part <vertices> <faces>, then for each vertex  v <x> <y> <z> <bone> <weight> ...
+#   and for each face  f <material> <v> ...
+#   bone <parent> <x> <y> <z> <name in hexadecimal digits>
+#   clip <length> <name>, then for each channel that soorat plays
+#   channel <bone, from 0> <part> <way between keys> <keys>
+#   and for each key  k <time> <how many> <values> <1 when it has slopes> <slopes in> <slopes out>, f32s as their bits,
+#   then for each of ten times  at <time>, and p <x> <y> <z> for every vertex of the mesh, bent
+
+# What is written to the text of a file: a line's first word, its numbers, and its end.
+struct Told { g: AyatsuriGlb; text: AyatsuriBuf; }
+
+# The text of t.
+fn text_of(t: *Told): *AyatsuriBuf { var p = t; return p + offsetof(Told, text); }
+
+# Where t notes that memory was refused.
+fn glb_of(t: *Told): *AyatsuriGlb { var p = t; return p; }
+
+# Adds a word.
+fn word(t: *Told, s: cstring): i64 { return _ayatsuri_say(glb_of(t), text_of(t), s); }
+
+# Adds a blank and a whole number.
+fn number(t: *Told, n): i64 { return _ayatsuri_say_int(glb_of(t), text_of(t), " ", n); }
+
+# Adds the bits of three f64.
+fn three(t: *Told, x) {
+    for (var k = 0; k < 24; k = k + 8) { number(t, load64(x + k)); }
+    return 0;
+}
+
+# Adds a name, two digits a byte.
+fn name_of(t: *Told, s: cstring) {
+    word(t, " ");
+    for (var i = 0; load8(s + i) != 0; i = i + 1) {
+        var two: u8[4];
+        store8(&two, load8("0123456789abcdef" + (load8(s + i) >> 4)));
+        store8(&two + 1, load8("0123456789abcdef" + (load8(s + i) & 15)));
+        store8(&two + 2, 0);
+        word(t, &two);
+    }
+    return 0;
+}
+
+# Tells the mesh of the skin, at rest, and who follows whom.
+fn tell_mesh(t: *Told, s: *AyatsuriSkin, m: *KatachiMesh) {
+    var x: f64[3];
+    var bones: i64[4];
+    var weights: f64[4];
+    for (var p = 1; p <= katachi_parts(m); p = p + 1) {
+        word(t, "part");
+        number(t, katachi_part_vertices(m, p));
+        number(t, katachi_part_faces(m, p));
+        for (var v = 0; v < katachi_part_vertices(m, p); v = v + 1) {
+            katachi_vertex_place(m, p, v, &x);
+            word(t, "\nv");
+            three(t, &x);
+            var n = ayatsuri_follows(s, p, v, &bones, &weights);
+            for (var i = 0; i < n; i = i + 1) {
+                number(t, bones[i]);
+                number(t, load64(&weights + 8 * i));
+            }
+        }
+        for (var f = 0; f < katachi_part_faces(m, p); f = f + 1) {
+            word(t, "\nf");
+            number(t, katachi_face_material(m, p, f));
+            var corners = katachi_face_corners(m, p, f);
+            for (var i = 0; i < corners; i = i + 1) { number(t, katachi_face_vertex(m, p, f, i)); }
+        }
+        word(t, "\n");
+    }
+    return 0;
+}
+
+# Adds the bits of `n` f32.
+fn shorts(t: *Told, p, n) {
+    for (var i = 0; i < n; i = i + 1) { number(t, load32(p + 4 * i) & 0xFFFFFFFF); }
+    return 0;
+}
+
+# Channel `i` of a movement.
+fn channel_at(c: *SrAnimationClip, i): *SrAnimationChannel { return c.channels + i * sizeof(SrAnimationChannel); }
+
+# Key `i` of a channel.
+fn key_at(h: *SrAnimationChannel, i): *SrKeyframe { return h.keyframes + i * sizeof(SrKeyframe); }
+
+# Tells what soorat plays of a movement.
+fn tell_keys(t: *Told, c: *SrAnimationClip) {
+    for (var i = 0; i < c.channel_count; i = i + 1) {
+        var h: *SrAnimationChannel = channel_at(c, i);
+        word(t, "channel");
+        number(t, h.joint_index);
+        number(t, h.property);
+        number(t, h.interpolation);
+        number(t, h.keyframe_count);
+        for (var j = 0; j < h.keyframe_count; j = j + 1) {
+            var k: *SrKeyframe = key_at(h, j);
+            word(t, "\nk");
+            number(t, k.time & 0xFFFFFFFF);
+            number(t, k.len);
+            shorts(t, k.value, k.len);
+            number(t, k.in_tangent != 0);
+            if (k.in_tangent != 0) {
+                shorts(t, k.in_tangent, k.len);
+                shorts(t, k.out_tangent, k.len);
+            }
+        }
+        word(t, "\n");
+    }
+    return 0;
+}
+
+# Tells the bones of the rig, and where the mesh is at ten times of each movement.
+fn tell_rig(t: *Told, s: *AyatsuriSkin, r: *AyatsuriRig, m: *KatachiMesh) {
+    var x: f64[3];
+    for (var id = 1; id <= ayatsuri_bones(r); id = id + 1) {
+        word(t, "bone");
+        number(t, ayatsuri_bone_parent(r, id));
+        ayatsuri_bone_place(r, id, &x);
+        three(t, &x);
+        name_of(t, ayatsuri_bone_name(r, id));
+        word(t, "\n");
+    }
+    var p: AyatsuriPose;
+    ayatsuri_pose(&p, r);
+    for (var i = 1; i <= ayatsuri_clips(r); i = i + 1) {
+        var c: *AyatsuriClip = ayatsuri_clip_at(r, i);
+        var long: f64 = ayatsuri_clip_length(c);
+        word(t, "clip");
+        number(t, load64(&long));
+        name_of(t, ayatsuri_clip_name(c));
+        word(t, "\n");
+        tell_keys(t, ayatsuri_clip_for_soorat(c));
+        for (var k = 0; k < 10; k = k + 1) {
+            var time: f64 = long * f64_from(k) / 9.0;
+            time = f32_to(f32_from(time));           # a moment that the file knows, too
+            ayatsuri_at(c, time, &p);
+            ayatsuri_bend(s, AYATSURI_ALL, &p);
+            word(t, "at");
+            number(t, load64(&time));
+            word(t, "\n");
+            for (var part = 1; part <= katachi_parts(m); part = part + 1) {
+                for (var v = 0; v < katachi_part_vertices(m, part); v = v + 1) {
+                    katachi_vertex_place(m, part, v, &x);
+                    word(t, "p");
+                    three(t, &x);
+                    word(t, "\n");
+                }
+            }
+        }
+    }
+    ayatsuri_unbend(s, AYATSURI_ALL);
+    ayatsuri_pose_drop(&p);
+    return 0;
+}
+
+var written = 0;
+var bad = 0;
+
+# Writes `n` bytes at p to <name><end>.
+fn keep(name: cstring, end: cstring, p, n) {
+    var path: u8[128];
+    memcpy(&path, name, strlen(name));
+    memcpy(&path + strlen(name), end, strlen(end) + 1);
+    if (file_write_atomic(&path, p, n) != 0) { bad = bad + 1; }
+    return 0;
+}
+
+# Writes the three files of a model.
+fn write(name: cstring, s: *AyatsuriSkin, r: *AyatsuriRig, m: *KatachiMesh) {
+    var out: KatachiBuf;
+    var t: Told;
+    katachi_buf_init(&out);
+    memset(&t, 0, sizeof(Told));
+    if (katachi_glb(m, &out, 0) != 0) { bad = bad + 1; }
+    keep(name, ".plain.glb", out.ptr, out.len);
+    tell_mesh(&t, s, m);
+    tell_rig(&t, s, r, m);
+    var text: *AyatsuriBuf = text_of(&t);
+    keep(name, ".txt", text.ptr, text.len);
+    _ayatsuri_buf_drop(text);
+    var path: u8[128];
+    memcpy(&path, name, strlen(name));
+    memcpy(&path + strlen(name), ".sampled.glb", 13);
+    ayatsuri_save_sampled(s, &path, 60);
+    memcpy(&path + strlen(name), ".glb", 5);
+    var code = ayatsuri_save(s, &path);
+    if (code != AYATSURI_ERR_NONE) {
+        bad = bad + 1;
+        println(name);
+        println(ayatsuri_error_text(code));
+        println(katachi_error_text(katachi_error(m)));
+    }
+    written = written + 1;
+    katachi_buf_drop(&out);
+    ayatsuri_skin_drop(s);
+    ayatsuri_drop(r);
+    katachi_drop(m);
+    return 0;
+}

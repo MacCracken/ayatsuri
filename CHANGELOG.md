@@ -7,7 +7,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Hair on a figure.
 
 ### Added
-- **Places on the skin** (`ayatsuri_roots`, `ayatsuri_root`, `ayatsuri_root_on`, `ayatsuri_roots_at`): where hair grows, or a button sits. They go along with their triangles in every pose, all in one call, each with its turn, as tawami takes them.
+- **Places on the skin** (`ayatsuri_roots`, `ayatsuri_root`, `ayatsuri_root_on`, `ayatsuri_roots_at`): where hair grows, or a button sits. They go along with their triangles in every pose, all in one call, each with its turn, as tawami takes them ([ADR 0032](docs/adr/0032-a-root-goes-along-with-its-triangle.md)).
+- **A row of bones along points** (`ayatsuri_along`): a rope of tawami swings a ponytail, a braid or a chain, which any player of glTF files shows ([ADR 0033](docs/adr/0033-a-tail-is-a-row-of-bones.md)). `tests/hair/` has a figure that looks around and walks off with a ponytail of eight bones.
+- A guide to [hair](docs/guides/hair.md).
 
 ## [0.6.0] - 2026-12-31
 

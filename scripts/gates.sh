@@ -23,11 +23,12 @@
 #              that move, beside this repository, until a release has them
 #
 # The parts of all sections run at the same time. `files` is what the library writes: the models of tests/files.cyr and
-# of docs/examples/models, with Khronos's validator, soorat, and readers that know only the specification. `probes` find
-# again what M0 found (scripts/probes/run.sh), and `kiran` is a small game with kiran's released bundles (tests/kiran). It needs qemu-aarch64 and wine for the other targets, python3 with numpy
-# for the second calculations, and Khronos's gltf_validator, on the PATH or in $GLTF_VALIDATOR. At home what is missing
-# is skipped by name; with $CI set, as on GitHub, that is a failure. $CORES says how many programs of a part run at the
-# same time, when that is to be other than the number of processors.
+# of docs/examples/models, and a figure with a ponytail that tawami swings (tests/hair), with Khronos's validator, soorat,
+# and readers that know only the specification. `probes` find again what M0 found (scripts/probes/run.sh), and `kiran` is
+# a small game with kiran's released bundles (tests/kiran). It needs qemu-aarch64 and wine for the other targets, python3
+# with numpy for the second calculations, and Khronos's gltf_validator, on the PATH or in $GLTF_VALIDATOR. At home what
+# is missing is skipped by name; with $CI set, as on GitHub, that is a failure. $CORES says how many programs of a part
+# run at the same time, when that is to be other than the number of processors.
 set -u
 cd "$(dirname "$0")/.." || exit 2
 OUT=build/gates
@@ -87,7 +88,7 @@ part_hygiene() {
     cyrius deps --verify > "$OUT/deps.log" 2>&1 || { tail -5 "$OUT/deps.log"; bad "cyrius.lock"; }
     # The probes are looked at by scripts/probes/run.sh, as they only compile from their own folder.
     each clean src/*.cyr programs/*.cyr tests/*.*cyr tests/soorat/src/*.cyr docs/examples/models/*.cyr
-    each formed tests/kiran/src/*.cyr tests/others/src/*.cyr
+    each formed tests/kiran/src/*.cyr tests/others/src/*.cyr tests/hair/src/*.cyr
     # src/lib.cyr and [lib] name the same modules in the same order, and so do src/rig.cyr and [lib.rig].
     listed() { sed -n "/^\[$1\]/,/^\]/s/^    \"\(.*\)\",\$/\1/p" cyrius.cyml; }
     included() { sed -n 's/^include "\(.*\)"$/\1/p' "$1"; }
@@ -210,6 +211,7 @@ samples() {
     person "$dir" "$how" "$@" || return 1
     window "$dir" "$how" "$@" || return 1
     lists "$dir" "$how" "$@" || return 1
+    ponytail "$dir" "$how" "$@" || return 1
     mkdir -p "$dir/play"
     # shellcheck disable=SC2086 # nothing, or a command
     (cd "$dir/play" && $how "../../$(basename "$dir").play.exe") > "$dir.said" 2>&1 || { cat "$dir.said"; echo "the person who walks"; return 1; }
@@ -269,6 +271,17 @@ person() {
 window() {
     local ORDERS=("")
     sample "$1" "$2" window "${@:3}"
+}
+# The figure whose ponytail a rope of tawami swings. What it measures is compared as well.
+ponytail() { # ponytail <dir> <how to run> [flags...]
+    local dir=$1 how=$2
+    shift 2
+    mkdir -p "$dir/ponytail"
+    OUT="$PWD/$dir.ponytail.exe" tests/hair/build.sh ponytail --dce "$@" > "$dir.ponytail.log" 2>&1 || { tail -5 "$dir.ponytail.log"; return 1; }
+    ! grep 'warning:' "$dir.ponytail.log" || return 1
+    # shellcheck disable=SC2086 # nothing, or a command
+    (cd "$dir/ponytail" && $how "../../$(basename "$dir").ponytail.exe") 2> /dev/null | tr -d '\r' > "$dir/ponytail/said"
+    grep -q 'passed, 0 failed (' "$dir/ponytail/said" || { grep -E 'FAIL|passed' "$dir/ponytail/said"; echo "the ponytail"; return 1; }
 }
 # What a window saves: a list of random changes as CYML, as TOML and as a program. The first two are read again here.
 lists() { # lists <dir> <how to run> [flags...]
@@ -344,6 +357,7 @@ part_files() {
     echo "$(find "$OUT/files/elf" -maxdepth 1 -name '*.txt' | wc -l) models with bones"
     commands_right "$OUT/files/elf" || bad "the commands of a model"
     python3 tests/reference/judge.py "$OUT/files/elf" 2> "$OUT/files/judge.log" || bad "what the files say"
+    python3 tests/reference/judge.py "$OUT/files/elf/ponytail" 2>> "$OUT/files/judge.log" || bad "what the file with the ponytail says"
     OPENBLAS_NUM_THREADS=${OPENBLAS_NUM_THREADS:-4} python3 tests/reference/warm.py "$OUT/files/elf" 2> "$OUT/files/warm.log" \
         || { cat "$OUT/files/warm.log"; bad "the weights from the shape"; }
     python3 tests/reference/steps.py "$OUT/files/elf/horse/horse.glb" 2> "$OUT/files/steps.log" || { cat "$OUT/files/steps.log"; bad "the feet of the horse"; }
@@ -353,8 +367,9 @@ part_files() {
         || { tail -5 "$OUT/files/read.log"; bad "building the reader with soorat"; }
     ! grep 'warning:' "$OUT/files/read.log" || bad "warnings in the reader with soorat"
     (cd "$OUT/files/elf" && for t in *.txt; do echo "${t%.txt}"; done | xargs ../../../../tests/soorat/build/read) || bad "what soorat reads"
+    (cd "$OUT/files/elf/ponytail" && ../../../../../tests/soorat/build/read ponytail) || bad "what soorat reads of the ponytail"
     if [ -z "$validator" ]; then skip gltf_validator; return; fi
-    for t in "$OUT"/files/elf/*.glb "$OUT"/files/elf/cart/*.glb "$OUT"/files/elf/cart/film/*.glb "$OUT"/files/elf/arm/*.glb "$OUT"/files/elf/horse/*.glb "$OUT"/files/elf/play/*.glb "$OUT"/files/elf/person/*.glb "$OUT"/files/elf/window/*.glb; do
+    for t in "$OUT"/files/elf/*.glb "$OUT"/files/elf/ponytail/*.glb "$OUT"/files/elf/cart/*.glb "$OUT"/files/elf/cart/film/*.glb "$OUT"/files/elf/arm/*.glb "$OUT"/files/elf/horse/*.glb "$OUT"/files/elf/play/*.glb "$OUT"/files/elf/person/*.glb "$OUT"/files/elf/window/*.glb; do
         "$validator" -o "$t" > "$t.json" 2> /dev/null || bad "Khronos's validator on $t"
         grep -q '"numErrors": 0' "$t.json" && grep -q '"numWarnings": 0' "$t.json" || bad "Khronos's validator on $t"
     done

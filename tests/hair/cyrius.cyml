@@ -1,0 +1,36 @@
+[package]
+name = "ayatsuri-hair"
+version = "0.0.0"
+description = "Hair on a figure of ayatsuri, moved by tawami: a ponytail of eight bones, as a file"
+license = "GPL-3.0-only"
+language = "cyrius"
+cyrius = "6.7.24"
+
+[build]
+entry = "src/ponytail.cyr"
+output = "build/ponytail"
+
+[deps]
+stdlib = ["string", "fmt", "alloc", "io", "vec", "str", "syscalls", "math", "ganita", "freelist", "thread", "simd", "sakshi",
+    "fnptr", "result", "tagged", "float_text", "bayan", "args", "assert", "sort"]
+
+# What ayatsuri's second bundle stands on, in the versions that it has itself (cyrius.cyml, two folders up), and tawami.
+[deps.soorat]
+git = "https://github.com/MacCracken/soorat.git"
+tag = "2.1.0"
+modules = ["dist/soorat.cyr"]
+
+[deps.katachi]
+git = "https://github.com/MacCracken/katachi.git"
+tag = "0.1.2"
+modules = ["dist/katachi.cyr"]
+
+[deps.sharira]
+git = "https://github.com/MacCracken/sharira.git"
+tag = "2.2.0"
+modules = ["dist/sharira-f64.cyr"]
+
+[deps.tawami]
+git = "https://github.com/MacCracken/tawami.git"
+tag = "0.6.0"
+modules = ["dist/tawami.cyr"]
