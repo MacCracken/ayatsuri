@@ -33,7 +33,7 @@
   - kiran's figures move through this library ([guide](../guides/in-kiran.md), [ADR 0030](../adr/0030-in-kiran-one-call-moves-all-figures.md)). The bundle for that is kiran's and is handed over: `tests/kiran/src/movement.cyr` and [R15](plan.md#r15-in-full). Until kiran has it, a game takes that file and the shim beside it.
   - On a graphics card, 0 of 10,000 pixels differ between what the card bends and what is bent here.
   - Capsules, for clothes and hits ([guide](../guides/clothes-and-hits.md), [ADR 0031](../adr/0031-a-figure-is-capsules-for-others.md)).
-- **0.7.0, hair on a figure, is done** ([guide](../guides/hair.md)).
+- **0.7.0, hair on a figure, is done** ([guide](../guides/hair.md)). It was tried from a clone in five fresh projects on all three targets: a game, a model, a game of kiran's, a model with loose hair, and a game that reads that.
   - A root goes along with its triangle of the skin ([ADR 0032](../adr/0032-a-root-goes-along-with-its-triangle.md)).
   - A row of bones lies along points: a ponytail that a rope of tawami swings, which any player of glTF shows ([ADR 0033](../adr/0033-a-tail-is-a-row-of-bones.md)).
   - Loose hair is combed by a few locks, in a program or in a window ([ADR 0035](../adr/0035-hair-is-combed-by-a-few-locks.md)), and lies in the `.glb` as a chunk of its own ([ADR 0034](../adr/0034-hair-is-a-chunk-of-its-own.md)). What kiran has to do to show it is [R17](plan.md#r17-in-full).
