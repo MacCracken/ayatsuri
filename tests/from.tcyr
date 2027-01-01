@@ -1,0 +1,555 @@
+# from.tcyr — a rig from what soorat has loaded: it plays as soorat's own player does, to the last bit, its bones stand
+# where soorat's matrices have them, and fades, mixing and movements of one's own work on it as on a rig that is made
+# here, whichever way its bones are turned at rest.
+
+include "src/lib.cyr"
+include "tests/tell.cyr"
+include "tests/loaded.cyr"
+
+var ours: u8[14336];
+var theirs: u8[14336];
+
+# How many of the numbers of two arrays of `n` joints differ. 0 and -0 are the same.
+fn differ(n): i64 {
+    var many = 0;
+    for (var k = 0; k < n * sizeof(SrJoint); k = k + 4) {
+        if (steps32(load32(&ours + k) & 0xFFFFFFFF, load32(&theirs + k) & 0xFFFFFFFF) != 0) { many = many + 1; }
+    }
+    return many;
+}
+
+# soorat's own player at `seconds` of a movement, from rest: into `theirs`.
+fn soorat_plays(f: *Loaded, i, seconds: f64) {
+    var s: SrSkeleton;
+    memcpy(&theirs, f.s.joints, f.s.joint_count * sizeof(SrJoint));
+    s.joints = &theirs;
+    s.joint_count = f.s.joint_count;
+    if (i >= 0) { SrAnimationClip_sample(clip_of(f, i), &s, f32_from(seconds) & 0xFFFFFFFF); }
+    return 0;
+}
+
+# The matrix at m, 16 f32 by columns, times the one at b, into 3 rows with 4 f64 at `out`.
+fn product(m, b, out: *f64) {
+    for (var r = 0; r < 3; r = r + 1) {
+        for (var c = 0; c < 4; c = c + 1) {
+            out[4 * r + c] = 0.0;
+            for (var k = 0; k < 4; k = k + 1) {
+                var x: f64 = f32_to(load32(m + 16 * k + 4 * r));
+                out[4 * r + c] = out[4 * r + c] + x * f32_to(load32(b + 16 * c + 4 * k));
+            }
+        }
+    }
+    return 0;
+}
+
+# 250 files: what both players make of their movements, and where both have the bones.
+fn plays() {
+    var r: AyatsuriRig;
+    var p: AyatsuriPose;
+    var bad = 0;
+    var off = 0;
+    var still = 0;
+    var looks = 0;
+    var mixed = 0;
+    var far: f64 = 0.0;
+    var apart: f64 = 0.0;
+    var world: u8[8192];
+    var mine: f64[1536];
+    for (var round = 0; round < 250; round = round + 1) {
+        var f: Loaded;
+        var n = 1 + below(20);
+        some_skeleton(&f, n, 0);
+        some_clips(&f, 2);
+        some_clip(&f, 0, "one", 0.8, below(3 * n));
+        some_clip(&f, 1, "other", 1.7, below(3 * n));
+        bad = bad + (rig_of(&r, &f) != 0) + (ayatsuri_pose(&p, &r) != 0);
+        for (var j = 0; j < n; j = j + 1) { mixed = mixed + (_ayatsuri_bone_of(&r, j) != j + 1); }
+        bad = bad + (ayatsuri_joints(&p, &ours) != 0);
+        still = still + (memeq(&ours, f.s.joints, n * sizeof(SrJoint)) == 0);
+        for (var i = 0; i < 12; i = i + 1) {
+            var long: f64 = ayatsuri_clip_length(ayatsuri_clip_at(&r, 1 + i % 2));
+            var when: f64 = long * f64_abs(within(0.999));
+            if (i < 2) { when = 0.0; }
+            soorat_plays(&f, i % 2, when);
+            bad = bad + ayatsuri_at(ayatsuri_clip_at(&r, 1 + i % 2), when, &p) + ayatsuri_joints(&p, &ours);
+            off = off + differ(n);
+            looks = looks + 1;
+        }
+        # Where the bones are: soorat's matrices on what it all hangs on, in f32.
+        var s: SrSkeleton;
+        s.joints = &ours;
+        s.joint_count = n;
+        bad = bad + (SrSkeleton_compute_joint_matrices(&s, &world) != n) + (ayatsuri_matrices(&p, &mine) != 0);
+        for (var id = 1; id <= n; id = id + 1) {
+            var one: f64[12];
+            var all: f64[12];
+            var it: *AyatsuriLoaded = _ayatsuri_loaded_at(&r, id);
+            var size: f64 = 1.0;
+            product(f.above + 64 * it.joint, &world + 64 * it.joint, &all);
+            bad = bad + (ayatsuri_matrix(&p, id, &one) != 0) + (memeq(&one, &mine + 96 * (id - 1), 96) == 0);
+            for (var k = 0; k < 12; k = k + 1) { size = worse(size, all[k]); }
+            for (var k = 0; k < 12; k = k + 1) { far = worse(far, (one[k] - all[k]) / size); }
+        }
+        # And where each of them begins: soorat's world transforms have that in their last column.
+        bad = bad + (sr_world_transforms(&ours, n, &world) != n);
+        for (var id = 1; id <= n; id = id + 1) {
+            var at: f64[3];
+            var all: f64[12];
+            var it: *AyatsuriLoaded = _ayatsuri_loaded_at(&r, id);
+            product(f.above + 64 * it.joint, &world + 64 * it.joint, &all);
+            bad = bad + (ayatsuri_where(&p, id, &at) != 0);
+            for (var k = 0; k < 3; k = k + 1) {
+                var x: f64 = all[4 * k + 3];
+                apart = worse(apart, (at[k] - x) / (1.0 + f64_abs(x)));
+            }
+        }
+        ayatsuri_pose_drop(&p);
+        ayatsuri_drop(&r);
+    }
+    fl_free(_sr_anim_scratch);                       # soorat takes that once and keeps it
+    _sr_anim_scratch = 0;
+    test_group("soorat's own player, with files of any kind");
+    assert_eq(bad, 0, "every file is a rig, and every pose is one");
+    assert_eq(still, 0, "at rest the joints are those of the file, bit for bit");
+    assert(looks == 3000 && mixed > 500, "3,000 moments, and bones in other orders than the file's");
+    assert_eq(off, 0, "both players give the same joints, bit for bit");
+    told("a matrix here and one of soorat's, by its largest number, are apart by", far);
+    told("and the places of bones, by how far they are from the middle, by", apart);
+    assert(far < 0.00001 && apart < 0.00001, "a bone stands where soorat has it, as nearly as f32 go");
+    return 0;
+}
+
+# ── the same figure, its bones turned any way ───────────────────────────────────────────────────────────────────────
+# A modeler can turn a bone at rest as it likes: when it takes the turn off again in front of the surface, and from all
+# that hangs on the bone, nobody sees that. So a figure that is made here, whose bones have the directions of the model,
+# and one from a file with the same bones turned by any turns g have to look alike, whatever a game does to them. With l
+# what a bone does here, in the file it does g(parent)^-1 l g.
+
+const BONES = 7;
+
+# The turns g of the bones and of no bone, 4 f64 each: the first is none.
+var turned: f64[32];
+
+# g(parent)^-1 first undoes what the parent was turned, for what bone `id` does here with the turn q: into 4 f32 at p.
+fn turn_in_file(r: *AyatsuriRig, id, q: *f64, p) {
+    var back: f64[4];
+    var all: f64[4];
+    _ayatsuri_then(_ayatsuri_f64s(&turned + 32 * id), q, &all);
+    _ayatsuri_back(_ayatsuri_f64s(&turned + 32 * ayatsuri_bone_parent(r, id)), &back);
+    _ayatsuri_then(&all, &back, &all);
+    return _ayatsuri_put_turn(p, all[0], all[1], all[2], all[3]);
+}
+
+# And for a way v of bone `id` from its parent, into 3 f32 at p.
+fn way_in_file(r: *AyatsuriRig, id, v: *f64, p) {
+    var back: f64[4];
+    var t: f64[9];
+    _ayatsuri_back(_ayatsuri_f64s(&turned + 32 * ayatsuri_bone_parent(r, id)), &back);
+    _ayatsuri_turn_matrix(&back, &t);
+    for (var k = 0; k < 3; k = k + 1) {
+        store32(p + 4 * k, f32_from(t[3 * k] * v[0] + t[3 * k + 1] * v[1] + t[3 * k + 2] * v[2]));
+    }
+    return 0;
+}
+
+# What bone `id` does in the pose, as 4 f32 and 3 f32 for the file.
+fn in_file(r: *AyatsuriRig, p: *AyatsuriPose, id, turn, way) {
+    var c: *AyatsuriChange = _ayatsuri_change_at(p, id);
+    var v: f64[3];
+    _ayatsuri_way(r, id, &v);
+    v[0] = v[0] + c.vx;
+    v[1] = v[1] + c.vy;
+    v[2] = v[2] + c.vz;
+    turn_in_file(r, id, _ayatsuri_f64s(_ayatsuri_turn_at(c)), turn);
+    way_in_file(r, id, &v, way);
+    return 0;
+}
+
+# A figure of seven bones with two movements that go evenly from one pose to the next, all bones at the same times.
+fn figure(r: *AyatsuriRig) {
+    var text: u8[32];
+    ayatsuri_init(r);
+    for (var i = 0; i < BONES; i = i + 1) {
+        fmt_int_buf(i, &text);
+        ayatsuri_bone(r, &text, below(i + 1) * (i > 0), within(0.8), within(0.8), within(0.8));
+    }
+    for (var i = 0; i < 2; i = i + 1) {
+        var c: *AyatsuriClip = ayatsuri_clip(r, load64(&names + 8 * i), 1.0 - 0.25 * f64_from(i));
+        for (var k = 0; k < 5; k = k + 1) {
+            var at: f64 = c.length * f64_from(k) / 4.0;
+            for (var id = 1; id <= BONES; id = id + 1) {
+                ayatsuri_key_turn_about(c, id, at, within(1.0), within(1.0), within(1.0), within(80.0));
+                ayatsuri_key_move(c, id, at, within(0.1), within(0.1), within(0.1));
+            }
+        }
+        ayatsuri_mark(c, "left", 0.0);
+        ayatsuri_mark(c, "right", c.length / 2.0);
+        ayatsuri_lead(c, 0.0, 0.0, 1.4, 0.0);
+    }
+    return 0;
+}
+
+var names: i64[2];
+
+# The same figure as a file, each bone turned by some turn.
+fn figure_in_file(r: *AyatsuriRig, f: *Loaded) {
+    var p: AyatsuriPose;
+    ayatsuri_pose(&p, r);
+    memset(f, 0, sizeof(Loaded));
+    f.s.joint_count = BONES;
+    f.s.joints = alloc(BONES * sizeof(SrJoint));
+    memset(&turned, 0, 32);
+    turned[3] = 1.0;
+    for (var id = 1; id <= BONES; id = id + 1) {
+        var q: u8[16];
+        some_turn(&q);
+        for (var k = 0; k < 4; k = k + 1) { turned[4 * id + k] = f32_to(load32(&q + 4 * k)); }
+        _ayatsuri_unit4(_ayatsuri_f64s(&turned + 32 * id));
+    }
+    for (var id = 1; id <= BONES; id = id + 1) {
+        var j: *SrJoint = joint_of(f, id - 1);
+        var at = j;
+        var t: f64[9];
+        var back: f64[4];
+        var place: f64[3];
+        SrJoint_default(j);
+        j.parent = ayatsuri_bone_parent(r, id) - 1;
+        in_file(r, &p, id, at + offsetof(SrJoint, rotation), at + offsetof(SrJoint, translation));
+        _ayatsuri_back(_ayatsuri_f64s(&turned + 32 * id), &back);
+        _ayatsuri_turn_matrix(&back, &t);
+        ayatsuri_bone_place(r, id, &place);
+        for (var k = 0; k < 3; k = k + 1) {          # from the surface to the bone: back to its place, and turned back
+            var x: f64 = 0.0;
+            for (var c = 0; c < 3; c = c + 1) {
+                store32(at + offsetof(SrJoint, inverse_bind) + 16 * c + 4 * k, f32_from(t[3 * k + c]));
+                x = x - t[3 * k + c] * place[c];
+            }
+            store32(at + offsetof(SrJoint, inverse_bind) + 48 + 4 * k, f32_from(x));
+        }
+    }
+    some_clips(f, 2);
+    for (var i = 0; i < 2; i = i + 1) {
+        var c: *AyatsuriClip = ayatsuri_clip_at(r, i + 1);
+        var to: *SrAnimationClip = clip_of(f, i);
+        to.name = c.name;
+        to.name_len = strlen(c.name);
+        to.duration = f32_from(c.length);
+        to.channel_count = 2 * BONES;
+        to.channels = alloc(2 * BONES * sizeof(SrAnimationChannel));
+        var when = alloc(20);
+        for (var k = 0; k < 5; k = k + 1) { store32(when + 4 * k, f32_from(c.length * f64_from(k) / 4.0)); }
+        for (var id = 1; id <= BONES; id = id + 1) {
+            var turns = alloc(80);
+            var ways = alloc(60);
+            for (var k = 0; k < 5; k = k + 1) {
+                ayatsuri_at(c, f32_to(load32(when + 4 * k)), &p);
+                in_file(r, &p, id, turns + 16 * k, ways + 12 * k);
+            }
+            var evenly = SR_INTERPOLATION_LINEAR;
+            keys_of(channel_of(to, 2 * id - 2), id - 1, SR_ANIMATION_PROPERTY_ROTATION, evenly, when, 5, turns, 4);
+            keys_of(channel_of(to, 2 * id - 1), id - 1, SR_ANIMATION_PROPERTY_TRANSLATION, evenly, when, 5, ways, 3);
+        }
+    }
+    return ayatsuri_pose_drop(&p);
+}
+
+# The largest distance between a number of the matrices of the two poses.
+fn unlike(p: *AyatsuriPose, q: *AyatsuriPose): f64 {
+    var a: f64[84];
+    var b: f64[84];
+    var most: f64 = 0.0;
+    if (ayatsuri_matrices(p, &a) != 0 || ayatsuri_matrices(q, &b) != 0) { return 1000.0; }
+    for (var k = 0; k < 12 * BONES; k = k + 1) { most = worse(most, a[k] - b[k]); }
+    return most;
+}
+
+# One figure that does what a game makes it do, and the same one from a file, tick by tick: how far they are apart at
+# most: playing, in a fade, in step, one over the other and on top.
+fn game(r: *AyatsuriRig, l: *AyatsuriRig, far: *f64): i64 {
+    var f: AyatsuriPlay;
+    var g: AyatsuriPlay;
+    var p: AyatsuriPose;
+    var q: AyatsuriPose;
+    var o: AyatsuriPose;
+    var bad = ayatsuri_play(&f, r) + ayatsuri_play(&g, l) + ayatsuri_pose(&p, r) + ayatsuri_pose(&q, l);
+    var here: i64[2];
+    var there: i64[2];
+    var half: f64[2];
+    for (var i = 0; i < 2; i = i + 1) {
+        here[i] = ayatsuri_clip_at(r, i + 1);
+        there[i] = ayatsuri_clip_at(l, i + 1);
+        half[i] = 0.5;
+    }
+    bad = bad + ayatsuri_go(&f, here[0], 0.0) + ayatsuri_go(&g, there[0], 0.0);
+    for (var tick = 1; tick <= 400; tick = tick + 1) {
+        bad = bad + ayatsuri_ticks(&f, 1, 60) + ayatsuri_ticks(&g, 1, 60);
+        bad = bad + ayatsuri_show(&f, &p) + ayatsuri_show(&g, &q);
+        var what = (f.fading == 1);
+        if (f.now.n == 2) { what = 2; }
+        far[what] = worse(far[what], unlike(&p, &q));
+        var name = ayatsuri_passed(&f);
+        while (name != 0) {                          # and each foot comes down for both
+            bad = bad + (streq(name, ayatsuri_passed(&g)) == 0);
+            name = ayatsuri_passed(&f);
+        }
+        bad = bad + (ayatsuri_passed(&g) != 0);
+        if (tick % 40 == 7) {
+            var which = (tick / 40) % 2;
+            bad = bad + ayatsuri_go(&f, here[1 - which], 0.3) + ayatsuri_go(&g, there[1 - which], 0.3);
+        }
+        if (tick == 250) {
+            bad = bad + ayatsuri_go_together(&f, &here, &half, 2, 0.2);
+            bad = bad + ayatsuri_go_together(&g, &there, &half, 2, 0.2);
+        }
+        if (tick % 10 != 0) { continue; }
+        # Another moment over a part of the body, and a third on top of all of it, by some part of each.
+        var at: f64 = f64_from(tick) / 401.0 * 0.7;
+        var part: f64 = f64_from(below(100)) / 100.0;
+        var id = 1 + below(BONES);
+        bad = bad + ayatsuri_pose(&o, r) + ayatsuri_at(here[1], at, &o) + ayatsuri_over(&p, &o, id, part);
+        bad = bad + ayatsuri_at(here[0], at, &o) + ayatsuri_add(&p, &o, 0, 2.0 * part - 1.0);
+        ayatsuri_pose_drop(&o);
+        bad = bad + ayatsuri_pose(&o, l) + ayatsuri_at(there[1], at, &o) + ayatsuri_over(&q, &o, id, part);
+        bad = bad + ayatsuri_at(there[0], at, &o) + ayatsuri_add(&q, &o, 0, 2.0 * part - 1.0);
+        ayatsuri_pose_drop(&o);
+        far[3] = worse(far[3], unlike(&p, &q));
+    }
+    var a: f64[4];
+    var b: f64[4];
+    ayatsuri_led(&f, &a);
+    ayatsuri_led(&g, &b);
+    bad = bad + (memeq(&a, &b, 32) == 0) + (a[2] < 5.0);
+    ayatsuri_play_drop(&f);
+    ayatsuri_play_drop(&g);
+    ayatsuri_pose_drop(&p);
+    ayatsuri_pose_drop(&q);
+    return bad;
+}
+
+# Forty figures, each from a file as well, in games.
+fn alike() {
+    var far: f64[4];
+    var bad = 0;
+    memset(&far, 0, 32);
+    for (var round = 0; round < 40; round = round + 1) {
+        var r: AyatsuriRig;
+        var l: AyatsuriRig;
+        var f: Loaded;
+        figure(&r);
+        figure_in_file(&r, &f);
+        bad = bad + rig_of(&l, &f);
+        for (var i = 1; i <= 2; i = i + 1) {         # what a file has no place for
+            var c: *AyatsuriClip = ayatsuri_clip_at(&l, i);
+            bad = bad + ayatsuri_mark(c, "left", 0.0) + ayatsuri_mark(c, "right", c.length / 2.0);
+            bad = bad + ayatsuri_lead(c, 0.0, 0.0, 1.4, 0.0);
+        }
+        bad = bad + game(&r, &l, &far);
+        ayatsuri_drop(&l);
+        ayatsuri_drop(&r);
+    }
+    test_group("a figure from a file, however its bones are turned, and the same one that is made here");
+    assert_eq(bad, 0, "both do all that a game asks for, and their feet come down in the same ticks");
+    told("while one movement plays they are apart by", far[0]);
+    told("in a fade by", far[1]);
+    told("with two movements in step by", far[2]);
+    told("with one over a part of the body and one on top by", far[3]);
+    assert(far[0] < 0.00001 && far[1] < 0.00001 && far[2] < 0.00001 && far[3] < 0.00001, "they look alike");
+    return 0;
+}
+
+# ── movements of one's own ──────────────────────────────────────────────────────────────────────────────────────────
+
+# Keys on a rig from a file say what comes to rest: at a key the figure is as the same calls make it from there, and far
+# away from it at rest. And a pose that is made a key is that pose.
+fn own_keys() {
+    var bad = 0;
+    var off = 0;
+    var away = 0;
+    var kept = 0;
+    for (var round = 0; round < 200; round = round + 1) {
+        var f: Loaded;
+        var r: AyatsuriRig;
+        var p: AyatsuriPose;
+        var q: AyatsuriPose;
+        var n = 1 + below(9);
+        some_skeleton(&f, n, 1);
+        some_clips(&f, 1);
+        some_clip(&f, 0, "one", 1.0, 6);
+        bad = bad + rig_of(&r, &f) + ayatsuri_pose(&p, &r) + ayatsuri_pose(&q, &r);
+        var c: *AyatsuriClip = ayatsuri_clip(&r, "nod", 1.0);
+        var id = 1 + below(n);
+        var x: f64 = within(1.0);
+        var y: f64 = within(1.0);
+        var by: f64 = within(170.0);
+        ayatsuri_ease(c, below(5));
+        bad = bad + ayatsuri_key_turn_about(c, id, 0.5, x, y, 0.3, by) + ayatsuri_key_move(c, id, 0.5, x, y, 0.1);
+        bad = bad + ayatsuri_key_size(c, id, 0.5, 1.5, 1.2, 0.7);
+        bad = bad + ayatsuri_turn_about(&q, id, x, y, 0.3, by) + ayatsuri_move(&q, id, x, y, 0.1);
+        bad = bad + ayatsuri_size(&q, id, 1.5, 1.2, 0.7) + ayatsuri_joints(&q, &theirs);
+        bad = bad + ayatsuri_at(c, 0.5, &p) + ayatsuri_joints(&p, &ours);
+        off = off + beyond(n, 1);
+        memcpy(&theirs, f.s.joints, n * sizeof(SrJoint));
+        bad = bad + ayatsuri_at(c, 1.0, &p) + ayatsuri_joints(&p, &ours);
+        away = away + beyond(n, 1);
+        # A moment of the file's movement as a key of one's own.
+        c = ayatsuri_clip(&r, "kept", 1.0);
+        bad = bad + ayatsuri_at(ayatsuri_clip_at(&r, 1), 0.4, &q) + ayatsuri_key_pose(c, 0.25, &q);
+        bad = bad + ayatsuri_joints(&q, &theirs) + ayatsuri_at(c, 0.25, &p) + ayatsuri_joints(&p, &ours);
+        kept = kept + beyond(n, 2);
+        ayatsuri_pose_drop(&p);
+        ayatsuri_pose_drop(&q);
+        ayatsuri_drop(&r);
+    }
+    test_group("movements of one's own on a rig from a file");
+    assert_eq(bad, 0, "are made and played");
+    assert_eq(off, 0, "at a key it is as the same calls make a pose from rest, within a step of f32");
+    assert_eq(away, 0, "and at the end it is at rest");
+    assert_eq(kept, 0, "a pose that is made a key is that pose, within two steps");
+    return 0;
+}
+
+# How many numbers of the two arrays of `n` joints are farther apart than `steps` steps of f32 and than 2^-24. A turn
+# has the same meaning with all its signs changed.
+fn beyond(n, steps): i64 {
+    var many = 0;
+    for (var j = 0; j < n; j = j + 1) {
+        var a = &ours + j * sizeof(SrJoint);
+        var b = &theirs + j * sizeof(SrJoint);
+        var sign: f64 = 0.0;
+        for (var k = 84; k < 100; k = k + 4) { sign = sign + f32_to(load32(a + k)) * f32_to(load32(b + k)); }
+        for (var k = 8; k < sizeof(SrJoint); k = k + 4) {
+            var x: f64 = f32_to(load32(a + k));
+            if (sign < 0.0 && k >= 84 && k < 100) { x = -x; }
+            if (f64_abs(x - f32_to(load32(b + k))) <= 0.000000059604644775390625) { continue; }
+            if (steps32(f32_from(x) & 0xFFFFFFFF, load32(b + k) & 0xFFFFFFFF) > steps) { many = many + 1; }
+        }
+    }
+    return many;
+}
+
+# ── what a file says, and what it can't ─────────────────────────────────────────────────────────────────────────────
+
+# A file of four joints, the last of which is the root of all others: 3, 1, 0, 2. Two movements.
+fn four(f: *Loaded) {
+    some_skeleton(f, 4, 1);
+    var up: i64[4];
+    up[0] = 1;
+    up[1] = 3;
+    up[2] = 0;
+    up[3] = -1;
+    for (var j = 0; j < 4; j = j + 1) {
+        var it: *SrJoint = joint_of(f, j);
+        it.parent = up[j];
+    }
+    some_clips(f, 3);
+    some_clip(f, 0, "walk", 1.0, 5);
+    some_clip(f, 1, "walk", 0.5, 5);
+    some_clip(f, 2, "stand", 0.0, 0);
+    return 0;
+}
+
+# What `r` makes of the file, which then goes again.
+fn tried(f: *Loaded): i64 {
+    var r: AyatsuriRig;
+    var bad = rig_of(&r, f);
+    assert(bad == ayatsuri_error(&r), "the rig has the same error");
+    ayatsuri_drop(&r);
+    return bad;
+}
+
+# Names, numbers, lengths, and everything that is refused.
+fn says() {
+    var f: Loaded;
+    var r: AyatsuriRig;
+    var p: AyatsuriPose;
+    test_group("what a file says");
+    four(&f);
+    assert_eq(rig_of(&r, &f), AYATSURI_ERR_NONE, "a skeleton whose children come before their parents");
+    assert_eq(ayatsuri_find(&r, "joint 3"), 1, "its root is the first bone,");
+    assert(streq(ayatsuri_bone_name(&r, 4), "joint 2") == 1, "and each bone is named by its joint");
+    assert_eq(ayatsuri_bone_parent(&r, 4), ayatsuri_find(&r, "joint 0"), "and hangs on the one that it hangs on there");
+    assert(ayatsuri_clips(&r) == 3 && ayatsuri_clip_find(&r, "walk") == ayatsuri_clip_at(&r, 1),
+      "of two movements with one name the first is found, and both are there");
+    assert(ayatsuri_clip_length(ayatsuri_clip_at(&r, 2)) == 0.5, "each with its length");
+    assert(ayatsuri_clip_length(ayatsuri_clip_find(&r, "stand")) < 0.00101, "one of a single moment is short,");
+    ayatsuri_pose(&p, &r);
+    var play: AyatsuriPlay;
+    ayatsuri_play(&play, &r);
+    assert(ayatsuri_go(&play, ayatsuri_clip_find(&r, "stand"), 0.1) == 0 && ayatsuri_tick(&play, 5.0) == 0
+      && ayatsuri_show(&play, &p) == 0, "and can be played");
+    ayatsuri_play_drop(&play);
+    assert_eq(ayatsuri_bone_rename(&r, 1, "hips"), AYATSURI_ERR_NONE, "a game gives the bones names");
+    assert_eq(ayatsuri_find(&r, "hips"), 1, "by which they are found");
+    assert(ayatsuri_clip_for_soorat(ayatsuri_clip_at(&r, 1)) != 0, "soorat's record of a movement is there");
+
+    test_group("what it can't be told");
+    assert_eq(ayatsuri_key_turn(ayatsuri_clip_at(&r, 1), 1, 0.1, AYATSURI_X, 9.0), AYATSURI_ERR_LOADED,
+      "a key for a movement of the file");
+    assert(ayatsuri_error(&r) == AYATSURI_ERR_LOADED, "which the rig keeps,");
+    assert(streq(ayatsuri_error_clip(&r), "walk") == 1, "with the movement");
+    ayatsuri_pose_drop(&p);
+    ayatsuri_drop(&r);
+    rig_of(&r, &f);
+    assert_eq(ayatsuri_bone(&r, "tail", 1, 0.0, 0.0, 0.0), 0, "another bone");
+    assert_eq(ayatsuri_error(&r), AYATSURI_ERR_LOADED, "is refused as well");
+    ayatsuri_drop(&r);
+
+    test_group("what is no file for a rig");
+    assert_eq(ayatsuri_from_soorat(&r, 0, 0, 0, 0), AYATSURI_ERR_RIG, "none at all");
+    ayatsuri_drop(&r);
+    f.s.joint_count = 0;
+    assert_eq(tried(&f), AYATSURI_ERR_RIG, "no bones");
+    some_skeleton(&f, 128, 0);
+    assert_eq(tried(&f), AYATSURI_ERR_NONE, "128 bones are fine,");
+    f.s.joint_count = 129;
+    assert_eq(tried(&f), AYATSURI_ERR_COUNT, "and 129 too many");
+    for (var i = 0; i < 9; i = i + 1) {
+        four(&f);
+        var it: *SrJoint = joint_of(&f, 1);
+        var at = it;
+        var h: *SrAnimationChannel = channel_of(clip_of(&f, 0), 2);
+        var want = AYATSURI_ERR_PLACE;
+        h.joint_index = 0;
+        if (i == 0) { it.parent = 2; want = AYATSURI_ERR_PARENT; }                     # 0 hangs on 1, and 1 on 2
+        if (i == 1) { it.parent = 4; want = AYATSURI_ERR_PARENT; }
+        if (i == 2) { store32(at + offsetof(SrJoint, translation), 0x7FC00000); }
+        if (i == 3) { store32(at + offsetof(SrJoint, inverse_bind) + 20, 0x7F800000); }
+        if (i == 4) { memset(at + offsetof(SrJoint, rotation), 0, 16); want = AYATSURI_ERR_TURN; }
+        if (i == 5) { store32(at + offsetof(SrJoint, scale) + 4, 0xFF800000); want = AYATSURI_ERR_SIZE; }
+        if (i == 6) { store32(f.above + 64 + 12, f32_from(0.5)); }       # its last row isn't 0, 0, 0, 1
+        if (i == 7) { store32(h.keyframes, f32_from(-1.0)); want = AYATSURI_ERR_TIME; }
+        if (i == 8) { store32(load64(h.keyframes + 8) + 4, 0x7FC00000); want = AYATSURI_ERR_KEY; }
+        assert_eq(tried(&f), want, load64(&wrongs + 8 * i));
+    }
+    four(&f);
+    var c: *SrAnimationClip = clip_of(&f, 1);
+    c.duration = f32_from(200000.0);
+    assert_eq(tried(&f), AYATSURI_ERR_LENGTH, "a movement of two days and more");
+    return 0;
+}
+
+var wrongs: i64[9];
+
+# Runs the suite.
+fn main() {
+    begin();
+    names[0] = "one";
+    names[1] = "other";
+    wrongs[0] = "bones that hang on themselves";
+    wrongs[1] = "a parent that there isn't";
+    wrongs[2] = "a place that is no number";
+    wrongs[3] = "a matrix with a number without end";
+    wrongs[4] = "a turn that is none";
+    wrongs[5] = "a size without end";
+    wrongs[6] = "a matrix that is no place, turn and size";
+    wrongs[7] = "a key before the beginning";
+    wrongs[8] = "a key that is no number";
+    plays();
+    alike();
+    own_keys();
+    says();
+    return verdict();
+}
+
+var r = main();
+sys_exit_group(r);

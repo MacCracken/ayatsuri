@@ -200,7 +200,7 @@ fn _ayatsuri_renumber(r: *AyatsuriRig, s: *AyatsuriSkin, to: *i64, gone, a: *Aya
     return 1;
 }
 
-# What is wrong with a call about bone `id` of the rig with the skin `s`, which may be 0, or AYATSURI_ERR_NONE.
+# What is wrong with a change to bone `id` of the rig with the skin `s`, which may be 0, or AYATSURI_ERR_NONE.
 fn _ayatsuri_bone_ok(r: *AyatsuriRig, s: *AyatsuriSkin, id): i64 {
     if (r.error != AYATSURI_ERR_NONE) { return r.error; }
     if (s != 0) {
@@ -208,6 +208,7 @@ fn _ayatsuri_bone_ok(r: *AyatsuriRig, s: *AyatsuriSkin, id): i64 {
         if (_ayatsuri_bindable(s) == 0) { return _ayatsuri_blame(r, s.error, 0, 0); }
     }
     if (id < 1 || id > ayatsuri_bones(r)) { return _ayatsuri_blame(r, AYATSURI_ERR_BONE, 0, 0); }
+    if (r.loaded != 0) { return _ayatsuri_blame(r, AYATSURI_ERR_LOADED, 0, id); }
     return AYATSURI_ERR_NONE;
 }
 
@@ -265,28 +266,6 @@ fn ayatsuri_bone_to(r: *AyatsuriRig, id, x: f64, y: f64, z: f64): i64 {
     b.y = y;
     b.z = z;
     _ayatsuri_settle_rig(r);
-    return AYATSURI_ERR_NONE;
-}
-
-# What is wrong with `name` as another name for bone `id`, or AYATSURI_ERR_NONE.
-fn _ayatsuri_bone_name_ok(r: *AyatsuriRig, id, name: cstring): i64 {
-    var bad = _ayatsuri_bone_ok(r, 0, id);
-    if (bad != AYATSURI_ERR_NONE) { return bad; }
-    if (_ayatsuri_utf8(name) == 0) { return _ayatsuri_blame(r, AYATSURI_ERR_NAME, 0, id); }
-    var other = ayatsuri_find(r, name);
-    if (other != 0 && other != id) { return _ayatsuri_blame(r, AYATSURI_ERR_TWICE, 0, other); }
-    return AYATSURI_ERR_NONE;
-}
-
-# Gives bone `id` another name. An error code.
-fn ayatsuri_bone_rename(r: *AyatsuriRig, id, name: cstring): i64 {
-    var bad = _ayatsuri_bone_name_ok(r, id, name);
-    if (bad != AYATSURI_ERR_NONE) { return bad; }
-    var copy = _ayatsuri_copy_text(name);
-    if (copy == 0) { return _ayatsuri_blame(r, AYATSURI_ERR_MEMORY, 0, id); }
-    var b: *AyatsuriBone = _ayatsuri_bone_at(r, id);
-    fl_free(b.name);
-    b.name = copy;
     return AYATSURI_ERR_NONE;
 }
 
@@ -372,6 +351,10 @@ fn ayatsuri_clip_rename(c: *AyatsuriClip, name: cstring): i64 {
     _ayatsuri_unready(c);                            # soorat's record has the name in it
     fl_free(c.name);
     c.name = copy;
+    if (c.loaded == 1) {
+        c.clip.name = copy;
+        c.clip.name_len = strlen(copy);
+    }
     return AYATSURI_ERR_NONE;
 }
 
@@ -380,6 +363,7 @@ fn ayatsuri_clip_rename(c: *AyatsuriClip, name: cstring): i64 {
 fn ayatsuri_clip_lasts(c: *AyatsuriClip, seconds: f64): i64 {
     var bad = _ayatsuri_clip_ok(c);
     if (bad != AYATSURI_ERR_NONE) { return bad; }
+    if (c.loaded == 1) { return _ayatsuri_blame(c.rig, AYATSURI_ERR_LOADED, c.name, 0); }
     if (!(seconds >= _AYATSURI_SHORTEST && seconds <= _AYATSURI_LONGEST)) {
         return _ayatsuri_blame(c.rig, AYATSURI_ERR_LENGTH, c.name, 0);
     }

@@ -2,6 +2,14 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+In the engine.
+
+### Added
+- **Figures from files** (`ayatsuri_from_soorat`): a rig with its movements from what soorat has loaded of a glTF file, for playing, fading and mixing in a game, also when its bones are turned at rest and in any order. One movement alone plays as soorat plays it, to the last bit ([guide](docs/guides/figures-from-files.md), [ADR 0029](docs/adr/0029-a-rig-from-a-file-keeps-its-numbers.md)).
+- `ayatsuri_bone_rename` is in the bundle for games as well.
+
 ## [0.5.0] - 2026-12-29
 
 Ready for a window: whoever sits at one can change a rig, take that back, and save it. Whoever takes the second bundle adds `bayan` to `stdlib` in `cyrius.cyml`.

@@ -127,6 +127,7 @@ fn ayatsuri_edits(e: *AyatsuriEdits, r: *AyatsuriRig, s: *AyatsuriSkin): i64 {
     e.rig = r;
     e.skin = s;
     if (r.error != AYATSURI_ERR_NONE) { e.error = AYATSURI_ERR_RIG; }
+    if (r.loaded != 0) { e.error = AYATSURI_ERR_LOADED; }
     if (s != 0) { if (s.rig != r || s.error != AYATSURI_ERR_NONE) { e.error = AYATSURI_ERR_RIG; } }
     return e.error;
 }

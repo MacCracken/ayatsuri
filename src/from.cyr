@@ -1,0 +1,237 @@
+# from.cyr — a rig with its movements from a file that soorat has loaded, so that a game can fade and mix them.
+#
+#     var r: AyatsuriRig;
+#     if (ayatsuri_from_soorat(&r, skeleton, above, clips, n) != 0) { ... }                      # from an SrGltfModel
+#     var walk = ayatsuri_clip_find(&r, "walk");
+#     ayatsuri_mark(walk, "left foot", 0.0);           # what a file has no place for
+#     ayatsuri_lead(walk, 0.0, 0.0, 1.4, 0.0);
+#     ...
+#     ayatsuri_drop(&r);                               # before the file is unloaded
+#
+# The bones are copied, and the keys stay where soorat has them. A movement is played by the same calls of soorat as one
+# that is made here, so what soorat's own player shows of it comes out bit for bit.
+#
+# **A file has its bones as its modeler left them**: at rest they can be turned and sized, in any order, hang on
+# something that is no bone, and the surface can have been bound to them in another pose. So at rest the joints are
+# those of the file, bit for bit, and ways, turns and sizes that a game adds come to that. What the second bundle does
+# with a rig needs bones with the directions of the model, and refuses one from a file: AYATSURI_ERR_LOADED.
+#
+# soorat doesn't tell the names of bones. They are called "joint 0", "joint 1" and so on, by their places in the list
+# `joints` of the file's skin, until ayatsuri_bone_rename gives them others.
+
+const _AYATSURI_SQUARE = 0.001;                      # by how much the last row of a file's matrix may be off
+
+# soorat's joint `j` of a skeleton, from 0, and its key `i` of a channel.
+fn _ayatsuri_raw_joint(s: *SrSkeleton, j): *SrJoint { return s.joints + j * sizeof(SrJoint); }
+fn _ayatsuri_raw_key(h: *SrAnimationChannel, i): *SrKeyframe { return h.keyframes + i * sizeof(SrKeyframe); }
+
+# Writes the name of the joint `j`, from 0, at `out`, with room for 32 bytes.
+fn _ayatsuri_joint_name(j, out): i64 {
+    memcpy(out, "joint ", 6);
+    return fmt_int_buf(j, out + 6);
+}
+
+# Takes a matrix of soorat's, 16 f32 by columns, as 3 rows with 4 f64 at `out`. 1, or 0 when a number of it is none or
+# too large, or its last row isn't 0, 0, 0, 1.
+fn _ayatsuri_rows(from, out: *f64): i64 {
+    for (var k = 0; k < 4; k = k + 1) {
+        for (var j = 0; j < 4; j = j + 1) {
+            var x: f64 = f32_to(load32(from + 16 * j + 4 * k));
+            if (!(f64_abs(x) <= _AYATSURI_WILD)) { return 0; }
+            if (k < 3) { out[4 * k + j] = x; }
+            elif (!(f64_abs(x - f64_from(j == 3)) <= _AYATSURI_SQUARE)) { return 0; }
+        }
+    }
+    return 1;
+}
+
+# Takes the numbers of soorat's joint `j` at `from` for bone `id` of the rig. above: 16 f32 for it, or 0. An error code.
+fn _ayatsuri_take_joint(r: *AyatsuriRig, id, j, from, above): i64 {
+    var it: *AyatsuriLoaded = _ayatsuri_loaded_at(r, id);
+    var a = _ayatsuri_loaded_at(r, id);
+    var rest: *f64 = _ayatsuri_loaded_rest(r, id);
+    it.joint = j;
+    memcpy(a + offsetof(AyatsuriLoaded, raw), from, sizeof(SrJoint));
+    for (var k = 0; k < 10; k = k + 1) {             # soorat has them in the same order, one after the other
+        rest[k] = f32_to(load32(from + offsetof(SrJoint, translation) + 4 * k));
+    }
+    var long: f64 = rest[3] * rest[3] + rest[4] * rest[4] + rest[5] * rest[5] + rest[6] * rest[6];
+    if (!(long > 0.000000001 && long < 1000000000.0)) { return AYATSURI_ERR_TURN; }
+    for (var k = 0; k < 3; k = k + 1) {
+        if (_ayatsuri_near(rest[k]) == 0) { return AYATSURI_ERR_PLACE; }
+        if (!(f64_abs(rest[7 + k]) <= _AYATSURI_LARGEST)) { return AYATSURI_ERR_SIZE; }
+    }
+    var undo: *f64 = _ayatsuri_f64s(a + offsetof(AyatsuriLoaded, undo));
+    if (_ayatsuri_rows(from + offsetof(SrJoint, inverse_bind), undo) == 0) { return AYATSURI_ERR_PLACE; }
+    var on: *f64 = _ayatsuri_f64s(a + offsetof(AyatsuriLoaded, above));
+    for (var k = 0; k < 3; k = k + 1) { on[5 * k] = 1.0; }
+    if (above != 0) { if (_ayatsuri_rows(above, on) == 0) { return AYATSURI_ERR_PLACE; } }
+    return AYATSURI_ERR_NONE;
+}
+
+# Puts the `n` joints into an order in which a parent comes before its children, and leaves them in theirs if it does
+# already: order[i] is the joint that is bone i + 1, and bones[j] the bone that joint j is. How many of them have a
+# place, which is less than n when one has a parent that there isn't, or hangs on itself.
+fn _ayatsuri_order_joints(s: *SrSkeleton, n, order: *i64, bones: *i64): i64 {
+    var done = 0;
+    var more = 1;
+    for (var j = 0; j < n; j = j + 1) { bones[j] = 0; }
+    while (more == 1) {
+        more = 0;
+        for (var j = 0; j < n; j = j + 1) {
+            var it: *SrJoint = _ayatsuri_raw_joint(s, j);
+            if (bones[j] != 0 || it.parent >= n) { continue; }
+            if (it.parent >= 0) { if (bones[it.parent] == 0) { continue; } }
+            order[done] = j;
+            done = done + 1;
+            bones[j] = done;
+            more = 1;
+        }
+    }
+    return done;
+}
+
+# Makes the bones of the empty rig from soorat's skeleton. An error code, which the rig has as well.
+fn _ayatsuri_take_bones(r: *AyatsuriRig, s: *SrSkeleton, above): i64 {
+    var order: i64[AYATSURI_MOST_BONES];
+    var bones: i64[AYATSURI_MOST_BONES];
+    var stands: f64[1536];
+    var name: u8[32];
+    var n = s.joint_count;
+    if (n < 1) { return _ayatsuri_blame(r, AYATSURI_ERR_RIG, 0, 0); }
+    if (n > AYATSURI_MOST_BONES) { return _ayatsuri_blame(r, AYATSURI_ERR_COUNT, 0, 0); }
+    if (_ayatsuri_order_joints(s, n, &order, &bones) < n) { return _ayatsuri_blame(r, AYATSURI_ERR_PARENT, 0, 0); }
+    var all = fl_alloc(n * sizeof(AyatsuriLoaded));
+    if (all == 0) { return _ayatsuri_blame(r, AYATSURI_ERR_MEMORY, 0, 0); }
+    memset(all, 0, n * sizeof(AyatsuriLoaded));
+    for (var i = 1; i <= n; i = i + 1) {
+        var j = order[i - 1];
+        var it: *SrJoint = _ayatsuri_raw_joint(s, j);
+        var parent = 0;
+        var on = 0;
+        if (it.parent >= 0) { parent = bones[it.parent]; }
+        if (above != 0) { on = above + 64 * j; }
+        r.loaded = all;
+        var bad = _ayatsuri_take_joint(r, i, j, it, on);
+        r.loaded = 0;                                # until all are there, it is a rig that is being made
+        _ayatsuri_joint_name(j, &name);
+        if (bad != AYATSURI_ERR_NONE) { _ayatsuri_lose(r, bad, &name); }
+        # Where it begins at rest follows from all that it hangs on.
+        var mine: *f64 = _ayatsuri_f64s(&stands + 96 * (i - 1));
+        var record = all + (i - 1) * sizeof(AyatsuriLoaded);
+        if (bad == AYATSURI_ERR_NONE) {
+            var base: *f64 = _ayatsuri_f64s(record + offsetof(AyatsuriLoaded, above));
+            var own: f64[12];
+            if (parent != 0) { base = _ayatsuri_f64s(&stands + 96 * (parent - 1)); }
+            _ayatsuri_stands(_ayatsuri_f64s(record + offsetof(AyatsuriLoaded, rest)), &own);
+            _ayatsuri_join(base, &own, mine);
+            ayatsuri_bone(r, &name, parent, mine[3], mine[7], mine[11]);
+        }
+        if (r.error != AYATSURI_ERR_NONE) {
+            fl_free(all);
+            return r.error;
+        }
+    }
+    r.loaded = all;
+    for (var j = 0; j < n; j = j + 1) {
+        var it: *AyatsuriLoaded = _ayatsuri_loaded_at(r, j + 1);
+        it.bone = bones[j];
+    }
+    return AYATSURI_ERR_NONE;
+}
+
+# 1 when the `n` f32 at p are numbers.
+fn _ayatsuri_numbers(p, n): i64 {
+    for (var i = 0; i < n; i = i + 1) { if ((load32(p + 4 * i) & 0x7F800000) == 0x7F800000) { return 0; } }
+    return 1;
+}
+
+# What is wrong with the keys of a channel of a file, or AYATSURI_ERR_NONE: their times go up from 0 and never back, and
+# all that they say are numbers.
+fn _ayatsuri_channel_ok(h: *SrAnimationChannel): i64 {
+    var before: f64 = 0.0;
+    for (var i = 0; i < h.keyframe_count; i = i + 1) {
+        var k: *SrKeyframe = _ayatsuri_raw_key(h, i);
+        var time: f64 = f32_to(k.time);
+        if (!(time >= before && time <= _AYATSURI_LONGEST)) { return AYATSURI_ERR_TIME; }
+        before = time;
+        var fine = _ayatsuri_numbers(k.value, k.len);
+        if (k.in_tangent != 0) { fine = fine & _ayatsuri_numbers(k.in_tangent, k.len); }
+        if (k.out_tangent != 0) { fine = fine & _ayatsuri_numbers(k.out_tangent, k.len); }
+        if (fine == 0) { return AYATSURI_ERR_KEY; }
+    }
+    return AYATSURI_ERR_NONE;
+}
+
+# A copy of the `n` bytes at `name` as a text, or of "unnamed" when they are none: to free with fl_free, or 0 when
+# memory is refused.
+fn _ayatsuri_take_name(name, n): i64 {
+    var p = 0;
+    if (name != 0 && n > 0) {
+        p = fl_alloc(n + 1);
+        if (p == 0) { return 0; }
+        memcpy(p, name, n);
+        store8(p + n, 0);
+        if (_ayatsuri_utf8(p) == 1) { return p; }
+        fl_free(p);
+    }
+    return _ayatsuri_copy_text("unnamed");
+}
+
+# Makes a movement of the rig from soorat's clip at `from`. Its channels stay the file's. An error code, which the rig
+# has as well.
+fn _ayatsuri_take_clip(r: *AyatsuriRig, from: *SrAnimationClip): i64 {
+    var c: *AyatsuriClip = _ayatsuri_clip_room();
+    if (c == 0) { return _ayatsuri_blame(r, AYATSURI_ERR_MEMORY, 0, 0); }
+    c.name = _ayatsuri_take_name(from.name, from.name_len);
+    var at = 0;
+    if (c.name != 0) { at = _ayatsuri_buf_add(_ayatsuri_clips(r), 1, 8); }
+    if (at == 0) {
+        if (c.name != 0) { fl_free(c.name); }
+        fl_free(c);
+        return _ayatsuri_blame(r, AYATSURI_ERR_MEMORY, 0, 0);
+    }
+    store64(at, c);
+    c.rig = r;
+    c.loaded = 1;
+    c.channels = from.channels;
+    c.count = from.channel_count;
+    c.bones = ayatsuri_bones(r);
+    c.ready = 1;
+    memcpy(_ayatsuri_record(c), from, sizeof(SrAnimationClip));
+    c.clip.name = c.name;
+    c.clip.name_len = strlen(c.name);
+    c.length = f32_to(from.duration);                # a pose in a single key lasts as long as a movement has to
+    if (!(c.length >= 0.0 && c.length <= _AYATSURI_LONGEST)) {
+        return _ayatsuri_blame(r, AYATSURI_ERR_LENGTH, c.name, 0);
+    }
+    if (c.length < _AYATSURI_SHORTEST) { c.length = f32_to(f32_from(_AYATSURI_SHORTEST)); }
+    for (var i = 0; i < c.count; i = i + 1) {
+        var h: *SrAnimationChannel = _ayatsuri_channel_at(c, i);
+        var id = _ayatsuri_bone_of(r, h.joint_index);
+        var bad = _ayatsuri_channel_ok(h);
+        if (bad != AYATSURI_ERR_NONE) { return _ayatsuri_blame(r, bad, c.name, id); }
+    }
+    return AYATSURI_ERR_NONE;
+}
+
+# soorat's record in a movement.
+fn _ayatsuri_record(c: *AyatsuriClip): i64 { var a = c; return a + offsetof(AyatsuriClip, clip); }
+
+# Makes `r` a rig of soorat's skeleton `s`, which has 128 joints at most, with the `n` movements at `clips`,
+# SrAnimationClips one after the other: what soorat's loader gives for a file. `above` has a matrix of 16 f32 for every
+# joint, where what it all hangs on stands, as SrGltfModel.above does, or is 0. Call it on a new record, in the place of
+# ayatsuri_init.
+#
+# Movement i of the file, from 0, is number i + 1 of the rig, also when several have the same name. ayatsuri_mark,
+# ayatsuri_lead and movements of one's own are for a rig like this as for any other; a key then says what comes to rest.
+# What soorat has loaded has to stay as long as the rig. An error code, which the rig keeps.
+fn ayatsuri_from_soorat(r: *AyatsuriRig, s: *SrSkeleton, above, clips, n): i64 {
+    ayatsuri_init(r);
+    if (s == 0 || n < 0 || (n > 0 && clips == 0)) { return _ayatsuri_blame(r, AYATSURI_ERR_RIG, 0, 0); }
+    var bad = _ayatsuri_take_bones(r, s, above);
+    for (var i = 0; i < n && bad == AYATSURI_ERR_NONE; i = i + 1) {
+        bad = _ayatsuri_take_clip(r, clips + i * sizeof(SrAnimationClip));
+    }
+    return bad;
+}

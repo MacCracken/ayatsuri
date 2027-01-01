@@ -49,3 +49,4 @@ Decisions about ayatsuri — what we chose, the context, and the consequences we
 | [0026](0026-programs-and-lists.md) | A rig is written as a program, or made in a window as a list | D4 |
 | [0027](0027-taking-back-is-putting-back.md) | Taking back is putting back what was laid aside | M6 |
 | [0028](0028-a-handle-leaves-keys.md) | A handle leaves keys, and nothing else | M6 |
+| [0029](0029-a-rig-from-a-file-keeps-its-numbers.md) | A rig from a file keeps the file's numbers | M7 |

@@ -33,10 +33,10 @@ struct AyatsuriTrack { bone; part; keys: AyatsuriBuf; times; values; count; mode
 
 # length: in seconds, exact in f32. ease: that of the keys to come. ready: 1 while what soorat plays is up to date, for
 # `bones` bones. channels: soorat's channels, `count` of them, and clip: its record of the movement. marks and lead: see
-# src/mark.cyr.
+# src/mark.cyr. loaded: 1 for a movement from a file: it has no tracks, and the channels are the file's (src/from.cyr).
 struct AyatsuriClip {
     rig: *AyatsuriRig; name; length: f64; ease; tracks: AyatsuriBuf;
-    ready; bones; channels; count; clip: SrAnimationClip; marks: AyatsuriBuf; lead: f64[4];
+    ready; bones; channels; count; clip: SrAnimationClip; marks: AyatsuriBuf; lead: f64[4]; loaded;
 }
 
 const _AYATSURI_LONGEST = 100000.0;                  # seconds: more than a day
@@ -146,6 +146,7 @@ fn ayatsuri_clip(r: *AyatsuriRig, name: cstring, seconds: f64): *AyatsuriClip {
 
 # Frees what soorat plays of the movement, if there is something.
 fn _ayatsuri_unready(c: *AyatsuriClip): i64 {
+    if (c.loaded == 1) { return 0; }                 # that belongs to the file, and nobody changes it
     var b: *AyatsuriBuf = _ayatsuri_tracks(c);
     for (var i = 0; i < b.len; i = i + 1) {
         var t: *AyatsuriTrack = _ayatsuri_track_at(c, i);
@@ -285,6 +286,7 @@ fn _ayatsuri_key_ok(c: *AyatsuriClip, id): i64 {
     if (c == 0) { return AYATSURI_ERR_RIG; }
     var r: *AyatsuriRig = c.rig;
     if (r.error != AYATSURI_ERR_NONE) { return r.error; }
+    if (c.loaded == 1) { return _ayatsuri_blame(r, AYATSURI_ERR_LOADED, c.name, 0); }
     if (id < 1 || id > ayatsuri_bones(r)) { return _ayatsuri_blame(r, AYATSURI_ERR_BONE, c.name, 0); }
     return AYATSURI_ERR_NONE;
 }
@@ -370,7 +372,9 @@ fn ayatsuri_key_pose(c: *AyatsuriClip, seconds: f64, p: *AyatsuriPose): i64 {
     var from: *AyatsuriRig = p.rig;
     if (from != c.rig || _ayatsuri_fits(p) == 0) { return _ayatsuri_blame(c.rig, AYATSURI_ERR_RIG, c.name, 0); }
     for (var id = 1; id <= ayatsuri_bones(from) && bad == AYATSURI_ERR_NONE; id = id + 1) {
-        var a: *AyatsuriChange = _ayatsuri_change_at(p, id);
+        var here: AyatsuriChange;
+        var a: *AyatsuriChange = &here;
+        _ayatsuri_beyond(from, id, _ayatsuri_change_at(p, id), a);
         bad = ayatsuri_key_move(c, id, seconds, a.vx, a.vy, a.vz);
         if (bad == AYATSURI_ERR_NONE) {
             bad = _ayatsuri_key_add(c, id, seconds, AYATSURI_TURN, _ayatsuri_f64s(_ayatsuri_turn_at(a)));

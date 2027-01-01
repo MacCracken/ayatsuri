@@ -133,7 +133,7 @@ ayatsuri_over(&p, &wave, arm, 1.0);                                   # and its 
 
 ![A person in twelve moments: walking, running, waving while running, and standing](docs/images/person.png)
 
-A fade plays only the new movement, and goes on at first as the figure was moving. Marks tell when a foot comes down. After a million ticks the time is exact, and a million strides are a million strides. See [several movements in a game](docs/guides/mixing.md) and [stroll.cyr](docs/examples/stroll.cyr).
+A fade plays only the new movement, and goes on at first as the figure was moving. Marks tell when a foot comes down. After a million ticks the time is exact, and a million strides are a million strides. See [several movements in a game](docs/guides/mixing.md) and [stroll.cyr](docs/examples/stroll.cyr). A figure that the game loads from a glTF file goes the same way ([figures from files](docs/guides/figures-from-files.md)).
 
 ## What it promises
 

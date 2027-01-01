@@ -29,6 +29,19 @@ fn _ayatsuri_settled(q, out): i64 {
 # The value of key `i` of the track as f32: 3 or 4 of them at `out`. `last` is the value before it, or 0: a turn is
 # written with the signs for which the way from there is the shorter one.
 fn _ayatsuri_value(c: *AyatsuriClip, t: *AyatsuriTrack, k: *AyatsuriKey, last, out): i64 {
+    var r: *AyatsuriRig = c.rig;
+    var all: AyatsuriKey;
+    if (r.loaded != 0) {                             # a key says what comes to rest, and soorat takes all of it
+        var rest: *f64 = _ayatsuri_loaded_rest(r, t.bone);
+        var v: *f64 = _ayatsuri_f64s(_ayatsuri_key_numbers(&all));
+        memcpy(&all, k, sizeof(AyatsuriKey));
+        for (var i = 0; i < 3; i = i + 1) {
+            if (t.part == AYATSURI_MOVE) { v[i] = rest[i] + v[i]; }
+            if (t.part == AYATSURI_SIZE) { v[i] = rest[7 + i] * v[i]; }
+        }
+        if (t.part == AYATSURI_TURN) { _ayatsuri_then(rest + 3, v, v); }
+        k = &all;
+    }
     if (t.part == AYATSURI_SIZE) { return _ayatsuri_put(out, k.x, k.y, k.z); }
     if (t.part == AYATSURI_MOVE) {                   # the way from the parent, as in src/joint.cyr
         var way: f64[3];
@@ -174,7 +187,7 @@ fn _ayatsuri_ready(c: *AyatsuriClip): i64 {
             if (t.part == AYATSURI_TURN) { wide = 4; }
             var values = t.count;
             if (t.mode == SR_INTERPOLATION_CUBICSPLINE) { values = 3 * t.count; }
-            h.joint_index = t.bone - 1;
+            h.joint_index = _ayatsuri_joint_of(r, t.bone);
             h.property = t.part;
             ok = sr_build_keyframes(h, t.times, t.count, t.values, values, wide, t.mode, fl_allocator());
         }
@@ -203,7 +216,8 @@ fn ayatsuri_clip_for_soorat(c: *AyatsuriClip): *SrAnimationClip {
     return a + offsetof(AyatsuriClip, clip);
 }
 
-# What soorat gives for a channel at a time, an f32's bits: 4 f32 at `out`, of which a way or a size takes 3.
+# What soorat gives for a channel at a time, an f32's bits: 4 f32 at `out`, of which a way or a size takes 3. Returns
+# how many it gave, which for a file can be too few.
 fn _ayatsuri_ask(h: *SrAnimationChannel, time, out): i64 {
     var turns = h.property == SR_ANIMATION_PROPERTY_ROTATION;
     if (h.interpolation == SR_INTERPOLATION_CUBICSPLINE) {
@@ -226,16 +240,18 @@ fn ayatsuri_at(c: *AyatsuriClip, seconds: f64, p: *AyatsuriPose): i64 {
     ayatsuri_rest(p);
     for (var i = 0; i < c.count; i = i + 1) {
         var h: *SrAnimationChannel = _ayatsuri_channel_at(c, i);
-        var a: *AyatsuriChange = _ayatsuri_change_at(p, h.joint_index + 1);
+        var id = _ayatsuri_bone_of(mine, h.joint_index);
+        if (id == 0) { continue; }                   # a file can move what this skeleton doesn't have
+        var a: *AyatsuriChange = _ayatsuri_change_at(p, id);
         var v: u8[16];
         var turns = h.property == SR_ANIMATION_PROPERTY_ROTATION;
-        _ayatsuri_ask(h, time, &v);
+        if (_ayatsuri_ask(h, time, &v) < 3 + turns) { continue; }
         var x: f64 = f32_to(load32(&v));
         var y: f64 = f32_to(load32(&v + 4));
         var z: f64 = f32_to(load32(&v + 8));
         if (h.property == SR_ANIMATION_PROPERTY_TRANSLATION) {
             var way: f64[3];                         # a difference of two f32 of about the same size is exact in f64
-            _ayatsuri_way(mine, h.joint_index + 1, &way);
+            _ayatsuri_way(mine, id, &way);
             a.vx = x - way[0];
             a.vy = y - way[1];
             a.vz = z - way[2];

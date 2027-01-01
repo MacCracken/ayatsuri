@@ -1,0 +1,131 @@
+# loaded.cyr — skeletons with movements as soorat's loader gives them for a file, at random: bones in any order that are
+# turned and sized at rest, bound in any pose, on something that is no bone, and keys of all three kinds. What is made
+# here stays until the program ends, as what soorat loads stays until the file goes.
+
+# A file: soorat's skeleton, a matrix for each joint of where what it hangs on stands, and `many` movements at `clips`.
+struct Loaded { s: SrSkeleton; above; clips; many; }
+
+# The file's joint `j`, from 0.
+fn joint_of(f: *Loaded, j): *SrJoint { return f.s.joints + j * sizeof(SrJoint); }
+
+# The file's movement `i`, from 0.
+fn clip_of(f: *Loaded, i): *SrAnimationClip { return f.clips + i * sizeof(SrAnimationClip); }
+
+# Channel `k` of a movement of soorat's, from 0.
+fn channel_of(c: *SrAnimationClip, k): *SrAnimationChannel { return c.channels + k * sizeof(SrAnimationChannel); }
+
+# The skeleton in the record.
+fn skeleton_of(f: *Loaded): *SrSkeleton { var a = f; return a + offsetof(Loaded, s); }
+
+# Stores a turn that is as long as 1, as nearly as 4 f32 are, at p.
+fn some_turn(p) {
+    var q: f64[4];
+    var square: f64 = 0.0;
+    while (square < 0.01) {
+        square = 0.0;
+        for (var k = 0; k < 4; k = k + 1) {
+            q[k] = within(1.0);
+            square = square + q[k] * q[k];
+        }
+    }
+    for (var k = 0; k < 4; k = k + 1) { store32(p + 4 * k, f32_from(q[k] / f64_sqrt(square))); }
+    return 0;
+}
+
+# Stores three f32 at p, each `most` from `middle` at most.
+fn some_ways(p, middle: f64, most: f64) {
+    for (var k = 0; k < 3; k = k + 1) { store32(p + 4 * k, f32_from(middle + within(most))); }
+    return 0;
+}
+
+# Stores a matrix by columns at p: any turn, size and slant, and a place.
+fn some_matrix(p) {
+    for (var k = 0; k < 16; k = k + 1) {
+        var x: f64 = within(1.5);
+        if (k % 4 == 3) { x = f64_from(k == 15); }
+        store32(p + 4 * k, f32_from(x));
+    }
+    return 0;
+}
+
+# Makes the skeleton of the file, of `n` joints in any order. plain: 1 when no bone has a size of its own at rest.
+fn some_skeleton(f: *Loaded, n, plain) {
+    memset(f, 0, sizeof(Loaded));
+    f.s.joints = alloc(n * sizeof(SrJoint));
+    f.s.joint_count = n;
+    f.above = alloc(64 * n);
+    var number: i64[128];                            # of the joint that is made as the i-th
+    for (var i = 0; i < n; i = i + 1) {
+        var k = below(i + 1);
+        number[i] = number[k];
+        number[k] = i;
+    }
+    for (var i = 0; i < n; i = i + 1) {
+        var j: *SrJoint = joint_of(f, number[i]);
+        var at = j;
+        SrJoint_default(j);
+        j.parent = -1;
+        if (i > 0 && below(8) != 0) { j.parent = number[below(i)]; }
+        some_matrix(at + offsetof(SrJoint, inverse_bind));
+        some_ways(at + offsetof(SrJoint, translation), 0.0, 0.7);
+        some_turn(at + offsetof(SrJoint, rotation));
+        some_matrix(f.above + 64 * number[i]);       # the same for all that hang on one root
+        if (j.parent >= 0) { memcpy(f.above + 64 * number[i], f.above + 64 * j.parent, 64); }
+        if (plain == 1 || below(3) != 0) { continue; }
+        some_ways(at + offsetof(SrJoint, scale), 1.0, 0.6);
+        if (below(4) == 0) { store32(at + offsetof(SrJoint, scale), f32_from(-1.0)); }                   # a mirror
+    }
+    return 0;
+}
+
+# Gives the file room for `many` movements.
+fn some_clips(f: *Loaded, many) {
+    f.clips = alloc(many * sizeof(SrAnimationClip) + 8);
+    memset(f.clips, 0, many * sizeof(SrAnimationClip) + 8);
+    f.many = many;
+    return 0;
+}
+
+# Gives the channel `h` of the file `n` keys at the times `times`, 4 f32 or 3 a value, which are in `values`.
+fn keys_of(h: *SrAnimationChannel, joint, property, mode, times, n, values, wide) {
+    h.joint_index = joint;
+    h.property = property;
+    var many = n;
+    if (mode == SR_INTERPOLATION_CUBICSPLINE) { many = 3 * n; }
+    return sr_build_keyframes(h, times, n, values, many, wide, mode, default_alloc());
+}
+
+# Makes movement `i` of the file, which takes `seconds`, with `channels` channels at random, of joints that there mostly
+# are.
+fn some_clip(f: *Loaded, i, name: cstring, seconds: f64, channels) {
+    var c: *SrAnimationClip = clip_of(f, i);
+    c.name = name;
+    c.name_len = strlen(name);
+    c.duration = f32_from(seconds);
+    c.channel_count = channels;
+    c.channels = alloc(channels * sizeof(SrAnimationChannel) + 8);
+    memset(c.channels, 0, channels * sizeof(SrAnimationChannel) + 8);
+    for (var k = 0; k < channels; k = k + 1) {
+        var property = below(3);
+        var wide = 3 + (property == SR_ANIMATION_PROPERTY_ROTATION);
+        var n = 1 + below(6);
+        var times = alloc(4 * n);
+        var values = alloc(12 * wide * n);
+        for (var j = 0; j < n; j = j + 1) {
+            store32(times + 4 * j, f32_from(seconds * f64_from(j + 1) / f64_from(n)));
+        }
+        if (below(2) == 0) { store32(times, 0); }
+        for (var j = 0; j < 3 * n; j = j + 1) {
+            if (wide == 4) { some_turn(values + 16 * j); }
+            else { some_ways(values + 12 * j, 0.9, 0.8); }
+        }
+        var mode = below(3);
+        keys_of(channel_of(c, k), below(f.s.joint_count + (below(9) == 0)), property, mode, times, n, values, wide);
+    }
+    return 0;
+}
+
+# Makes `r` a rig of the file. An error code.
+fn rig_of(r: *AyatsuriRig, f: *Loaded): i64 {
+    return ayatsuri_from_soorat(r, skeleton_of(f), f.above, f.clips, f.many);
+}

@@ -1,0 +1,77 @@
+# refuse.tcyr — the second bundle needs bones with the directions of the model. A rig from a file it refuses, whatever
+# it is asked to do with it, and nothing of the rig has changed then. What it can do, other names and fewer movements,
+# it does.
+
+include "tests/model.cyr"
+include "tests/loaded.cyr"
+
+# The file, and a rig of it without an error.
+fn anew(r: *AyatsuriRig, f: *Loaded) {
+    ayatsuri_drop(r);
+    return rig_of(r, f);
+}
+
+# Runs the suite.
+fn main() {
+    begin();
+    var f: Loaded;
+    var r: AyatsuriRig;
+    var m: KatachiMesh;
+    var s: AyatsuriSkin;
+    var l: AyatsuriLimb;
+    var e: AyatsuriEdits;
+    var p: AyatsuriPose;
+    var no = AYATSURI_ERR_LOADED;
+    ayatsuri_init(&r);
+    some_skeleton(&f, 5, 1);
+    for (var j = 0; j < 5; j = j + 1) {
+        var it: *SrJoint = joint_of(&f, j);
+        it.parent = j - 1;
+    }
+    some_clips(&f, 2);
+    some_clip(&f, 0, "one", 1.0, 6);
+    some_clip(&f, 1, "other", 1.0, 6);
+
+    test_group("a rig from a file, in the bundle for making");
+    assert_eq(anew(&r, &f), AYATSURI_ERR_NONE, "is a rig");
+    katachi_init(&m);
+    katachi_box(&m, "box", 1.0, 1.0, 1.0);
+    assert_eq(ayatsuri_skin(&s, &r, &m), no, "no surface of katachi's is bound to it");
+    ayatsuri_skin_drop(&s);
+    katachi_drop(&m);
+    assert_eq(ayatsuri_edits(&e, &r, 0), no, "no window changes it");
+    ayatsuri_edits_drop(&e);
+    assert_eq(ayatsuri_error(&r), AYATSURI_ERR_NONE, "and it is as it was");
+    assert_eq(ayatsuri_limb(&l, &r, 1, 3, 0.0, 0.0, 1.0), no, "a limb of it doesn't reach");
+    anew(&r, &f);
+    ayatsuri_pose(&p, &r);
+    assert_eq(ayatsuri_level(&p, 3), no, "no bone is made level");
+    ayatsuri_pose_drop(&p);
+    assert_eq(ayatsuri_bone_to(&r, 2, 0.0, 0.0, 0.0), no, "a bone doesn't go to another place,");
+    anew(&r, &f);
+    assert_eq(ayatsuri_bone_hang(&r, 0, 3, 1), no, "isn't hung on another,");
+    anew(&r, &f);
+    assert_eq(ayatsuri_bone_remove(&r, 0, 2), no, "and isn't taken out");
+    anew(&r, &f);
+    var c: *AyatsuriClip = ayatsuri_clip_at(&r, 1);
+    assert_eq(ayatsuri_clip_lasts(c, 2.0), no, "a movement of the file keeps its length,");
+    anew(&r, &f);
+    c = ayatsuri_clip_at(&r, 1);
+    assert_eq(ayatsuri_key_set(c, 1, 0.5, AYATSURI_MOVE, 0.0, 0.0, 0.0, 0.0, AYATSURI_EVEN), no, "and its keys");
+    anew(&r, &f);
+    c = ayatsuri_clip_at(&r, 1);
+    assert_eq(ayatsuri_keys(c, 1, AYATSURI_TURN), 0, "which can't be read here");
+
+    test_group("what it does with one");
+    assert_eq(ayatsuri_bone_rename(&r, 2, "knee"), AYATSURI_ERR_NONE, "another name for a bone,");
+    assert_eq(ayatsuri_clip_rename(c, "jump"), AYATSURI_ERR_NONE, "and one for a movement,");
+    var record: *SrAnimationClip = ayatsuri_clip_for_soorat(c);
+    assert(streq(record.name, "jump") == 1 && record.name_len == 4, "which soorat's record has, too");
+    assert_eq(ayatsuri_clip_remove(ayatsuri_clip_at(&r, 2)), AYATSURI_ERR_NONE, "a movement goes,");
+    assert_eq(ayatsuri_clips(&r), 1, "and one is left");
+    ayatsuri_drop(&r);
+    return verdict();
+}
+
+var r = main();
+sys_exit_group(r);

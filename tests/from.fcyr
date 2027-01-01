@@ -1,0 +1,136 @@
+# from.fcyr — rigs from files that mostly are some and sometimes aren't: numbers that are none, parents that there
+# aren't or that hang on their children, keys out of order, and memory that is refused. Each is a rig that plays as
+# soorat does and mixes, or it is refused, with an error, and gives back what it took.
+
+include "src/lib.cyr"
+include "tests/tell.cyr"
+include "tests/loaded.cyr"
+
+var ours: u8[14336];
+var theirs: u8[14336];
+var refused: i64[64];
+
+# Says what went wrong: 1.
+fn broken(what: cstring): i64 {
+    print("fuzz: ", 6);
+    println(what);
+    return 1;
+}
+
+# Puts some number that is mostly wrong somewhere into the file.
+fn spoil(f: *Loaded) {
+    var n = f.s.joint_count;
+    if (n == 0) { return 0; }
+    var j: *SrJoint = joint_of(f, below(n));
+    var at = j;
+    var c: *SrAnimationClip = clip_of(f, below(f.many));
+    var k = below(8);
+    if (k == 0) { j.parent = below(n + 4) - 2; }
+    if (k == 1) { store32(at + 8 + 4 * below(26), f32_from(odd())); }
+    if (k == 2) { store32(f.above + 64 * below(n) + 4 * below(16), f32_from(odd())); }
+    if (k == 3) { c.duration = f32_from(odd()); }
+    if (k == 4) { c.name_len = below(3); }
+    if (k == 5) { f.s.joint_count = below(n + 1); }
+    if (c.channel_count == 0 || k < 6) { return 0; }
+    var h: *SrAnimationChannel = channel_of(c, below(c.channel_count));
+    var key = h.keyframes + 40 * below(h.keyframe_count);
+    if (k == 6) { store32(key, f32_from(odd())); }
+    if (k == 7) { store32(load64(key + 8) + 4 * below(3), f32_from(odd())); }
+    return 0;
+}
+
+# 1 when all numbers of the `n` joints at p are some.
+fn numbers(p, n): i64 {
+    for (var i = 0; i < n * sizeof(SrJoint); i = i + 4) {
+        if (i % sizeof(SrJoint) < 8) { continue; }   # the parent
+        if ((load32(p + i) & 0x7F800000) == 0x7F800000) { return 0; }
+    }
+    return 1;
+}
+
+# 1 when the 4 f32 at p are a turn as long as 1. A file may have no others, and here they are made so, which soorat
+# doesn't do.
+fn turn(p): i64 {
+    var square: f64 = 0.0;
+    for (var k = 0; k < 16; k = k + 4) { square = square + f32_to(load32(p + k)) * f32_to(load32(p + k)); }
+    return f64_abs(square - 1.0) < 0.0000004;
+}
+
+# What a rig that was taken does, against soorat's player. 0 when all is well.
+fn plays(r: *AyatsuriRig, f: *Loaded): i64 {
+    var p: AyatsuriPose;
+    var q: AyatsuriPose;
+    var g: AyatsuriPlay;
+    var n = f.s.joint_count;
+    var bad = ayatsuri_pose(&p, r) + ayatsuri_pose(&q, r) + ayatsuri_play(&g, r);
+    for (var i = 0; i < 6 && bad == 0; i = i + 1) {
+        var c: *AyatsuriClip = ayatsuri_clip_at(r, 1 + below(f.many));
+        var when: f64 = ayatsuri_clip_length(c) * f64_abs(within(0.99));
+        var s: SrSkeleton;
+        memcpy(&theirs, f.s.joints, n * sizeof(SrJoint));
+        s.joints = &theirs;
+        s.joint_count = n;
+        if (f32_to(c.clip.duration) < 0.001) { when = 0.0; }             # soorat begins again at once
+        SrAnimationClip_sample(ayatsuri_clip_for_soorat(c), &s, f32_from(when) & 0xFFFFFFFF);
+        bad = bad + ayatsuri_at(c, when, &p) + ayatsuri_joints(&p, &ours);
+        if (numbers(&theirs, n) == 0) { continue; }
+        for (var k = 0; k < n * sizeof(SrJoint); k = k + 4) {
+            if (k % sizeof(SrJoint) == offsetof(SrJoint, rotation) && turn(&theirs + k) == 0) { k = k + 12; continue; }
+            if (steps32(load32(&ours + k) & 0xFFFFFFFF, load32(&theirs + k) & 0xFFFFFFFF) != 0) { bad = bad + 1; }
+        }
+    }
+    if (bad != 0) { return broken("it plays otherwise than soorat"); }
+    for (var i = 0; i < 20; i = i + 1) {
+        if (below(4) == 0) { bad = bad + ayatsuri_go(&g, ayatsuri_clip_at(r, 1 + below(f.many)), 0.2); }
+        bad = bad + ayatsuri_ticks(&g, 1, 60) + ayatsuri_show(&g, &q) + ayatsuri_over(&p, &q, 1 + below(n), 0.5);
+        bad = bad + ayatsuri_joints(&p, &ours);
+    }
+    if (bad != 0) { return broken("a call is refused that shouldn't be"); }
+    ayatsuri_add(&p, &q, 0, 0.5);                    # a bone without a size refuses it
+    ayatsuri_play_drop(&g);
+    ayatsuri_pose_drop(&p);
+    ayatsuri_pose_drop(&q);
+    return 0;
+}
+
+# 6,000 files, half of them spoiled.
+fn main() {
+    alloc_init();
+    fl_poison_enable();
+    var taken = 0;
+    for (var round = 0; round < 6000; round = round + 1) {
+        var al = default_alloc();
+        var f: Loaded;
+        var r: AyatsuriRig;
+        some_skeleton(&f, 1 + below(12), 0);
+        some_clips(&f, 2);
+        some_clip(&f, 0, "one", 0.8, below(12));
+        some_clip(&f, 1, "other", 1.7, below(12));
+        if (below(2) == 0) { for (var i = below(3); i >= 0; i = i - 1) { spoil(&f); } }
+        var held = fl_live_count();
+        if (below(5) == 0) { fl_fail_after(below(30)); }
+        var bad = rig_of(&r, &f);
+        fl_fail_after(-1);
+        if (bad != ayatsuri_error(&r)) { return broken("the rig has another error"); }
+        refused[bad] = refused[bad] + 1;
+        if (bad == AYATSURI_ERR_NONE) {
+            taken = taken + 1;
+            if (plays(&r, &f) != 0) { return 1; }
+        }
+        ayatsuri_drop(&r);
+        if (fl_live_count() != held) { return broken("something is still allocated"); }
+    }
+    if (fl_poison_violations() != 0) { return broken("a write outside of a block"); }
+    var kinds = 0;
+    for (var i = 1; i < 64; i = i + 1) { kinds = kinds + (refused[i] > 0); }
+    if (taken < 2000 || kinds < 8) { return broken("the numbers aren't what they should be"); }
+    print("fuzz: ", 6);
+    fmt_int(taken);
+    print(" files of 6000 are rigs, the others refused for ", 48);
+    fmt_int(kinds);
+    println(" reasons");
+    return 0;
+}
+
+var r = main();
+sys_exit_group(r);

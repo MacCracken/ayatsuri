@@ -77,6 +77,7 @@ fn ayatsuri_skin(s: *AyatsuriSkin, r: *AyatsuriRig, m): i64 {
     s.mesh = m;
     s.error_vertex = -1;
     if (r.error != AYATSURI_ERR_NONE || ayatsuri_bones(r) == 0) { return _ayatsuri_slip(s, AYATSURI_ERR_RIG, 0, -1); }
+    if (r.loaded != 0) { return _ayatsuri_slip(s, AYATSURI_ERR_LOADED, 0, -1); }
     if (katachi_error(m) != 0 || katachi_vertices(m) == 0) { return _ayatsuri_slip(s, AYATSURI_ERR_MESH, 0, -1); }
     if (_ayatsuri_buf_add(_ayatsuri_stills(s), katachi_vertices(m), 24) == 0
       || _ayatsuri_buf_add(_ayatsuri_holds(s), katachi_vertices(m), sizeof(AyatsuriHold)) == 0) {

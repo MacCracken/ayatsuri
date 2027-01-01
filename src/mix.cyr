@@ -336,14 +336,16 @@ fn ayatsuri_add(p: *AyatsuriPose, q: *AyatsuriPose, bone, weight: f64): i64 {
     for (var turn = 0; turn < 2; turn = turn + 1) {  # first whether all of it can be, and then it is done
         for (var id = 1; id <= ayatsuri_bones(p.rig); id = id + 1) {
             if (load8(&part + id - 1) == 0) { continue; }
-            var bad = _ayatsuri_add_bone(_ayatsuri_change_at(p, id), _ayatsuri_change_at(q, id), weight, turn);
+            var more: AyatsuriChange;
+            _ayatsuri_beyond(p.rig, id, _ayatsuri_change_at(q, id), &more);
+            var bad = _ayatsuri_add_bone(_ayatsuri_change_at(p, id), &more, weight, turn);
             if (bad != AYATSURI_ERR_NONE) { return _ayatsuri_refuse(p, bad, id); }
         }
     }
     return AYATSURI_ERR_NONE;
 }
 
-# Puts `weight` times the change b on top of the change a, when `now` is 1. An error code when that can't be.
+# Puts `weight` times the change b from rest on top of the change a, when `now` is 1. An error code when that can't be.
 fn _ayatsuri_add_bone(a: *AyatsuriChange, b: *AyatsuriChange, weight: f64, now): i64 {
     var x: *f64 = _ayatsuri_f64s(a);                 # the way, the turn and the size
     var y: *f64 = _ayatsuri_f64s(b);
@@ -352,8 +354,9 @@ fn _ayatsuri_add_bone(a: *AyatsuriChange, b: *AyatsuriChange, weight: f64, now):
     for (var k = 0; k < 3; k = k + 1) {
         v[k] = x[k] + weight * y[k] + 0.0;
         s[k] = x[7 + k];
-        if (y[7 + k] != 1.0) { s[k] = s[k] * ganita_f64_pow_cr(y[7 + k], weight); }
         if (_ayatsuri_near(v[k]) == 0) { return AYATSURI_ERR_PLACE; }
+        if (y[7 + k] == 1.0) { continue; }           # in a file a bone may have no size, or be a mirror
+        s[k] = s[k] * ganita_f64_pow_cr(y[7 + k], weight);
         if (_ayatsuri_sized(s[k]) == 0) { return AYATSURI_ERR_SIZE; }
     }
     if (now == 0) { return AYATSURI_ERR_NONE; }

@@ -6,6 +6,9 @@
 #
 # With P the place of a bone at rest, S, T and V its size, turn and way, a point x of the model that follows the bone
 # goes to the place where the parent takes P + V + T S (x - P). The parent does the same with that.
+#
+# In a rig from a file (src/from.cyr) bones can have a size and a turn at rest. There a pose holds all of them, and all
+# of the way from the parent, as the file has them: so what soorat plays goes through a pose bit for bit.
 
 struct AyatsuriChange { vx: f64; vy: f64; vz: f64; qx: f64; qy: f64; qz: f64; qw: f64; sx: f64; sy: f64; sz: f64; }
 
@@ -64,16 +67,45 @@ fn _ayatsuri_why(p: *AyatsuriPose): i64 {
     return AYATSURI_ERR_BONE;
 }
 
+# What a pose holds of bone `id` at rest, at `out`.
+fn _ayatsuri_resting(r: *AyatsuriRig, id, out: *AyatsuriChange): i64 {
+    if (r.loaded != 0) { return memcpy(out, _ayatsuri_loaded_rest(r, id), sizeof(AyatsuriChange)); }
+    memset(out, 0, sizeof(AyatsuriChange));
+    out.qw = 1.0;
+    out.sx = 1.0;
+    out.sy = 1.0;
+    out.sz = 1.0;
+    return 0;
+}
+
+# What the change `c` of bone `id` is beyond rest: a way, a turn that comes after that at rest, and how many times as
+# large. At `out`, which isn't c.
+fn _ayatsuri_beyond(r: *AyatsuriRig, id, c: *AyatsuriChange, out: *AyatsuriChange): i64 {
+    memcpy(out, c, sizeof(AyatsuriChange));
+    if (r.loaded == 0) { return 0; }
+    var rest: *f64 = _ayatsuri_loaded_rest(r, id);
+    var x: *f64 = _ayatsuri_f64s(out);
+    for (var k = 0; k < 3; k = k + 1) {
+        x[k] = x[k] - rest[k];
+        if (x[7 + k] == rest[7 + k]) { x[7 + k] = 1.0; }
+        else { x[7 + k] = x[7 + k] / rest[7 + k]; }
+    }
+    if (memeq(x + 3, rest + 3, 32) == 1) {
+        memset(x + 3, 0, 24);
+        x[6] = 1.0;
+        return 0;
+    }
+    var back: f64[4];
+    _ayatsuri_back(rest + 3, &back);
+    return _ayatsuri_then(&back, x + 3, x + 3);
+}
+
 # Puts every bone back to rest, and forgets the error.
 fn ayatsuri_rest(p: *AyatsuriPose): i64 {
     var b: *AyatsuriBuf = _ayatsuri_changes(p);
     for (var id = 1; id <= b.len; id = id + 1) {
         var c: *AyatsuriChange = _ayatsuri_change_at(p, id);
-        memset(c, 0, sizeof(AyatsuriChange));
-        c.qw = 1.0;
-        c.sx = 1.0;
-        c.sy = 1.0;
-        c.sz = 1.0;
+        _ayatsuri_resting(p.rig, id, c);
     }
     p.error = AYATSURI_ERR_NONE;
     p.error_bone = 0;
@@ -197,6 +229,66 @@ fn _ayatsuri_join(a: *f64, b: *f64, out: *f64): i64 {
     return 0;
 }
 
+# How a bone of a rig from a file stands on what it hangs on, by the way, the turn and the size at c: a matrix as above.
+fn _ayatsuri_stands(c: *f64, out: *f64): i64 {
+    var t: f64[9];
+    _ayatsuri_turn_matrix(c + 3, &t);
+    for (var k = 0; k < 3; k = k + 1) {
+        for (var j = 0; j < 3; j = j + 1) { out[4 * k + j] = t[3 * k + j] * c[7 + j]; }
+        out[4 * k + 3] = c[k];
+    }
+    return 0;
+}
+
+# Where bone `id` of a rig from a file stands in the model, from where its parent does, which is at `above` and not used
+# for a bone without one: a matrix at `out`, which is not `above`. 1, or 0 when it has become too large.
+fn _ayatsuri_stand_on(p: *AyatsuriPose, id, above: *f64, out: *f64): i64 {
+    var own: f64[12];
+    var it = _ayatsuri_loaded_at(p.rig, id);
+    _ayatsuri_stands(_ayatsuri_f64s(_ayatsuri_change_at(p, id)), &own);
+    if (ayatsuri_bone_parent(p.rig, id) == 0) { above = _ayatsuri_f64s(it + offsetof(AyatsuriLoaded, above)); }
+    _ayatsuri_join(above, &own, out);
+    return _ayatsuri_tame(out);
+}
+
+# The matrix for points of the surface, from where the bone stands: at `out`, which is not `stands`. 1, or 0 when it has
+# become too large.
+fn _ayatsuri_from_stand(p: *AyatsuriPose, id, stands: *f64, out: *f64): i64 {
+    var it = _ayatsuri_loaded_at(p.rig, id);
+    _ayatsuri_join(stands, _ayatsuri_f64s(it + offsetof(AyatsuriLoaded, undo)), out);
+    return _ayatsuri_tame(out);
+}
+
+# Where bone `id`, which is there, stands in a rig from a file: a matrix at `out`. An error code.
+fn _ayatsuri_stand(p: *AyatsuriPose, id, out: *f64): i64 {
+    var way: i64[AYATSURI_MOST_BONES];               # from the bone up to its root
+    var n = 0;
+    for (var i = id; i != 0; i = ayatsuri_bone_parent(p.rig, i)) {
+        way[n] = i;
+        n = n + 1;
+    }
+    var above: f64[12];
+    memset(&above, 0, 96);
+    for (var i = n - 1; i >= 0; i = i - 1) {
+        if (_ayatsuri_stand_on(p, way[i], &above, out) == 0) { return _ayatsuri_refuse(p, AYATSURI_ERR_PLACE, way[i]); }
+        memcpy(&above, out, 96);
+    }
+    return AYATSURI_ERR_NONE;
+}
+
+# ayatsuri_matrices for a rig from a file.
+fn _ayatsuri_loaded_matrices(p: *AyatsuriPose, out: *f64): i64 {
+    var stands: f64[1536];                           # a matrix for each of 128 bones
+    for (var id = 1; id <= ayatsuri_bones(p.rig); id = id + 1) {
+        var mine: *f64 = _ayatsuri_f64s(&stands + 96 * (id - 1));
+        var above: *f64 = _ayatsuri_f64s(&stands + 96 * (ayatsuri_bone_parent(p.rig, id) - 1));
+        var fine = _ayatsuri_stand_on(p, id, above, mine);
+        if (fine == 1) { fine = _ayatsuri_from_stand(p, id, mine, out + 12 * (id - 1)); }
+        if (fine == 0) { return _ayatsuri_refuse(p, AYATSURI_ERR_PLACE, id); }
+    }
+    return AYATSURI_ERR_NONE;
+}
+
 # 1 when all 12 numbers of the matrix at m are finite and none is too large for what comes after.
 fn _ayatsuri_tame(m: *f64): i64 {
     for (var k = 0; k < 12; k = k + 1) { if (!(f64_abs(m[k]) <= _AYATSURI_WILD)) { return 0; } }
@@ -205,9 +297,12 @@ fn _ayatsuri_tame(m: *f64): i64 {
 
 # For every bone the matrix that takes a point of the model at rest to where it goes when it follows that bone: 12 f64 a
 # bone at `out`, 3 rows with 4 numbers each, x' = m[0] x + m[1] y + m[2] z + m[3] and so on. At rest they change
-# nothing, to the last bit. An error code; on an error `out` may be half filled.
+# nothing, to the last bit. In a rig from a file the points are those of the surface as the file has it, and at rest
+# they go to where they are seen at rest. An error code; on an error `out` may be half filled.
 fn ayatsuri_matrices(p: *AyatsuriPose, out: *f64): i64 {
     if (_ayatsuri_change(p, 1) == 0) { return _ayatsuri_why(p); }
+    var r: *AyatsuriRig = p.rig;
+    if (r.loaded != 0) { return _ayatsuri_loaded_matrices(p, out); }
     for (var id = 1; id <= ayatsuri_bones(p.rig); id = id + 1) {
         var m: *f64 = out + 12 * (id - 1);
         var parent = ayatsuri_bone_parent(p.rig, id);
@@ -225,6 +320,14 @@ fn ayatsuri_matrices(p: *AyatsuriPose, out: *f64): i64 {
 # The same for bone `id` alone, 12 f64 at `out`, with the same bits. An error code.
 fn ayatsuri_matrix(p: *AyatsuriPose, id, out: *f64): i64 {
     if (_ayatsuri_change(p, id) == 0) { return _ayatsuri_why(p); }
+    var r: *AyatsuriRig = p.rig;
+    if (r.loaded != 0) {
+        var stands: f64[12];
+        var bad = _ayatsuri_stand(p, id, &stands);
+        if (bad != AYATSURI_ERR_NONE) { return bad; }
+        if (_ayatsuri_from_stand(p, id, &stands, out) == 0) { return _ayatsuri_refuse(p, AYATSURI_ERR_PLACE, id); }
+        return AYATSURI_ERR_NONE;
+    }
     var way: i64[AYATSURI_MOST_BONES];               # from the bone up to its root
     var n = 0;
     for (var i = id; i != 0; i = ayatsuri_bone_parent(p.rig, i)) {
@@ -260,6 +363,14 @@ fn ayatsuri_follow(p: *AyatsuriPose, id, x: f64, y: f64, z: f64, out: *f64): i64
 fn ayatsuri_where(p: *AyatsuriPose, id, out: *f64): i64 {
     var place: f64[3];
     if (_ayatsuri_change(p, id) == 0) { return _ayatsuri_why(p); }
+    var r: *AyatsuriRig = p.rig;
+    if (r.loaded != 0) {
+        var stands: f64[12];
+        var bad = _ayatsuri_stand(p, id, &stands);
+        if (bad != AYATSURI_ERR_NONE) { return bad; }
+        for (var k = 0; k < 3; k = k + 1) { out[k] = stands[4 * k + 3]; }
+        return AYATSURI_ERR_NONE;
+    }
     _ayatsuri_rest(p.rig, id, &place);
     return ayatsuri_follow(p, id, place[0], place[1], place[2], out);
 }

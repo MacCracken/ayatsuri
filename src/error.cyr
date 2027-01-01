@@ -49,6 +49,7 @@ enum AyatsuriErrorCode {
     AYATSURI_ERR_HANDLE = 39;        # there is no such handle, or it is of another kind
     AYATSURI_ERR_LIST = 40;          # a file that is no list of steps
     AYATSURI_ERR_READ = 41;          # a file that can't be read
+    AYATSURI_ERR_LOADED = 42;        # a change to the bones or keys of a file, or what takes a rig that is made here
 }
 
 # The text for a code, in lower case and without a full stop.
@@ -98,5 +99,6 @@ fn ayatsuri_error_text(code): cstring {
     if (code == AYATSURI_ERR_HANDLE) { return "there is no such handle, or it is of another kind"; }
     if (code == AYATSURI_ERR_LIST) { return "this isn't a list of steps"; }
     if (code == AYATSURI_ERR_READ) { return "the file can't be read"; }
+    if (code == AYATSURI_ERR_LOADED) { return "this rig or movement is from a file, and can't be changed like that"; }
     return "unknown error";
 }

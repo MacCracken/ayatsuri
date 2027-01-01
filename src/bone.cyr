@@ -14,7 +14,18 @@ struct AyatsuriBone { name; parent; x: f64; y: f64; z: f64; }
 
 # widest: for each axis the largest place or way from a parent so far. clips: the addresses of its movements
 # (src/clip.cyr). lost: a copy of the name of the bone that the error is about, or 0, and within: that of the movement.
-struct AyatsuriRig { bones: AyatsuriBuf; widest: f64[3]; clips: AyatsuriBuf; error; lost; within; }
+# loaded: an AyatsuriLoaded for every bone of a rig from a file (src/from.cyr), or 0 for one that is made here.
+struct AyatsuriRig { bones: AyatsuriBuf; widest: f64[3]; clips: AyatsuriBuf; error; lost; within; loaded; }
+
+# What a bone of a rig from a file has beside its name, its parent and its place. There a bone at rest can be turned and
+# sized already, and the surface can have been bound to it in another pose than that in which it is at rest.
+# - joint: its number in the file's skeleton, from 0. bone: the other way around, which bone the joint is that has the
+#   number of this record, from 0.
+# - rest: its way from its parent, its turn and its size at rest, in the order of an AyatsuriChange.
+# - undo: from a point of the surface, as the file has it, to one of the bone; and above: for a bone without a parent
+#   where what it hangs on stands in the model. Both have 3 rows with 4 numbers each.
+# - raw: soorat's joint as it was loaded.
+struct AyatsuriLoaded { joint; bone; rest: f64[10]; undo: f64[12]; above: f64[12]; raw: SrJoint; }
 
 # The most bones a rig may have: as many as soorat draws with.
 const AYATSURI_MOST_BONES = 128;
@@ -28,6 +39,30 @@ fn _ayatsuri_bones(r: *AyatsuriRig): *AyatsuriBuf { var p = r; return p + offset
 fn _ayatsuri_bone_at(r: *AyatsuriRig, id): *AyatsuriBone {
     var b: *AyatsuriBuf = _ayatsuri_bones(r);
     return b.ptr + (id - 1) * sizeof(AyatsuriBone);
+}
+
+# What bone `id` has from its file, in a rig that is from one.
+fn _ayatsuri_loaded_at(r: *AyatsuriRig, id): *AyatsuriLoaded { return r.loaded + (id - 1) * sizeof(AyatsuriLoaded); }
+
+# How bone `id` is at rest, as 10 f64 in the order of an AyatsuriChange, in a rig from a file.
+fn _ayatsuri_loaded_rest(r: *AyatsuriRig, id): *f64 {
+    var a = _ayatsuri_loaded_at(r, id);
+    return a + offsetof(AyatsuriLoaded, rest);
+}
+
+# Which bone soorat's joint `j` is, or 0 when the rig has none for it.
+fn _ayatsuri_bone_of(r: *AyatsuriRig, j): i64 {
+    if (j < 0 || j >= ayatsuri_bones(r)) { return 0; }
+    if (r.loaded == 0) { return j + 1; }
+    var a: *AyatsuriLoaded = _ayatsuri_loaded_at(r, j + 1);
+    return a.bone;
+}
+
+# And which of soorat's joints bone `id`, which is there, is.
+fn _ayatsuri_joint_of(r: *AyatsuriRig, id): i64 {
+    if (r.loaded == 0) { return id - 1; }
+    var a: *AyatsuriLoaded = _ayatsuri_loaded_at(r, id);
+    return a.joint;
 }
 
 # The place of bone `id`, which is there, as it was given: 3 f64.
@@ -57,6 +92,7 @@ fn ayatsuri_drop(r: *AyatsuriRig): i64 {
     }
     if (r.lost != 0) { fl_free(r.lost); }
     if (r.within != 0) { fl_free(r.within); }
+    if (r.loaded != 0) { fl_free(r.loaded); }
     _ayatsuri_clips_drop(r);
     _ayatsuri_buf_drop(_ayatsuri_bones(r));
     return ayatsuri_init(r);
@@ -107,9 +143,10 @@ fn _ayatsuri_wide(r: *AyatsuriRig, id): i64 {
 }
 
 # Adds a bone called `name` that begins at (x, y, z) and hangs on the bone `parent`, or on none when that is 0: its
-# number, or 0 when it is refused.
+# number, or 0 when it is refused. A rig from a file has the bones of its file and gets no others.
 fn ayatsuri_bone(r: *AyatsuriRig, name: cstring, parent, x: f64, y: f64, z: f64): i64 {
     if (r.error != AYATSURI_ERR_NONE) { return 0; }
+    if (r.loaded != 0) { return _ayatsuri_lose(r, AYATSURI_ERR_LOADED, name); }
     if (_ayatsuri_utf8(name) == 0) { return _ayatsuri_lose(r, AYATSURI_ERR_NAME, name); }
     if (ayatsuri_find(r, name) != 0) { return _ayatsuri_lose(r, AYATSURI_ERR_TWICE, name); }
     if (parent < 0 || parent > ayatsuri_bones(r)) { return _ayatsuri_lose(r, AYATSURI_ERR_PARENT, name); }
@@ -153,6 +190,28 @@ fn ayatsuri_bone_name(r: *AyatsuriRig, id): cstring {
     return a.name;
 }
 
+# What is wrong with `name` as another name for bone `id`, or AYATSURI_ERR_NONE.
+fn _ayatsuri_bone_name_ok(r: *AyatsuriRig, id, name: cstring): i64 {
+    if (r.error != AYATSURI_ERR_NONE) { return r.error; }
+    if (id < 1 || id > ayatsuri_bones(r)) { return _ayatsuri_blame(r, AYATSURI_ERR_BONE, 0, 0); }
+    if (_ayatsuri_utf8(name) == 0) { return _ayatsuri_blame(r, AYATSURI_ERR_NAME, 0, id); }
+    var other = ayatsuri_find(r, name);
+    if (other != 0 && other != id) { return _ayatsuri_blame(r, AYATSURI_ERR_TWICE, 0, other); }
+    return AYATSURI_ERR_NONE;
+}
+
+# Gives bone `id` another name. An error code, which the rig keeps.
+fn ayatsuri_bone_rename(r: *AyatsuriRig, id, name: cstring): i64 {
+    var bad = _ayatsuri_bone_name_ok(r, id, name);
+    if (bad != AYATSURI_ERR_NONE) { return bad; }
+    var copy = _ayatsuri_copy_text(name);
+    if (copy == 0) { return _ayatsuri_blame(r, AYATSURI_ERR_MEMORY, 0, id); }
+    var b: *AyatsuriBone = _ayatsuri_bone_at(r, id);
+    fl_free(b.name);
+    b.name = copy;
+    return AYATSURI_ERR_NONE;
+}
+
 # The bone that bone `id` hangs on, or 0 when that is none.
 #must_use
 fn ayatsuri_bone_parent(r: *AyatsuriRig, id): i64 {
@@ -172,9 +231,10 @@ fn _ayatsuri_step(r: *AyatsuriRig, k): f64 {
     return step;
 }
 
-# Where bone `id`, which is there, begins at rest: 3 f64 at `out`, on the grid.
+# Where bone `id`, which is there, begins at rest: 3 f64 at `out`, on the grid, or as it follows from a file.
 fn _ayatsuri_rest(r: *AyatsuriRig, id, out: *f64): i64 {
     var at: *f64 = _ayatsuri_given(r, id);
+    if (r.loaded != 0) { return memcpy(out, at, 24); }
     for (var k = 0; k < 3; k = k + 1) {
         var step: f64 = _ayatsuri_step(r, k);
         var steps: f64 = f64_round_ties_away(at[k] / step);
@@ -183,8 +243,10 @@ fn _ayatsuri_rest(r: *AyatsuriRig, id, out: *f64): i64 {
     return 0;
 }
 
-# The way from the place of its parent to that of bone `id`, which is there: 3 f64 at `out`, exact in f32.
+# The way from the place of its parent to that of bone `id`, which is there, to which a pose adds its own: 3 f64 at
+# `out`, exact in f32. With a file it is 0, as there the whole way is in the pose.
 fn _ayatsuri_way(r: *AyatsuriRig, id, out: *f64): i64 {
+    if (r.loaded != 0) { return memset(out, 0, 24); }
     var parent = ayatsuri_bone_parent(r, id);
     _ayatsuri_rest(r, id, out);
     if (parent == 0) { return 0; }
@@ -195,7 +257,7 @@ fn _ayatsuri_way(r: *AyatsuriRig, id, out: *f64): i64 {
 }
 
 # Where bone `id` begins at rest, as it is used: 3 f64 at `out`. It lies on the rig's grid, half a step at most from
-# where it was put. 1, or 0 when there is no such bone.
+# where it was put, and in a rig from a file where that puts it. 1, or 0 when there is no such bone.
 fn ayatsuri_bone_place(r: *AyatsuriRig, id, out: *f64): i64 {
     if (id < 1 || id > ayatsuri_bones(r)) { return 0; }
     _ayatsuri_rest(r, id, out);

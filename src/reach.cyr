@@ -188,6 +188,7 @@ fn ayatsuri_limb(l: *AyatsuriLimb, r: *AyatsuriRig, upper, tip, x: f64, y: f64, 
     if (upper < 1 || upper > ayatsuri_bones(r) || tip < 1 || tip > ayatsuri_bones(r)) {
         return _ayatsuri_blame(r, AYATSURI_ERR_BONE, 0, 0);
     }
+    if (r.loaded != 0) { return _ayatsuri_blame(r, AYATSURI_ERR_LOADED, 0, tip); }
     var lower = ayatsuri_bone_parent(r, tip);
     var above = ayatsuri_bone_parent(r, lower);
     if (above != upper) {
@@ -514,6 +515,8 @@ fn _ayatsuri_upright(p: *AyatsuriPose, id, out: *f64): i64 {
 fn ayatsuri_level(p: *AyatsuriPose, id): i64 {
     var c: *AyatsuriChange = _ayatsuri_change(p, id);
     if (c == 0) { return _ayatsuri_why(p); }
+    var r: *AyatsuriRig = p.rig;
+    if (r.loaded != 0) { return _ayatsuri_refuse(p, AYATSURI_ERR_LOADED, id); }
     _ayatsuri_upright(p, id, _ayatsuri_f64s(_ayatsuri_turn_at(c)));
     return AYATSURI_ERR_NONE;
 }

@@ -36,10 +36,30 @@ fn _ayatsuri_put_turn(p, x: f64, y: f64, z: f64, w: f64): i64 {
 # soorat's joint for bone `id` in the array at `out`.
 fn _ayatsuri_joint_at(out, id): *SrJoint { return out + (id - 1) * sizeof(SrJoint); }
 
-# Writes the pose as an array of SrJoint at `out`, one for each bone in their order: soorat's joint i is bone i + 1. An
-# error code.
+# The pose of a rig from a file as soorat's joints, each where the file has it. What was loaded and nobody has changed
+# keeps its bits: a turn at rest isn't made to length 1 once more.
+fn _ayatsuri_loaded_joints(p: *AyatsuriPose, out): i64 {
+    for (var id = 1; id <= ayatsuri_bones(p.rig); id = id + 1) {
+        var c: *AyatsuriChange = _ayatsuri_change_at(p, id);
+        var it: *AyatsuriLoaded = _ayatsuri_loaded_at(p.rig, id);
+        var a = it;
+        var rest: *f64 = _ayatsuri_loaded_rest(p.rig, id);
+        var at = out + it.joint * sizeof(SrJoint);
+        memcpy(at, a + offsetof(AyatsuriLoaded, raw), sizeof(SrJoint));
+        _ayatsuri_put(at + offsetof(SrJoint, translation), c.vx, c.vy, c.vz);
+        _ayatsuri_put(at + offsetof(SrJoint, scale), c.sx, c.sy, c.sz);
+        if (memeq(_ayatsuri_turn_at(c), rest + 3, 32) == 1) { continue; }
+        _ayatsuri_put_turn(at + offsetof(SrJoint, rotation), c.qx, c.qy, c.qz, c.qw);
+    }
+    return AYATSURI_ERR_NONE;
+}
+
+# Writes the pose as an array of SrJoint at `out`, one for each bone in their order: soorat's joint i is bone i + 1. In
+# a rig from a file they are in the file's order, as its surface and its movements number them. An error code.
 fn ayatsuri_joints(p: *AyatsuriPose, out): i64 {
     if (_ayatsuri_change(p, 1) == 0) { return _ayatsuri_why(p); }
+    var r: *AyatsuriRig = p.rig;
+    if (r.loaded != 0) { return _ayatsuri_loaded_joints(p, out); }
     var places: f64[384];                            # of all bones, so that each is worked out once
     for (var id = 1; id <= ayatsuri_bones(p.rig); id = id + 1) {
         var c: *AyatsuriChange = _ayatsuri_change_at(p, id);
