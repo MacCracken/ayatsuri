@@ -15,7 +15,7 @@ this, and nothing here blocks it.
 | **0.4.0** | Mixing | M5 | released 2026-12-29 |
 | **0.5.0** | Ready for the frontend | M6, ayatsuri's half | released 2026-12-29 |
 | **0.6.0** | In the engine | M7 | released 2026-12-31 |
-| **0.7.0** | Hair on a figure | M8 | begun 2026-12-31 |
+| **0.7.0** | Hair on a figure | M8 | cut 2026-12-31 |
 | **0.9.0** | Hardening | | |
 | **1.0.0** | Stable | | |
 
@@ -163,13 +163,12 @@ through.
       tawami takes (`tawami_hair_lead_each`). On the figure of 3.5, which raises an arm, turns its head and steps, 300 roots are within 4e-16 m of the mesh that 1.3 bends, and on 120 random figures from files within 2e-15 for each metre of their triangles. 300 on a head take 0.064 ms.
 - [x] **8.2 A ponytail, a braid, a fringe: hair as bones** (2026-12-31). `ayatsuri_along` lays a row of bones along points, those of a rope of tawami or any others, in rigs made by a program and in those from a file. So hair is drawn as any figure is, and can be written into a movement and a `.glb`. **This is hair for games that needs no new drawing**, and what a far figure gets later, too.
   - The figure of `tests/hair/` has a ponytail of eight bones. It hangs on the back, is 11.5 cm behind when the head stops after a turn by 70°, and swings on by 20 cm. In 482 pictures, also of a walk, it was never in the figure, by this library's count and by tawami's. soorat reads its file to the last bit, and by the specification alone no vertex is farther than 5.2e-7 m from where the model has it. The file is the same on all three targets, to the last byte.
-- [ ] **8.3 Loose hair, combed.** Some hundreds of leading strands on the roots of 8.1. How they are made: from a few that are drawn by hand and the others between them, with length, parting and waves, each step in the list of a window and in its file ([ADR 0026](../adr/0026-programs-and-lists.md)). In a game their roots go to tawami in every
-      tick, and with them the capsules of 7.3: head, neck, shoulders.
-  - *Done when* the goal above holds, and a combed head from a program, a CYML file and a TOML file is the same, bit for bit.
-  - It waited for W10 and 7.3, and both are there.
-- [ ] **Release 0.7.0**
+- [x] **8.3 Loose hair, combed** (2026-12-31). Some hundreds of leading strands that lie between a few locks drawn by hand, with length, parting and waves. Each of these is a call and a step in the list of a window ([ADR 0035](../adr/0035-hair-is-combed-by-a-few-locks.md)). The `.glb` has the strands in a chunk of its own, which a game reads with one call ([ADR 0034](../adr/0034-hair-is-a-chunk-of-its-own.md)), and in every tick their roots go to tawami.
+  - The head of `tests/hair/` is combed with 16 locks. From a program, a CYML file and a TOML file it is the same, bit for bit, and so is the whole file on all three targets. A second calculation in Python has every place of its 300 strands within 6e-8 m.
+  - It looks around, and it walks off and looks back: in 482 pictures no strand is in the head, the neck, the shoulders or the back by tawami's own count, and every root lies on the skin, within the rounding of the file (1.4e-7 m).
+- [x] **Release 0.7.0** (2026-12-31)
 
-Left out on purpose: beards and fur all over a body, hair that is cut or combed while a game runs, and hair in a `.glb` as strands, for which glTF has no words.
+Left out on purpose: fur all over a body, hair that is cut or combed while a game runs, and strands that other programs show, for which glTF has no words.
 
 ## 0.9.0 — Hardening
 

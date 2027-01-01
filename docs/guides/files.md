@@ -14,7 +14,8 @@ The file has
 
 - the mesh as [katachi](https://github.com/MacCracken/katachi) writes it, **at rest**, also when it is bent at the moment, with the bones and weights of each vertex;
 - a node for every bone, with its name, and one skin that all parts share;
-- every movement of the rig, by its name, with the very numbers that a preview plays.
+- every movement of the rig, by its name, with the very numbers that a preview plays;
+- [combed hair](hair.md), if there is any, as a chunk of its own.
 
 The same model gives the same bytes on x86_64, aarch64 and Windows.
 
@@ -49,6 +50,7 @@ On an error no file is written, and one that was there stays as it was. After `A
 - When several bones hang on none, the file gets one more node above them, called "rig". A skin needs a common root. It is no bone and never moves.
 - A movement in which nothing moves, such as a wait of two seconds, is written as a first bone that stays where it is. glTF has no other way to keep its name and its length.
 - A model without a rig is katachi's alone: `katachi_save`.
+- glTF has no words for hair, so it lies behind the rest in a chunk of type `HAIR` ([ADR 0034](../adr/0034-hair-is-a-chunk-of-its-own.md)). Other programs pass over it, and Khronos's validator mentions it in a warning, `GLB_UNKNOWN_CHUNK_TYPE`. What is in it is told word by word at the head of `src/tress.cyr`.
 - A file with bones takes as long to write as one without: 0.46 s for a straight tube of 10,000 vertices, either way.
 
 [sleeve.cyr](../examples/sleeve.cyr) ends with such a file: an arm that waves.

@@ -1,8 +1,17 @@
-# hair.cyr — where hair grows on a model that a program makes, or a window: places on the faces of its parts.
+# hair.cyr — hair on a model that a program makes, or a window: where it grows on the faces of a part, and how it is
+# combed.
 #
-#     var h: AyatsuriRoots;
-#     ayatsuri_roots(&h, &r);
-#     ayatsuri_root_on(&h, &s, body, face, 0.3, 0.3);  # once the surface is bound to its bones
+#     var hair = ayatsuri_hair(&s, "hair", body, &faces, n, 300, 16);          # on n faces, 300 strands of 16 links
+#     ayatsuri_lock(&s, hair, 812, 0.3, 0.3, &points, 5);                      # a lock that is drawn by hand,
+#     ayatsuri_hair_parting(&s, hair, &front, &back);                          # as many as it takes
+#     ayatsuri_hair_waves(&s, hair, 0.008, 0.05);
+#     ayatsuri_save(&s, "person.glb");                                         # and the file has it (src/tress.cyr)
+#
+# What is kept is what was said, in the skin. The strands follow from all of it together, and only when they are asked
+# for (src/comb.cyr). So it doesn't matter in which order it was said, and a lock that is changed later changes the
+# strands around it.
+#
+# A single place on a face, without any hair, is ayatsuri_root_on.
 
 const _AYATSURI_BESIDE = 0.000000001;                # by which part of an edge a place may lie outside of its face
 
@@ -153,4 +162,385 @@ fn ayatsuri_root_on(h: *AyatsuriRoots, s: *AyatsuriSkin, part, face, u: f64, v: 
     if (bad != AYATSURI_ERR_NONE) { return bad; }
     if (_ayatsuri_spot_of(s, part, face, &p, &spot) > _AYATSURI_BESIDE) { return AYATSURI_ERR_FACE; }
     return _ayatsuri_root_at(h, s, part, face, &spot);
+}
+
+# ── what is said of hair ────────────────────────────────────────────────────────────────────────────────────────────
+
+# A lock that is drawn by hand: the face that it grows on and where on that, as ayatsuri_root_on has it, and the places
+# that it goes through from there, 3 f64 each, in the model at rest.
+struct AyatsuriLock { face; u: f64; v: f64; points: AyatsuriBuf; }
+
+# A head of hair. faces: a word each. length: how long every strand is, or 0 for as long as the locks say. parted: 1
+# when it has a parting, from the first three numbers to the other three. wide, long: its waves, or 0.
+struct AyatsuriComb {
+    name; part; strands; links; length: f64; parted; parting: f64[6]; wide: f64; long: f64; faces: AyatsuriBuf;
+    locks: AyatsuriBuf;
+}
+
+# The most places that a lock is drawn through.
+const AYATSURI_MOST_POINTS = 1024;
+
+fn _ayatsuri_combs(s: *AyatsuriSkin): *AyatsuriBuf { var p = s; return p + offsetof(AyatsuriSkin, combs); }
+fn _ayatsuri_comb_faces(c: *AyatsuriComb): *AyatsuriBuf { var p = c; return p + offsetof(AyatsuriComb, faces); }
+fn _ayatsuri_comb_locks(c: *AyatsuriComb): *AyatsuriBuf { var p = c; return p + offsetof(AyatsuriComb, locks); }
+fn _ayatsuri_comb_parting(c: *AyatsuriComb): *f64 { var p = c; return p + offsetof(AyatsuriComb, parting); }
+fn _ayatsuri_lock_points(l: *AyatsuriLock): *AyatsuriBuf { var p = l; return p + offsetof(AyatsuriLock, points); }
+
+# Lock `i` of the hair, from 0 and there.
+fn _ayatsuri_lock_at(c: *AyatsuriComb, i): *AyatsuriLock {
+    var b: *AyatsuriBuf = _ayatsuri_comb_locks(c);
+    return b.ptr + i * sizeof(AyatsuriLock);
+}
+
+# How many heads of hair the skin has.
+#must_use
+fn ayatsuri_skin_hairs(s: *AyatsuriSkin): i64 {
+    var b: *AyatsuriBuf = _ayatsuri_combs(s);
+    return b.len;
+}
+
+# Head `hair` of the skin, from 1 and there.
+fn _ayatsuri_comb_at(s: *AyatsuriSkin, hair): *AyatsuriComb {
+    var b: *AyatsuriBuf = _ayatsuri_combs(s);
+    return b.ptr + (hair - 1) * sizeof(AyatsuriComb);
+}
+
+# The name of a head of hair, or 0 when there is none.
+#must_use
+fn ayatsuri_hair_name(s: *AyatsuriSkin, hair): cstring {
+    if (hair < 1 || hair > ayatsuri_skin_hairs(s)) { return 0; }
+    var c: *AyatsuriComb = _ayatsuri_comb_at(s, hair);
+    return c.name;
+}
+
+# The head of hair that is called `name`, or 0.
+#must_use
+fn ayatsuri_hair_find(s: *AyatsuriSkin, name: cstring): i64 {
+    for (var i = 1; i <= ayatsuri_skin_hairs(s) && name != 0; i = i + 1) {
+        if (streq(ayatsuri_hair_name(s, i), name) == 1) { return i; }
+    }
+    return 0;
+}
+
+# How many locks a head of hair has.
+#must_use
+fn ayatsuri_hair_locks(s: *AyatsuriSkin, hair): i64 {
+    if (hair < 1 || hair > ayatsuri_skin_hairs(s)) { return 0; }
+    var b: *AyatsuriBuf = _ayatsuri_comb_locks(_ayatsuri_comb_at(s, hair));
+    return b.len;
+}
+
+# Frees what a head of hair holds.
+fn _ayatsuri_comb_drop(c: *AyatsuriComb): i64 {
+    var locks: *AyatsuriBuf = _ayatsuri_comb_locks(c);
+    for (var i = 0; i < locks.len; i = i + 1) { _ayatsuri_buf_drop(_ayatsuri_lock_points(_ayatsuri_lock_at(c, i))); }
+    if (c.name != 0) { fl_free(c.name); }
+    _ayatsuri_buf_drop(_ayatsuri_comb_faces(c));
+    return _ayatsuri_buf_drop(locks);
+}
+
+# Frees all hair of the skin.
+fn _ayatsuri_combs_drop(s: *AyatsuriSkin): i64 {
+    for (var i = 1; i <= ayatsuri_skin_hairs(s); i = i + 1) { _ayatsuri_comb_drop(_ayatsuri_comb_at(s, i)); }
+    return _ayatsuri_buf_drop(_ayatsuri_combs(s));
+}
+
+# The head of hair that a change is about, or 0 with an error noted.
+fn _ayatsuri_hair_of(s: *AyatsuriSkin, hair): *AyatsuriComb {
+    if (_ayatsuri_bindable(s) == 0) { return 0; }
+    if (hair >= 1 && hair <= ayatsuri_skin_hairs(s)) { return _ayatsuri_comb_at(s, hair); }
+    _ayatsuri_slip(s, AYATSURI_ERR_HAIR, 0, -1);
+    return 0;
+}
+
+# Lets hair grow on n faces of `part`, whose numbers, from 0, are the words at `faces`: `strands` of them, 1 to 4096,
+# with `links` links each, 2 to 128. One face may be there twice. What it is like, locks say, or a length. name: what it
+# is called in files. The number of this head of hair, from 1, or 0 with an error.
+fn ayatsuri_hair(s: *AyatsuriSkin, name: cstring, part, faces: *i64, n, strands, links): i64 {
+    if (_ayatsuri_bindable(s) == 0) { return 0; }
+    var bad = AYATSURI_ERR_NONE;
+    if (_ayatsuri_utf8(name) == 0) { bad = AYATSURI_ERR_NAME; }
+    elif (load8(name) == 0) { bad = AYATSURI_ERR_NAME; }
+    elif (ayatsuri_hair_find(s, name) != 0) { bad = AYATSURI_ERR_TWICE; }
+    elif (part < 1 || part > katachi_parts(s.mesh)) { bad = AYATSURI_ERR_PART; }
+    elif (strands < 1 || strands > AYATSURI_MOST_STRANDS) { bad = AYATSURI_ERR_STRANDS; }
+    elif (links < 2 || links > AYATSURI_MOST_LINKS) { bad = AYATSURI_ERR_STRANDS; }
+    elif (n < 1) { bad = AYATSURI_ERR_FACE; }
+    for (var i = 0; i < n && bad == AYATSURI_ERR_NONE; i = i + 1) {
+        if (faces[i] < 0 || faces[i] >= katachi_part_faces(s.mesh, part)) { bad = AYATSURI_ERR_FACE; }
+    }
+    if (bad != AYATSURI_ERR_NONE) {
+        _ayatsuri_slip(s, bad, 0, -1);
+        return 0;
+    }
+    var it: AyatsuriComb;
+    memset(&it, 0, sizeof(AyatsuriComb));
+    it.part = part;
+    it.strands = strands;
+    it.links = links;
+    it.name = _ayatsuri_copy_text(name);
+    var list = _ayatsuri_buf_add(_ayatsuri_comb_faces(&it), n, 8);
+    var to = 0;
+    if (list != 0 && it.name != 0) { to = _ayatsuri_buf_add(_ayatsuri_combs(s), 1, sizeof(AyatsuriComb)); }
+    if (to == 0) {
+        _ayatsuri_comb_drop(&it);
+        _ayatsuri_slip(s, AYATSURI_ERR_MEMORY, 0, -1);
+        return 0;
+    }
+    memcpy(list, faces, 8 * n);
+    memcpy(to, &it, sizeof(AyatsuriComb));
+    return ayatsuri_skin_hairs(s);
+}
+
+# The faces of `part` that lie within `radius` of the place `middle`, 3 f64, with all of their corners at rest: their
+# numbers at `faces`, `most` of them at most. How many there are, also when that is more.
+fn ayatsuri_faces_within(s: *AyatsuriSkin, part, middle: *f64, radius: f64, faces: *i64, most): i64 {
+    if (_ayatsuri_bindable(s) == 0) { return 0; }
+    if (part < 1 || part > katachi_parts(s.mesh)) { return 0; }
+    var n = 0;
+    for (var f = 0; f < katachi_part_faces(s.mesh, part); f = f + 1) {
+        var within = 1;
+        for (var i = 0; i < katachi_face_corners(s.mesh, part, f); i = i + 1) {
+            var x: *f64 = _ayatsuri_corner_still(s, part, f, i);
+            var far: f64 = 0.0;
+            for (var k = 0; k < 3; k = k + 1) { far = far + (x[k] - middle[k]) * (x[k] - middle[k]); }
+            if (!(far <= radius * radius)) { within = 0; }
+        }
+        if (within == 0) { continue; }
+        if (n < most) { faces[n] = f; }
+        n = n + 1;
+    }
+    return n;
+}
+
+# The face of `part` that is nearest to the place `p`, 3 f64, at rest, and where on it, as ayatsuri_lock and
+# ayatsuri_root_on take it: two f64 at `on`. Its number, or -1. A window knows both from where somebody points.
+#must_use
+fn ayatsuri_face_at(s: *AyatsuriSkin, part, p: *f64, on: *f64): i64 {
+    if (_ayatsuri_bindable(s) == 0) { return -1; }
+    if (part < 1 || part > katachi_parts(s.mesh)) { return -1; }
+    var best = -1;
+    var least: f64 = 0.0;
+    var at: f64[3];
+    for (var f = 0; f < katachi_part_faces(s.mesh, part); f = f + 1) {
+        var n = katachi_face_corners(s.mesh, part, f);
+        var from = _ayatsuri_cut_from(s, part, f, n);
+        for (var i = 1; i + 1 < n; i = i + 1) {
+            var corner: i64[3];
+            var of: f64[2];
+            corner[0] = _ayatsuri_corner_still(s, part, f, from);
+            corner[1] = _ayatsuri_corner_still(s, part, f, (from + i) % n);
+            corner[2] = _ayatsuri_corner_still(s, part, f, (from + i + 1) % n);
+            var far: f64 = _ayatsuri_nearest(p, &corner, &of);
+            if (best >= 0 && !(far < least)) { continue; }
+            best = f;
+            least = far;
+            var a: *f64 = _ayatsuri_f64s(corner[0]);
+            var b: *f64 = _ayatsuri_f64s(corner[1]);
+            var c: *f64 = _ayatsuri_f64s(corner[2]);
+            for (var k = 0; k < 3; k = k + 1) { at[k] = of[0] * a[k] + of[1] * b[k] + (1.0 - of[0] - of[1]) * c[k]; }
+        }
+    }
+    if (best < 0) { return -1; }
+    # By the two edges at the first corner. A place that these don't reach gives way towards the middle of the face.
+    var a: *f64 = _ayatsuri_corner_still(s, part, best, 0);
+    var b: *f64 = _ayatsuri_corner_still(s, part, best, 1);
+    var c: *f64 = _ayatsuri_corner_still(s, part, best, katachi_face_corners(s.mesh, part, best) - 1);
+    var dd: f64 = 0.0;
+    var de: f64 = 0.0;
+    var ee: f64 = 0.0;
+    var pd: f64 = 0.0;
+    var pe: f64 = 0.0;
+    for (var k = 0; k < 3; k = k + 1) {
+        dd = dd + (b[k] - a[k]) * (b[k] - a[k]);
+        de = de + (b[k] - a[k]) * (c[k] - a[k]);
+        ee = ee + (c[k] - a[k]) * (c[k] - a[k]);
+        pd = pd + (at[k] - a[k]) * (b[k] - a[k]);
+        pe = pe + (at[k] - a[k]) * (c[k] - a[k]);
+    }
+    var all: f64 = dd * ee - de * de;
+    on[0] = 0.25;
+    on[1] = 0.25;
+    if (!(all > 0.000000000000000000000001)) { return best; }
+    var u: f64 = f64_max(f64_min((pd * ee - pe * de) / all, 1.0), 0.0);
+    var v: f64 = f64_max(f64_min((pe * dd - pd * de) / all, 1.0), 0.0);
+    for (var i = 0; i < 20; i = i + 1) {
+        var spot: AyatsuriSpot;
+        _ayatsuri_face_place(s, part, best, u, v, &at);
+        if (_ayatsuri_spot_of(s, part, best, &at, &spot) <= 0.000000000001) {
+            on[0] = u;
+            on[1] = v;
+            return best;
+        }
+        u = 0.9 * u + 0.025;
+        v = 0.9 * v + 0.025;
+    }
+    return best;
+}
+
+# Whether the n places at `points` can be those of a lock that grows at `root`: an error code.
+fn _ayatsuri_points_ok(root: *f64, points: *f64, n): i64 {
+    if (n < 1 || n > AYATSURI_MOST_POINTS) { return AYATSURI_ERR_LOCK; }
+    var long: f64 = 0.0;
+    var from: *f64 = root;
+    for (var i = 0; i < n; i = i + 1) {
+        var far: f64 = 0.0;
+        for (var k = 0; k < 3; k = k + 1) {
+            if (_ayatsuri_near(points[3 * i + k]) == 0) { return AYATSURI_ERR_PLACE; }
+            far = far + f64_abs(points[3 * i + k] - from[k]);
+        }
+        long = long + far;
+        from = points + 3 * i;
+    }
+    if (long < 0.000001) { return AYATSURI_ERR_LOCK; }
+    return AYATSURI_ERR_NONE;
+}
+
+# Puts copies of the n places at `points` into the empty list b: 1, or 0 when memory is refused.
+fn _ayatsuri_points_copy(b: *AyatsuriBuf, points: *f64, n): i64 {
+    var to: *f64 = _ayatsuri_f64s(_ayatsuri_buf_add(b, n, 24));
+    if (to == 0) { return 0; }
+    for (var i = 0; i < 3 * n; i = i + 1) { to[i] = points[i] + 0.0; }
+    return 1;
+}
+
+# Adds a lock to a head of hair, drawn by hand: it grows on face `face` of its part, where ayatsuri_root_on would put a
+# root for u and v, and goes smoothly through the n places at `points`, 3 f64 each, in the model at rest. The strands
+# around it do as it does, the nearer the more. Its number in this head, from 1, or 0 with an error.
+fn ayatsuri_lock(s: *AyatsuriSkin, hair, face, u: f64, v: f64, points: *f64, n): i64 {
+    var c: *AyatsuriComb = _ayatsuri_hair_of(s, hair);
+    if (c == 0) { return 0; }
+    var root: f64[3];
+    var spot: AyatsuriSpot;
+    var l: AyatsuriLock;
+    memset(&l, 0, sizeof(AyatsuriLock));
+    l.face = face;
+    l.u = u + 0.0;
+    l.v = v + 0.0;
+    var bad = _ayatsuri_face_place(s, c.part, face, u, v, &root);
+    if (bad == AYATSURI_ERR_NONE) {
+        if (_ayatsuri_spot_of(s, c.part, face, &root, &spot) > _AYATSURI_BESIDE) { bad = AYATSURI_ERR_FACE; }
+    }
+    if (bad == AYATSURI_ERR_NONE) { bad = _ayatsuri_points_ok(&root, points, n); }
+    if (bad == AYATSURI_ERR_NONE) {
+        var to = 0;
+        if (_ayatsuri_points_copy(_ayatsuri_lock_points(&l), points, n) == 1) {
+            to = _ayatsuri_buf_add(_ayatsuri_comb_locks(c), 1, sizeof(AyatsuriLock));
+        }
+        if (to == 0) {
+            _ayatsuri_buf_drop(_ayatsuri_lock_points(&l));
+            bad = AYATSURI_ERR_MEMORY;
+        }
+        else { memcpy(to, &l, sizeof(AyatsuriLock)); }
+    }
+    if (bad == AYATSURI_ERR_NONE) { return ayatsuri_hair_locks(s, hair); }
+    _ayatsuri_slip(s, bad, 0, -1);
+    return 0;
+}
+
+# The lock that a change is about, or 0 with an error noted.
+fn _ayatsuri_lock_of(s: *AyatsuriSkin, hair, lock): *AyatsuriLock {
+    var c: *AyatsuriComb = _ayatsuri_hair_of(s, hair);
+    if (c == 0) { return 0; }
+    if (lock >= 1 && lock <= ayatsuri_hair_locks(s, hair)) { return _ayatsuri_lock_at(c, lock - 1); }
+    _ayatsuri_slip(s, AYATSURI_ERR_LOCK, 0, -1);
+    return 0;
+}
+
+# Lets lock `lock` of a head of hair go through other places, from where it grows. An error code.
+fn ayatsuri_lock_to(s: *AyatsuriSkin, hair, lock, points: *f64, n): i64 {
+    var l: *AyatsuriLock = _ayatsuri_lock_of(s, hair, lock);
+    if (l == 0) { return s.error; }
+    var c: *AyatsuriComb = _ayatsuri_comb_at(s, hair);
+    var root: f64[3];
+    _ayatsuri_face_place(s, c.part, l.face, l.u, l.v, &root);
+    var bad = _ayatsuri_points_ok(&root, points, n);
+    var b: AyatsuriBuf;
+    memset(&b, 0, sizeof(AyatsuriBuf));
+    if (bad == AYATSURI_ERR_NONE) {
+        if (_ayatsuri_points_copy(&b, points, n) == 0) { bad = AYATSURI_ERR_MEMORY; }
+    }
+    if (bad != AYATSURI_ERR_NONE) { return _ayatsuri_slip(s, bad, 0, -1); }
+    _ayatsuri_buf_drop(_ayatsuri_lock_points(l));
+    memcpy(_ayatsuri_lock_points(l), &b, sizeof(AyatsuriBuf));
+    return AYATSURI_ERR_NONE;
+}
+
+# Takes lock `i` of the hair, from 0 and there, out of it: it is at `out` then, with its points.
+fn _ayatsuri_lock_out(c: *AyatsuriComb, i, out: *AyatsuriLock): i64 {
+    var b: *AyatsuriBuf = _ayatsuri_comb_locks(c);
+    memcpy(out, _ayatsuri_lock_at(c, i), sizeof(AyatsuriLock));
+    for (var k = i; k + 1 < b.len; k = k + 1) {
+        memcpy(_ayatsuri_lock_at(c, k), _ayatsuri_lock_at(c, k + 1), sizeof(AyatsuriLock));
+    }
+    b.len = b.len - 1;
+    return 0;
+}
+
+# And puts it back, for which there is room.
+fn _ayatsuri_lock_in(c: *AyatsuriComb, i, from: *AyatsuriLock): i64 {
+    var b: *AyatsuriBuf = _ayatsuri_comb_locks(c);
+    for (var k = b.len; k > i; k = k - 1) {
+        memcpy(_ayatsuri_lock_at(c, k), _ayatsuri_lock_at(c, k - 1), sizeof(AyatsuriLock));
+    }
+    b.len = b.len + 1;
+    memcpy(_ayatsuri_lock_at(c, i), from, sizeof(AyatsuriLock));
+    return 0;
+}
+
+# Takes a lock away. Those after it get the number of the one before. An error code.
+fn ayatsuri_lock_remove(s: *AyatsuriSkin, hair, lock): i64 {
+    var gone: AyatsuriLock;
+    if (_ayatsuri_lock_of(s, hair, lock) == 0) { return s.error; }
+    _ayatsuri_lock_out(_ayatsuri_comb_at(s, hair), lock - 1, &gone);
+    _ayatsuri_buf_drop(_ayatsuri_lock_points(&gone));
+    return AYATSURI_ERR_NONE;
+}
+
+# Makes every strand of a head of hair `metres` long, up to 100: where a lock ends, it goes on straight. With 0 they are
+# as long as the locks around them. An error code.
+fn ayatsuri_hair_length(s: *AyatsuriSkin, hair, metres: f64): i64 {
+    var c: *AyatsuriComb = _ayatsuri_hair_of(s, hair);
+    if (c == 0) { return s.error; }
+    if (!(metres == 0.0 || (metres >= 0.0001 && metres <= 100.0))) {
+        return _ayatsuri_slip(s, AYATSURI_ERR_SIZE, 0, -1);
+    }
+    c.length = metres + 0.0;
+    return AYATSURI_ERR_NONE;
+}
+
+# Parts a head of hair from the place `begin` to `end`, 3 f64 each, on the model at rest: no strand does as a lock on
+# the other side does. Beyond its two ends the hair isn't parted. An error code.
+fn ayatsuri_hair_parting(s: *AyatsuriSkin, hair, begin: *f64, end: *f64): i64 {
+    var c: *AyatsuriComb = _ayatsuri_hair_of(s, hair);
+    if (c == 0) { return s.error; }
+    var far: f64 = 0.0;
+    for (var k = 0; k < 3; k = k + 1) {
+        if (_ayatsuri_near(begin[k]) == 0 || _ayatsuri_near(end[k]) == 0) {
+            return _ayatsuri_slip(s, AYATSURI_ERR_PLACE, 0, -1);
+        }
+        far = far + f64_abs(end[k] - begin[k]);
+    }
+    if (far < 0.000001) { return _ayatsuri_slip(s, AYATSURI_ERR_LINE, 0, -1); }
+    var to: *f64 = _ayatsuri_comb_parting(c);
+    for (var k = 0; k < 3; k = k + 1) {
+        to[k] = begin[k] + 0.0;
+        to[3 + k] = end[k] + 0.0;
+    }
+    c.parted = 1;
+    return AYATSURI_ERR_NONE;
+}
+
+# Gives a head of hair waves that go `wide` metres to either side and are `long` metres long, as it is measured along a
+# strand: they begin at the root and grow over the first one. With 0 for `wide` it has none. A wave needs four links or
+# more, and with fewer it is flatter. An error code.
+fn ayatsuri_hair_waves(s: *AyatsuriSkin, hair, wide: f64, long: f64): i64 {
+    var c: *AyatsuriComb = _ayatsuri_hair_of(s, hair);
+    if (c == 0) { return s.error; }
+    if (!(wide >= 0.0 && wide <= 1.0 && long >= 0.0001 && long <= 100.0)) {
+        return _ayatsuri_slip(s, AYATSURI_ERR_SIZE, 0, -1);
+    }
+    c.wide = wide + 0.0;
+    c.long = long + 0.0;
+    return AYATSURI_ERR_NONE;
 }

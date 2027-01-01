@@ -40,9 +40,16 @@ enum AyatsuriStepKind {
     AYATSURI_STEP_LIKE = 22;
     AYATSURI_STEP_END = 23;
     AYATSURI_STEP_COLD = 24;
-    AYATSURI_STEP_LIMB = 25;         # the last three are about handles (src/handle.cyr), and change no rig
+    AYATSURI_STEP_LIMB = 25;         # these three are about handles (src/handle.cyr), and change no rig
     AYATSURI_STEP_CHAIN = 26;
     AYATSURI_STEP_HANDLE_REMOVE = 27;
+    AYATSURI_STEP_HAIR = 28;         # and these about hair (src/hair.cyr)
+    AYATSURI_STEP_LOCK = 29;
+    AYATSURI_STEP_LOCK_TO = 30;
+    AYATSURI_STEP_LOCK_REMOVE = 31;
+    AYATSURI_STEP_HAIR_LENGTH = 32;
+    AYATSURI_STEP_HAIR_PARTING = 33;
+    AYATSURI_STEP_HAIR_WAVES = 34;
 }
 
 # Which of the texts of a step is what.
@@ -55,10 +62,11 @@ enum AyatsuriStepText {
     _AYATSURI_NAME_ = 5;             # a new name, that of a mark, or of a handle
     _AYATSURI_NOTE_ = 6;
     _AYATSURI_MORE_ = 7;             # the bones of a vertex: this and the next three
-    _AYATSURI_TEXTS = 11;
+    _AYATSURI_HAIR_ = 11;
+    _AYATSURI_TEXTS = 12;
 }
 
-# A vertex of a part and the weight that it gets.
+# A vertex of a part and the weight that it gets. Of hair it is a face, or else one number of a place.
 struct AyatsuriStroke { vertex; weight: f64; }
 
 # The bones of vertex `at` of the mesh, as they were.
@@ -76,11 +84,14 @@ struct AyatsuriWas {
     at;
     many;
     x: f64[4];
+    lock: AyatsuriLock;
+    y: f64[8];
 }
 
 # kind: an AyatsuriStepKind. joined: 1 when it belongs to the step before it, so that both are taken back at once.
 # texts: copies that it owns, or 0. part and body: the numbers of parts whose names aren't enough. what: the part of a
-# bone that a key is for. x: the numbers of the step. strokes: for AYATSURI_STEP_WEIGHTS.
+# bone that a key is for. x: the numbers of the step. strokes: for AYATSURI_STEP_WEIGHTS, the faces of hair, and the
+# places of a lock. Hair has its strands at `vertex` and its links at `many`, and a lock its face or its number there.
 struct AyatsuriStep {
     kind; joined; texts: i64[_AYATSURI_TEXTS]; part; body; what; ease; vertex; many; x: f64[8]; strokes: AyatsuriBuf;
     lost; was: AyatsuriWas;
@@ -105,6 +116,8 @@ fn _ayatsuri_was_held(w: *AyatsuriWas): *AyatsuriBuf { var p = w; return p + off
 fn _ayatsuri_was_track(w: *AyatsuriWas): *AyatsuriTrack { var p = w; return p + offsetof(AyatsuriWas, track); }
 fn _ayatsuri_was_key(w: *AyatsuriWas): *AyatsuriKey { var p = w; return p + offsetof(AyatsuriWas, key); }
 fn _ayatsuri_was_end(w: *AyatsuriWas): *AyatsuriEnd { var p = w; return p + offsetof(AyatsuriWas, end); }
+fn _ayatsuri_was_lock(w: *AyatsuriWas): *AyatsuriLock { var p = w; return p + offsetof(AyatsuriWas, lock); }
+fn _ayatsuri_was_y(w: *AyatsuriWas): *f64 { var p = w; return p + offsetof(AyatsuriWas, y); }
 
 # Step `i` of the list, from 0 and there.
 fn _ayatsuri_step_at(e: *AyatsuriEdits, i): *AyatsuriStep {
@@ -139,6 +152,7 @@ fn _ayatsuri_step_free(t: *AyatsuriStep, done): i64 {
     _ayatsuri_buf_drop(_ayatsuri_strokes(t));
     _ayatsuri_buf_drop(_ayatsuri_was_held(w));
     if (done == 1) {
+        _ayatsuri_buf_drop(_ayatsuri_lock_points(_ayatsuri_was_lock(w)));
         _ayatsuri_aside_drop(_ayatsuri_was_aside(w), 1);
         _ayatsuri_buf_drop(_ayatsuri_keys(_ayatsuri_was_track(w)));
         if (w.text != 0) { fl_free(w.text); }
@@ -195,8 +209,8 @@ fn ayatsuri_edits_kind(e: *AyatsuriEdits, i): i64 {
     return t.kind;
 }
 
-# The name of what step number `i` is about, from 1: its bone, or else its movement, its part, or its own name. 0 when
-# it is about none.
+# The name of what step number `i` is about, from 1: its bone, or else its movement, its part, its own name, or its
+# hair. 0 when it is about none.
 #must_use
 fn ayatsuri_edits_name(e: *AyatsuriEdits, i): cstring {
     if (i < 1 || i > ayatsuri_edits_kept(e)) { return 0; }
@@ -204,7 +218,7 @@ fn ayatsuri_edits_name(e: *AyatsuriEdits, i): cstring {
     for (var k = 0; k < _AYATSURI_NOTE_; k = k + 1) {
         if (k != _AYATSURI_OTHER && t.texts[k] != 0) { return t.texts[k]; }
     }
-    return 0;
+    return t.texts[_AYATSURI_HAIR_];
 }
 
 # Notes how a change ended. about: the name that it is about, or 0. Returns `code`.
@@ -555,9 +569,108 @@ fn _ayatsuri_step_bone_back(e: *AyatsuriEdits, t: *AyatsuriStep): i64 {
     return 0;
 }
 
+# Does a step about hair. An error code.
+fn _ayatsuri_step_hair(e: *AyatsuriEdits, t: *AyatsuriStep): i64 {
+    var s: *AyatsuriSkin = e.skin;
+    var x: *f64 = _ayatsuri_step_x(t);
+    var w: *AyatsuriWas = _ayatsuri_step_was(t);
+    var b: *AyatsuriBuf = _ayatsuri_strokes(t);
+    if (s == 0) { return AYATSURI_ERR_MESH; }
+    # The faces or places of the step lie in strokes: here they get together.
+    var list = 0;
+    if (b.len > 0) {
+        list = fl_alloc(8 * b.len);
+        if (list == 0) { return AYATSURI_ERR_MEMORY; }
+    }
+    var faces: *i64 = _ayatsuri_i64s(list);
+    var points: *f64 = _ayatsuri_f64s(list);
+    for (var i = 0; i < b.len; i = i + 1) {
+        var one: *AyatsuriStroke = _ayatsuri_stroke_at(t, i);
+        if (t.kind == AYATSURI_STEP_HAIR) { faces[i] = one.vertex; } else { points[i] = one.weight; }
+    }
+    if (t.kind == AYATSURI_STEP_HAIR) {
+        var part = _ayatsuri_step_part(e, t, _AYATSURI_PART_, t.part);
+        ayatsuri_hair(s, t.texts[_AYATSURI_NAME_], part, faces, b.len, t.vertex, t.many);
+        if (list != 0) { fl_free(list); }
+        return s.error;
+    }
+    var hair = ayatsuri_hair_find(s, t.texts[_AYATSURI_HAIR_]);
+    var c: *AyatsuriComb = _ayatsuri_hair_of(s, hair);
+    var old: *AyatsuriLock = _ayatsuri_was_lock(w);
+    memset(old, 0, sizeof(AyatsuriLock));
+    if (c != 0 && t.kind == AYATSURI_STEP_LOCK) { ayatsuri_lock(s, hair, t.vertex, x[0], x[1], points, b.len / 3); }
+    if (c != 0 && t.kind == AYATSURI_STEP_LOCK_TO) {
+        var l: *AyatsuriLock = _ayatsuri_lock_of(s, hair, t.vertex);
+        if (l != 0) {                                # its places are laid aside, and come back when it is refused
+            memcpy(_ayatsuri_lock_points(old), _ayatsuri_lock_points(l), sizeof(AyatsuriBuf));
+            memset(_ayatsuri_lock_points(l), 0, sizeof(AyatsuriBuf));
+            if (ayatsuri_lock_to(s, hair, t.vertex, points, b.len / 3) != AYATSURI_ERR_NONE) {
+                memcpy(_ayatsuri_lock_points(l), _ayatsuri_lock_points(old), sizeof(AyatsuriBuf));
+                memset(old, 0, sizeof(AyatsuriLock));
+            }
+        }
+    }
+    if (c != 0 && t.kind == AYATSURI_STEP_LOCK_REMOVE) {
+        if (_ayatsuri_lock_of(s, hair, t.vertex) != 0) { _ayatsuri_lock_out(c, t.vertex - 1, old); }
+    }
+    if (c != 0 && t.kind >= AYATSURI_STEP_HAIR_LENGTH) {
+        var was: *f64 = _ayatsuri_was_y(w);
+        memcpy(was, _ayatsuri_comb_parting(c), 48);
+        was[6] = c.length;
+        was[7] = f64_from(c.parted);
+        if (t.kind == AYATSURI_STEP_HAIR_LENGTH) { ayatsuri_hair_length(s, hair, x[0]); }
+        if (t.kind == AYATSURI_STEP_HAIR_PARTING) { ayatsuri_hair_parting(s, hair, x, x + 3); }
+        if (t.kind == AYATSURI_STEP_HAIR_WAVES) {
+            was[0] = c.wide;
+            was[1] = c.long;
+            ayatsuri_hair_waves(s, hair, x[0], x[1]);
+        }
+    }
+    if (list != 0) { fl_free(list); }
+    return s.error;
+}
+
+# Takes it back.
+fn _ayatsuri_step_hair_back(e: *AyatsuriEdits, t: *AyatsuriStep): i64 {
+    var s: *AyatsuriSkin = e.skin;
+    var w: *AyatsuriWas = _ayatsuri_step_was(t);
+    if (t.kind == AYATSURI_STEP_HAIR) {              # the last one: later steps are taken back already
+        var combs: *AyatsuriBuf = _ayatsuri_combs(s);
+        _ayatsuri_comb_drop(_ayatsuri_comb_at(s, combs.len));
+        combs.len = combs.len - 1;
+        return 0;
+    }
+    var c: *AyatsuriComb = _ayatsuri_comb_at(s, ayatsuri_hair_find(s, t.texts[_AYATSURI_HAIR_]));
+    var old: *AyatsuriLock = _ayatsuri_was_lock(w);
+    var was: *f64 = _ayatsuri_was_y(w);
+    if (t.kind == AYATSURI_STEP_LOCK) {
+        var locks: *AyatsuriBuf = _ayatsuri_comb_locks(c);
+        var gone: AyatsuriLock;
+        _ayatsuri_lock_out(c, locks.len - 1, &gone);
+        _ayatsuri_buf_drop(_ayatsuri_lock_points(&gone));
+    }
+    if (t.kind == AYATSURI_STEP_LOCK_TO) {
+        var points: *AyatsuriBuf = _ayatsuri_lock_points(_ayatsuri_lock_at(c, t.vertex - 1));
+        _ayatsuri_buf_drop(points);
+        memcpy(points, _ayatsuri_lock_points(old), sizeof(AyatsuriBuf));
+    }
+    if (t.kind == AYATSURI_STEP_LOCK_REMOVE) { _ayatsuri_lock_in(c, t.vertex - 1, old); }
+    if (t.kind == AYATSURI_STEP_HAIR_LENGTH) { c.length = was[6]; }
+    if (t.kind == AYATSURI_STEP_HAIR_PARTING) {
+        memcpy(_ayatsuri_comb_parting(c), was, 48);
+        c.parted = was[7] == 1.0;
+    }
+    if (t.kind == AYATSURI_STEP_HAIR_WAVES) {
+        c.wide = was[0];
+        c.long = was[1];
+    }
+    return memset(old, 0, sizeof(AyatsuriLock));     # what it was is the hair's again
+}
+
 # Whether a step is about a bone itself, about a movement, about a key, or about what the surface follows, in that order
-# from 1; or about a handle: 5.
+# from 1; or about a handle: 5, or hair: 6.
 fn _ayatsuri_step_sort(kind): i64 {
+    if (kind >= AYATSURI_STEP_HAIR) { return 6; }
     if (kind <= AYATSURI_STEP_BONE_REMOVE || kind == AYATSURI_STEP_END || kind == AYATSURI_STEP_COLD) { return 1; }
     if (kind >= AYATSURI_STEP_LIMB) { return 5; }
     if (kind >= AYATSURI_STEP_BIND) { return 4; }
@@ -572,6 +685,7 @@ fn _ayatsuri_step_do(e: *AyatsuriEdits, t: *AyatsuriStep): i64 {
     if (sort == 2) { return _ayatsuri_step_clip(e, t); }
     if (sort == 3) { return _ayatsuri_step_key(e, t); }
     if (sort == 4) { return _ayatsuri_step_bind(e, t); }
+    if (sort == 6) { return _ayatsuri_step_hair(e, t); }
     return _ayatsuri_step_handle(e, t);
 }
 
@@ -581,6 +695,7 @@ fn _ayatsuri_step_undo(e: *AyatsuriEdits, t: *AyatsuriStep): i64 {
     if (sort == 1) { _ayatsuri_step_bone_back(e, t); }
     if (sort == 2) { _ayatsuri_step_clip_back(e, t); }
     if (sort == 3) { _ayatsuri_step_key_back(e, t); }
+    if (sort == 6) { _ayatsuri_step_hair_back(e, t); }
     if (sort == 4) {
         var b: *AyatsuriBuf = _ayatsuri_was_held(_ayatsuri_step_was(t));
         for (var i = 0; i < b.len; i = i + 1) {
@@ -633,10 +748,11 @@ fn _ayatsuri_edit_add(e: *AyatsuriEdits, t: *AyatsuriStep): i64 {
     return _ayatsuri_edits_say(e, AYATSURI_ERR_NONE, 0);
 }
 
-# The name that a step is about when nobody says a better one: its bone, movement, part or own name.
+# The name that a step is about when nobody says a better one: its bone, movement, hair, part or own name.
 fn _ayatsuri_step_about(t: *AyatsuriStep): cstring {
     if (t.texts[_AYATSURI_BONE_] != 0) { return t.texts[_AYATSURI_BONE_]; }
     if (t.texts[_AYATSURI_CLIP_] != 0) { return t.texts[_AYATSURI_CLIP_]; }
+    if (t.texts[_AYATSURI_HAIR_] != 0) { return t.texts[_AYATSURI_HAIR_]; }
     if (t.texts[_AYATSURI_PART_] != 0) { return t.texts[_AYATSURI_PART_]; }
     return t.texts[_AYATSURI_NAME_];
 }
@@ -1017,6 +1133,104 @@ fn ayatsuri_edit_bone_end(e: *AyatsuriEdits, id, x: f64, y: f64, z: f64): i64 {
 fn ayatsuri_edit_bone_cold(e: *AyatsuriEdits, id): i64 {
     var t: *AyatsuriStep = _ayatsuri_step_on(e, AYATSURI_STEP_COLD, id);
     if (t == 0) { return e.error; }
+    return _ayatsuri_edit_add(e, t);
+}
+
+# ayatsuri_hair as a step: lets hair grow on n faces of a part. An error code.
+fn ayatsuri_edit_hair(e: *AyatsuriEdits, name: cstring, part, faces: *i64, n, strands, links): i64 {
+    if (_ayatsuri_utf8(name) == 0) { return _ayatsuri_edits_say(e, AYATSURI_ERR_NAME, 0); }
+    if (part == AYATSURI_ALL) { return _ayatsuri_edits_say(e, AYATSURI_ERR_PART, 0); }
+    if (n < 1) { return _ayatsuri_edits_say(e, AYATSURI_ERR_FACE, name); }
+    var t: *AyatsuriStep = _ayatsuri_step_new(AYATSURI_STEP_HAIR);
+    if (t == 0) { return _ayatsuri_edit_add(e, t); }
+    _ayatsuri_step_put(t, _AYATSURI_NAME_, name);
+    if (_ayatsuri_buf_add(_ayatsuri_strokes(t), n, sizeof(AyatsuriStroke)) == 0) { t.lost = 1; }
+    for (var i = 0; i < n && t.lost == 0; i = i + 1) {
+        var one: *AyatsuriStroke = _ayatsuri_stroke_at(t, i);
+        one.vertex = faces[i];
+    }
+    t.vertex = strands;
+    t.many = links;
+    t.part = _ayatsuri_step_of(e, t, _AYATSURI_PART_, part);
+    return _ayatsuri_edit_add(e, t);
+}
+
+# A new step about head `hair` of the skin, or 0 with the error noted.
+fn _ayatsuri_step_combed(e: *AyatsuriEdits, kind, hair): *AyatsuriStep {
+    var name: cstring = 0;
+    if (e.skin != 0) { name = ayatsuri_hair_name(e.skin, hair); }
+    if (name == 0) {
+        _ayatsuri_edits_say(e, AYATSURI_ERR_HAIR, 0);
+        return 0;
+    }
+    var t: *AyatsuriStep = _ayatsuri_step_new(kind);
+    _ayatsuri_step_put(t, _AYATSURI_HAIR_, name);
+    if (t == 0) { _ayatsuri_edits_say(e, AYATSURI_ERR_MEMORY, 0); }
+    return t;
+}
+
+# Gives a step the n places of a lock.
+fn _ayatsuri_step_points(t: *AyatsuriStep, points: *f64, n): i64 {
+    if (n < 1 || n > AYATSURI_MOST_POINTS) { return 0; }                 # which the lock refuses
+    if (_ayatsuri_buf_add(_ayatsuri_strokes(t), 3 * n, sizeof(AyatsuriStroke)) == 0) { t.lost = 1; }
+    for (var i = 0; i < 3 * n && t.lost == 0; i = i + 1) {
+        var one: *AyatsuriStroke = _ayatsuri_stroke_at(t, i);
+        one.weight = points[i] + 0.0;
+    }
+    return 0;
+}
+
+# ayatsuri_lock as a step: a lock that is drawn by hand. It is the last one of its hair then. An error code.
+fn ayatsuri_edit_lock(e: *AyatsuriEdits, hair, face, u: f64, v: f64, points: *f64, n): i64 {
+    var t: *AyatsuriStep = _ayatsuri_step_combed(e, AYATSURI_STEP_LOCK, hair);
+    if (t == 0) { return e.error; }
+    t.vertex = face;
+    t.x[0] = u + 0.0;
+    t.x[1] = v + 0.0;
+    _ayatsuri_step_points(t, points, n);
+    return _ayatsuri_edit_add(e, t);
+}
+
+# ayatsuri_lock_to as a step: other places for lock `lock` of a head of hair. An error code.
+fn ayatsuri_edit_lock_to(e: *AyatsuriEdits, hair, lock, points: *f64, n): i64 {
+    var t: *AyatsuriStep = _ayatsuri_step_combed(e, AYATSURI_STEP_LOCK_TO, hair);
+    if (t == 0) { return e.error; }
+    t.vertex = lock;
+    _ayatsuri_step_points(t, points, n);
+    return _ayatsuri_edit_add(e, t);
+}
+
+# ayatsuri_lock_remove as a step. An error code.
+fn ayatsuri_edit_lock_remove(e: *AyatsuriEdits, hair, lock): i64 {
+    var t: *AyatsuriStep = _ayatsuri_step_combed(e, AYATSURI_STEP_LOCK_REMOVE, hair);
+    if (t == 0) { return e.error; }
+    t.vertex = lock;
+    return _ayatsuri_edit_add(e, t);
+}
+
+# ayatsuri_hair_length as a step. An error code.
+fn ayatsuri_edit_hair_length(e: *AyatsuriEdits, hair, metres: f64): i64 {
+    var t: *AyatsuriStep = _ayatsuri_step_combed(e, AYATSURI_STEP_HAIR_LENGTH, hair);
+    if (t == 0) { return e.error; }
+    t.x[0] = metres + 0.0;
+    return _ayatsuri_edit_add(e, t);
+}
+
+# ayatsuri_hair_parting as a step. An error code.
+fn ayatsuri_edit_hair_parting(e: *AyatsuriEdits, hair, begin: *f64, end: *f64): i64 {
+    var t: *AyatsuriStep = _ayatsuri_step_combed(e, AYATSURI_STEP_HAIR_PARTING, hair);
+    if (t == 0) { return e.error; }
+    _ayatsuri_step_place(t, 0, begin[0], begin[1], begin[2]);
+    _ayatsuri_step_place(t, 3, end[0], end[1], end[2]);
+    return _ayatsuri_edit_add(e, t);
+}
+
+# ayatsuri_hair_waves as a step. An error code.
+fn ayatsuri_edit_hair_waves(e: *AyatsuriEdits, hair, wide: f64, long: f64): i64 {
+    var t: *AyatsuriStep = _ayatsuri_step_combed(e, AYATSURI_STEP_HAIR_WAVES, hair);
+    if (t == 0) { return e.error; }
+    t.x[0] = wide + 0.0;
+    t.x[1] = long + 0.0;
     return _ayatsuri_edit_add(e, t);
 }
 

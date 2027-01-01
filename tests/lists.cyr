@@ -1,7 +1,7 @@
 # lists.cyr — writes into this folder what a window saves, for the gate: a list of 1,200 random changes as CYML, as TOML
-# and as a program, and all that its rig says (tests/state.cyr). With two words on the command line it makes the rig
-# from the list that the first one names, or for `-` from the program written(r, s), and writes only what it says, to
-# the file that the second one names.
+# and as a program, and all that its rig says (tests/state.cyr), with the strands of its hair. With two words on the
+# command line it makes the rig from the list that the first one names, or for `-` from the program written(r, s), and
+# writes only what it says, to the file that the second one names.
 
 include "lib/assert.cyr"
 include "tests/model.cyr"
@@ -15,6 +15,11 @@ fn say_state(r: *AyatsuriRig, s: *AyatsuriSkin, path: cstring): i64 {
     var b: AyatsuriBuf;
     memset(&b, 0, sizeof(AyatsuriBuf));
     state(r, s, &b);
+    for (var i = 1; i <= ayatsuri_skin_hairs(s); i = i + 1) {            # and the strands that it has, bit for bit
+        var g: AyatsuriGlb;
+        memset(&g, 0, sizeof(AyatsuriGlb));
+        state_word(&b, _ayatsuri_comb_one(s, i, &g, &b));
+    }
     var bad = file_write_atomic(path, b.ptr, b.len) != 0;
     _ayatsuri_buf_drop(&b);
     return bad;

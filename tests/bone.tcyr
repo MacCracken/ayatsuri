@@ -142,11 +142,11 @@ fn main() {
 
     test_group("every error has a text of its own");
     var same = 0;
-    for (var i = AYATSURI_ERR_NONE; i <= AYATSURI_ERR_RIG + 1; i = i + 1) {
+    for (var i = AYATSURI_ERR_NONE; i <= AYATSURI_ERR_BLOCK + 1; i = i + 1) {
         if (strlen(ayatsuri_error_text(i)) < 8) { same = same + 1; }
         for (var k = 0; k < i; k = k + 1) { same = same + is(ayatsuri_error_text(i), ayatsuri_error_text(k)); }
     }
-    assert_eq(same, 0, "eleven codes, and one that is none");
+    assert_eq(same, 0, "fifty codes, and one that is none");
 
     test_group("memory refused at every step");
     var steps = 0;

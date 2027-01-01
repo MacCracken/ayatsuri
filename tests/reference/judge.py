@@ -40,8 +40,14 @@ class File:
         assert kind == 0x4E4F534A and size % 4 == 0, "the JSON chunk"
         self.doc = json.loads(raw[20:20 + size])
         many, kind = struct.unpack("<II", raw[20 + size:28 + size])
-        assert kind == 0x004E4942 and many % 4 == 0 and 28 + size + many == length, "the binary chunk"
-        self.data = raw[28 + size:]
+        end = 28 + size + many
+        assert kind == 0x004E4942 and many % 4 == 0 and end <= length, "the binary chunk"
+        self.data = raw[28 + size:end]
+        while end < length:                                            # others may follow, which nobody has to know (4.4.3)
+            more, kind = struct.unpack("<II", raw[end:end + 8])
+            assert more % 4 == 0 and kind not in (0x4E4F534A, 0x004E4942), "a chunk behind the binary one"
+            end += 8 + more
+        assert end == length, "the end of the file"
         assert len(self.doc["buffers"]) == 1 and many - 3 <= self.doc["buffers"][0]["byteLength"] <= many, "the buffer"
 
     def numbers(self, i):

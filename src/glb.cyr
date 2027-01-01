@@ -644,6 +644,7 @@ fn _ayatsuri_glb_at(s: *AyatsuriSkin, out, rate): i64 {
         if (bad != 0) { _ayatsuri_slip(s, AYATSURI_ERR_MESH, 0, -1); }
         else {
             bad = _ayatsuri_join_files(&g, r, &from, to);
+            if (bad == AYATSURI_ERR_NONE) { bad = _ayatsuri_hair_join(s, to); }
             if (bad != AYATSURI_ERR_NONE) { _ayatsuri_slip(s, bad, 0, -1); }
         }
     }

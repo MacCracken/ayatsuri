@@ -1,0 +1,437 @@
+# comb.tcyr — what is said of hair becomes the strands that it says: on a sheet and on a ball, where geometry tells how
+# they have to lie, and in a file as in a window.
+
+include "tests/model.cyr"
+
+# A model with one part, a bone that it follows, and hair on all of its faces.
+struct Scalp { m: KatachiMesh; r: AyatsuriRig; s: AyatsuriSkin; h: AyatsuriHair; part; hair; }
+
+# Its mesh.
+fn mesh_of(c: *Scalp): *KatachiMesh { var p = c; return p + offsetof(Scalp, m); }
+# Its rig.
+fn rig_of(c: *Scalp): *AyatsuriRig { var p = c; return p + offsetof(Scalp, r); }
+# Its skin.
+fn skin_of(c: *Scalp): *AyatsuriSkin { var p = c; return p + offsetof(Scalp, s); }
+# Its hair.
+fn hair_of(c: *Scalp): *AyatsuriHair { var p = c; return p + offsetof(Scalp, h); }
+
+# A sheet of 1 m on the ground for what = 0, or a ball with a radius of 1 m. The sheet has 400 faces.
+fn scalp(c: *Scalp, what, strands, links) {
+    memset(c, 0, sizeof(Scalp));
+    katachi_init(mesh_of(c));
+    ayatsuri_init(rig_of(c));
+    if (what == 0) {
+        c.part = katachi_part(mesh_of(c), "sheet");
+        for (var i = 0; i < 441; i = i + 1) {
+            katachi_vertex(mesh_of(c), f64_from(i % 21) / 20.0 - 0.5, 0.0, f64_from(i / 21) / 20.0 - 0.5);
+        }
+        for (var i = 0; i < 400; i = i + 1) {
+            var ids: i64[4];
+            var v = i % 20 + 21 * (i / 20);
+            ids[0] = v;
+            ids[1] = v + 21;
+            ids[2] = v + 22;
+            ids[3] = v + 1;
+            katachi_face(mesh_of(c), &ids, 4);
+        }
+    } else { c.part = katachi_sphere(mesh_of(c), "ball", 1.0, 64, 32); }
+    ayatsuri_bone(rig_of(c), "head", 0, 0.0, 0.0, 0.0);
+    ayatsuri_skin(skin_of(c), rig_of(c), mesh_of(c));
+    ayatsuri_bind(skin_of(c), c.part, 1);
+    var faces: i64[4096];
+    var n = katachi_part_faces(mesh_of(c), c.part);
+    for (var i = 0; i < n; i = i + 1) { faces[i] = i; }
+    c.hair = ayatsuri_hair(skin_of(c), "hair", c.part, &faces, n, strands, links);
+    return 0;
+}
+
+# Combs it: its head of hair, or 0.
+fn grown(c: *Scalp): *AyatsuriTress {
+    ayatsuri_hair_drop(hair_of(c));
+    if (ayatsuri_hair_grow(hair_of(c), skin_of(c)) != 0) { return 0; }
+    return ayatsuri_hair_at(hair_of(c), 1);
+}
+
+# Frees all of it.
+fn bare(c: *Scalp) {
+    ayatsuri_hair_drop(hair_of(c));
+    ayatsuri_skin_drop(skin_of(c));
+    ayatsuri_drop(rig_of(c));
+    katachi_drop(mesh_of(c));
+    return 0;
+}
+
+# Place j of strand i: 3 f64.
+fn place_of(t: *AyatsuriTress, i, j): *f64 { return _ayatsuri_f64s(t.places) + 3 * (i * (t.links + 1) + j); }
+
+# The face of the sheet nearest to (x, z), and where on it, as a lock takes it: at `at`. Its number.
+fn face_at(x: f64, z: f64, at: *f64): i64 {
+    var i = f64_to((x + 0.5) * 20.0);
+    var k = f64_to((z + 0.5) * 20.0);
+    at[0] = (z + 0.5) * 20.0 - f64_from(k);          # the first edge goes along z, and the last one along x
+    at[1] = (x + 0.5) * 20.0 - f64_from(i);
+    return i + 20 * k;
+}
+
+# The unevenness of the first n roots: the least distance between two of them, as a part of the most that n places on
+# this area could all have, in a pattern of equal triangles.
+fn spread(t: *AyatsuriTress, n, area: f64): f64 {
+    var least: f64 = 1000.0;
+    for (var i = 0; i < n; i = i + 1) {
+        for (var k = 0; k < i; k = k + 1) {
+            var far: f64 = _ayatsuri_apart2(place_of(t, i, 0), place_of(t, k, 0));
+            if (far < least) { least = far; }
+        }
+    }
+    return f64_sqrt(least) / f64_sqrt(2.0 * area / (f64_sqrt(3.0) * f64_from(n)));
+}
+
+# Where hair grows, and how it stands without a lock.
+fn grows() {
+    var c: Scalp;
+    test_group("hair stands on the skin where nobody combs it");
+    scalp(&c, 0, 300, 8);
+    assert(grown(&c) == 0, "without a lock and a length there is none");
+    assert_eq(ayatsuri_hair_length(skin_of(&c), c.hair, 0.4), 0, "40 cm long");
+    var t: *AyatsuriTress = grown(&c);
+    var off: f64 = 0.0;
+    var outside = 0;
+    for (var i = 0; i < 300; i = i + 1) {
+        var x: *f64 = place_of(t, i, 0);
+        if (!(f64_abs(x[0]) <= 0.5 && f64_abs(x[2]) <= 0.5)) { outside = outside + 1; }
+        for (var j = 0; j <= 8; j = j + 1) {
+            var y: *f64 = place_of(t, i, j);
+            off = worse(off, y[0] - x[0]);
+            off = worse(off, y[1] - 0.05 * f64_from(j));
+            off = worse(off, y[2] - x[2]);
+        }
+    }
+    assert(t.strands == 300 && t.links == 8 && outside == 0, "300 strands grow on the sheet");
+    assert(off < 0.00000003, "straight up, with eight links of 5 cm");
+    told("300 of them keep apart by this part of the most that is possible", spread(t, 300, 1.0));
+    told("and the first 50 by", spread(t, 50, 1.0));
+    assert(spread(t, 300, 1.0) > 0.6 && spread(t, 50, 1.0) > 0.6, "they are spread evenly, and so are the first 50");
+    bare(&c);
+
+    scalp(&c, 1, 300, 4);
+    ayatsuri_hair_length(skin_of(&c), c.hair, 0.5);
+    t = grown(&c);
+    off = 0.0;
+    for (var i = 0; i < 300; i = i + 1) {            # away from the middle of the ball
+        var x: *f64 = place_of(t, i, 0);
+        var y: *f64 = place_of(t, i, 4);
+        var long: f64 = f64_sqrt(x[0] * x[0] + x[1] * x[1] + x[2] * x[2]);
+        for (var k = 0; k < 3; k = k + 1) { off = worse(off, y[k] - x[k] * (1.0 + 0.5 / long)); }
+    }
+    told("on a ball of 2,048 faces the ends are away from where a round one has them by", off);
+    assert(off < 0.002, "on a ball it stands away from the middle");
+    told("and keep apart by", spread(t, 300, 12.566370614359172));
+    assert(spread(t, 300, 12.566370614359172) > 0.6, "evenly as well");
+    bare(&c);
+    return 0;
+}
+
+# A lock that is drawn by hand.
+fn drawn() {
+    var c: Scalp;
+    var at: f64[2];
+    var points: f64[12];
+    test_group("strands do as the one lock does");
+    scalp(&c, 0, 100, 100);
+    var face = face_at(0.125, -0.07, &at);
+    put(&points, 0.125, 0.10, -0.07);                # up, over and down, as a fountain
+    put(&points + 24, 0.225, 0.20, -0.07);
+    put(&points + 48, 0.325, 0.17, -0.02);
+    put(&points + 72, 0.375, 0.02, 0.03);
+    assert_eq(ayatsuri_lock(skin_of(&c), c.hair, face, at[0], at[1], &points, 4), 1, "a lock through four places");
+    var t: *AyatsuriTress = grown(&c);
+    var off: f64 = 0.0;
+    var same: f64 = 0.0;
+    var equal: f64 = 0.0;
+    var turn: f64 = 0.0;
+    var step: f64 = f64_sqrt(_ayatsuri_apart2(place_of(t, 0, 0), place_of(t, 0, 1)));
+    for (var i = 0; i < 100; i = i + 1) {
+        var x: *f64 = place_of(t, i, 0);
+        for (var k = 0; k < 4; k = k + 1) {          # each of the four places is on the strand, moved as its root is
+            var want: f64[3];
+            var least: f64 = 1000.0;
+            put(&want, points[3 * k] - 0.125 + x[0], points[3 * k + 1], points[3 * k + 2] + 0.07 + x[2]);
+            for (var j = 0; j <= 100; j = j + 1) { least = f64_min(least, _ayatsuri_apart2(&want, place_of(t, i, j))); }
+            off = worse(off, f64_sqrt(least));
+        }
+        for (var j = 1; j <= 100; j = j + 1) {
+            var a: *f64 = place_of(t, i, j - 1);
+            var b: *f64 = place_of(t, i, j);
+            var q: *f64 = place_of(t, 0, j);
+            var o: *f64 = place_of(t, 0, 0);
+            equal = worse(equal, f64_sqrt(_ayatsuri_apart2(a, b)) - step);
+            for (var k = 0; k < 3; k = k + 1) { same = worse(same, b[k] - x[k] - q[k] + o[k]); }
+            if (j < 2) { continue; }
+            var z: *f64 = place_of(t, i, j - 2);
+            var dot: f64 = 0.0;
+            for (var k = 0; k < 3; k = k + 1) { dot = dot + (a[k] - z[k]) * (b[k] - a[k]); }
+            turn = worse(turn, 1.0 - dot / (step * step));
+        }
+    }
+    told("its links are equally long but for, in metres", equal);
+    told("a strand passes its places by, in metres", off);
+    told("a link is turned against the one before by at most, as 1 - cos", turn);
+    assert(equal < 0.0000003, "all links are equally long");
+    assert(same < 0.0000002, "on a flat skin all strands are the same");
+    assert(off < 0.5 * step + 0.002, "and go through the places of the lock");
+    assert(turn < 0.02, "smoothly");
+
+    test_group("between two locks the nearer counts more");
+    var one: f64[2];
+    put(&points, 0.125, 0.3, -0.07);
+    assert_eq(ayatsuri_lock_to(skin_of(&c), c.hair, 1, &points, 1), 0, "the lock stands up now");
+    face = face_at(-0.4, 0.3, &one);
+    put(&points, -0.1, 0.0, 0.3);
+    assert_eq(ayatsuri_lock(skin_of(&c), c.hair, face, one[0], one[1], &points, 1), 2, "and another lies along x");
+    t = grown(&c);
+    off = 0.0;
+    for (var i = 0; i < 100; i = i + 1) {
+        var x: *f64 = place_of(t, i, 0);
+        var y: *f64 = place_of(t, i, 100);
+        var a: f64 = (x[0] - 0.125) * (x[0] - 0.125) + (x[2] + 0.07) * (x[2] + 0.07);
+        var b: f64 = (x[0] + 0.4) * (x[0] + 0.4) + (x[2] - 0.3) * (x[2] - 0.3);
+        a = 1.0 / (a * a);
+        b = 1.0 / (b * b);
+        var long: f64 = 0.3 / f64_sqrt(a * a + b * b);
+        off = worse(off, y[0] - x[0] - long * b);
+        off = worse(off, y[1] - long * a);
+        off = worse(off, y[2] - x[2]);
+    }
+    told("strands end beside where the fourth powers say, in metres", off);
+    assert(off < 0.0000005, "by the fourth power of how near it is");
+
+    test_group("a parting");
+    var from: f64[3];
+    var to: f64[3];
+    put(&from, -0.1, 0.0, -0.6);                     # at x = -0.1, all along the sheet
+    put(&to, -0.1, 0.0, 0.6);
+    assert_eq(ayatsuri_hair_parting(skin_of(&c), c.hair, &from, &to), 0, "a line between the two");
+    t = grown(&c);
+    var wrong = 0;
+    for (var i = 0; i < 100; i = i + 1) {
+        var x: *f64 = place_of(t, i, 0);
+        var y: *f64 = place_of(t, i, 100);
+        if (x[0] > -0.1 && !(f64_abs(y[1] - 0.3) < 0.0000005)) { wrong = wrong + 1; }
+        if (x[0] < -0.1 && !(f64_abs(y[0] - x[0] - 0.3) < 0.0000005)) { wrong = wrong + 1; }
+    }
+    assert_eq(wrong, 0, "each side does as its own lock does");
+    put(&to, -0.1, 0.0, 0.0);
+    ayatsuri_hair_parting(skin_of(&c), c.hair, &from, &to);
+    t = grown(&c);
+    var both = 0;
+    for (var i = 0; i < 100; i = i + 1) {
+        var x: *f64 = place_of(t, i, 0);
+        var y: *f64 = place_of(t, i, 100);
+        if (x[2] > 0.31 && y[1] > 0.001 && y[0] - x[0] > 0.001) { both = both + 1; }
+    }
+    assert(both > 5, "and beyond its end the hair isn't parted");
+    bare(&c);
+    return 0;
+}
+
+# Waves, and a length.
+fn waves() {
+    var c: Scalp;
+    var at: f64[2];
+    var points: f64[3];
+    test_group("waves");
+    scalp(&c, 0, 10, 128);
+    var face = face_at(0.0, 0.0, &at);
+    put(&points, 0.1, 0.0, 0.0);
+    ayatsuri_lock(skin_of(&c), c.hair, face, at[0], at[1], &points, 1);
+    ayatsuri_hair_length(skin_of(&c), c.hair, 0.4);
+    var t: *AyatsuriTress = grown(&c);
+    var x: *f64 = place_of(t, 3, 0);
+    var y: *f64 = place_of(t, 3, 128);
+    assert(f64_abs(y[0] - x[0] - 0.4) < 0.0000005, "a lock of 10 cm goes on straight to 40");
+    assert_eq(ayatsuri_hair_waves(skin_of(&c), c.hair, 0.005, 0.1), 0, "5 mm to both sides, every 10 cm");
+    t = grown(&c);
+    var left: f64 = 0.0;
+    var right: f64 = 0.0;
+    var off: f64 = 0.0;
+    var equal: f64 = 0.0;
+    for (var i = 0; i < 10; i = i + 1) {
+        x = place_of(t, i, 0);
+        for (var j = 0; j <= 128; j = j + 1) {
+            y = place_of(t, i, j);
+            left = f64_max(left, y[2] - x[2]);
+            right = f64_max(right, x[2] - y[2]);
+            off = worse(off, y[1]);
+            if (j > 0) { equal = worse(equal, f64_sqrt(_ayatsuri_apart2(y, y - 3)) - 0.003125); }
+        }
+        # It goes through the middle after every half wave, and 5 mm beside it between two of them.
+        off = worse(off, 0.1 * (place_of(t, i, 32)[2] - x[2]));
+    }
+    told("it goes to the one side by", left);
+    told("and to the other by", right);
+    assert(f64_abs(left - 0.005) < 0.0004 && f64_abs(right - 0.005) < 0.0004, "as far as it was said, along the skin");
+    assert(off < 0.00005, "and neither up nor down");
+    assert(equal < 0.0000003, "its links stay as long as they were");
+    bare(&c);
+    return 0;
+}
+
+# All that a head of hair says as numbers: 1 when it is the same in both, bit for bit.
+fn alike(a: *AyatsuriTress, b: *AyatsuriTress): i64 {
+    if (a == 0 || b == 0) { return 0; }
+    if (a.strands != b.strands || a.links != b.links || streq(a.name, b.name) == 0) { return 0; }
+    var one: *AyatsuriBuf = _ayatsuri_roots_of(_ayatsuri_tress_roots(a));
+    var two: *AyatsuriBuf = _ayatsuri_roots_of(_ayatsuri_tress_roots(b));
+    var of_one: *AyatsuriBuf = _ayatsuri_pulls_of(_ayatsuri_tress_roots(a));
+    var of_two: *AyatsuriBuf = _ayatsuri_pulls_of(_ayatsuri_tress_roots(b));
+    if (one.len != two.len || of_one.len != of_two.len) { return 0; }
+    if (memeq(one.ptr, two.ptr, one.len * sizeof(AyatsuriRoot)) == 0) { return 0; }
+    if (memeq(of_one.ptr, of_two.ptr, of_one.len * sizeof(AyatsuriPull)) == 0) { return 0; }
+    return memeq(a.places, b.places, 24 * a.strands * (a.links + 1)) == 1;
+}
+
+# Says five things of the hair, in the order that `turn` gives.
+fn said(c: *Scalp, hair, turn) {
+    var s = skin_of(c);
+    var points: f64[6];
+    var from: f64[3];
+    var to: f64[3];
+    for (var i = 0; i < 5; i = i + 1) {
+        var k = (i * (1 + turn % 4) + turn) % 5;
+        put(&points, 0.9, 1.2, 0.2);
+        put(&points + 24, 1.1, 0.6, 0.3);
+        if (k == 0) { ayatsuri_lock(s, hair, 300, 0.4, 0.4, &points, 2); }
+        if (k == 1) { ayatsuri_hair_length(s, hair, 0.7); }
+        if (k == 2) { ayatsuri_hair_waves(s, hair, 0.02, 0.2); }
+        put(&from, 0.0, 1.0, -0.5);
+        put(&to, 0.0, 1.0, 0.5);
+        if (k == 3) { ayatsuri_hair_parting(s, hair, &from, &to); }
+        put(&points, 0.0, 2.0, 0.0);
+        if (k == 4) { ayatsuri_lock_to(s, hair, 1, &points, 1); }
+    }
+    return 0;
+}
+
+# The same hair in a file and in a window, whatever came first, and on a figure that bends.
+fn kept() {
+    var c: Scalp;
+    var d: Scalp;
+    var out: KatachiBuf;
+    var h: AyatsuriHair;
+    var faces: i64[3];
+    var points: f64[3];
+    test_group("in a file");
+    scalp(&c, 1, 40, 6);
+    put(&points, 1.5, 0.0, 0.0);
+    ayatsuri_lock(skin_of(&c), c.hair, 1000, 0.5, 0.5, &points, 1);
+    faces[0] = 7;
+    faces[1] = 90;
+    faces[2] = 7;
+    assert_eq(ayatsuri_hair(skin_of(&c), "böse", c.part, &faces, 3, 5, 128), 2, "a second head of hair");
+    ayatsuri_hair_length(skin_of(&c), 2, 0.3);
+    said(&c, 1, 0);
+    var t: *AyatsuriTress = grown(&c);
+    katachi_buf_init(&out);
+    assert_eq(ayatsuri_glb(skin_of(&c), &out), 0, "it is written");
+    assert_eq(ayatsuri_hair_read(&h, rig_of(&c), out.ptr, out.len), 0, "and read");
+    assert_eq(ayatsuri_hairs(&h), 2, "with both");
+    assert(alike(t, ayatsuri_hair_at(&h, 1)) == 1, "a game gets what the window showed, bit for bit");
+    assert(alike(ayatsuri_hair_at(hair_of(&c), 2), ayatsuri_hair_at(&h, 2)) == 1, "of the other one as well");
+    var second: *AyatsuriTress = ayatsuri_hair_at(&h, 2);
+    assert(streq(second.name, "böse") == 1 && second.strands == 5 && second.links == 128, "which has its name");
+    assert(ayatsuri_hair_at(&h, 3) == 0 && ayatsuri_hair_at(&h, 0) == 0, "there is no third");
+    ayatsuri_hair_drop(&h);
+
+    var order = 1;
+    for (var turn = 1; turn < 20; turn = turn + 1) {
+        scalp(&d, 1, 40, 6);
+        put(&points, 1.5, 0.0, 0.0);
+        ayatsuri_lock(skin_of(&d), 1, 1000, 0.5, 0.5, &points, 1);
+        said(&d, 1, turn);
+        order = order & alike(t, grown(&d));
+        bare(&d);
+    }
+    assert_eq(order, 1, "in whichever order it was said, it is the same hair");
+
+    # Every torn file is refused, or has the same hair, and nothing stays in memory.
+    var sound = 0;
+    for (var n = 0; n < out.len; n = n + 1 + n / 50) {
+        var bad = ayatsuri_hair_read(&h, rig_of(&c), out.ptr, n);
+        if (bad != AYATSURI_ERR_BLOCK || ayatsuri_hairs(&h) != 0) { sound = sound + 1; }
+        ayatsuri_hair_drop(&h);
+    }
+    assert_eq(sound, 0, "a file that ends too early is refused");
+    katachi_buf_drop(&out);
+    bare(&c);
+    return 0;
+}
+
+# What is refused changes nothing.
+fn refused() {
+    var c: Scalp;
+    var points: f64[3];
+    var faces: i64[1];
+    test_group("what is refused");
+    scalp(&c, 0, 10, 4);
+    var s: *AyatsuriSkin = skin_of(&c);
+    put(&points, 0.0, 1.0, 0.0);
+    faces[0] = 0;
+    var got: i64[16];
+    for (var k = 0; k < 16; k = k + 1) {
+        if (k == 0) { ayatsuri_hair(s, "hair", c.part, &faces, 1, 10, 4); }
+        if (k == 1) { ayatsuri_hair(s, "", c.part, &faces, 1, 10, 4); }
+        if (k == 2) { ayatsuri_hair(s, "a", 2, &faces, 1, 10, 4); }
+        if (k == 3) { ayatsuri_hair(s, "a", c.part, &faces, 0, 10, 4); }
+        faces[0] = 400;
+        if (k == 4) { ayatsuri_hair(s, "a", c.part, &faces, 1, 10, 4); }
+        faces[0] = 0;
+        if (k == 5) { ayatsuri_hair(s, "a", c.part, &faces, 1, 4097, 4); }
+        if (k == 6) { ayatsuri_hair(s, "a", c.part, &faces, 1, 10, 1); }
+        if (k == 7) { ayatsuri_lock(s, 2, 0, 0.1, 0.1, &points, 1); }
+        if (k == 8) { ayatsuri_lock(s, 1, 400, 0.1, 0.1, &points, 1); }
+        if (k == 9) { ayatsuri_lock(s, 1, 0, 1.1, 0.1, &points, 1); }
+        if (k == 10) { ayatsuri_lock(s, 1, 0, 0.1, 0.1, &points, 0); }
+        if (k == 11) { ayatsuri_lock(s, 1, 0, 0.0, 0.0, _ayatsuri_corner_still(s, c.part, 0, 0), 1); }
+        if (k == 12) { ayatsuri_lock_remove(s, 1, 1); }
+        if (k == 13) { ayatsuri_hair_length(s, 1, -1.0); }
+        if (k == 14) { ayatsuri_hair_parting(s, 1, &points, &points); }
+        if (k == 15) { ayatsuri_hair_waves(s, 1, 0.1, 0.0); }
+        got[k] = s.error;
+        s.error = 0;
+    }
+    assert_eq(got[0], AYATSURI_ERR_TWICE, "a name that other hair has");
+    assert_eq(got[1], AYATSURI_ERR_NAME, "none at all");
+    assert_eq(got[2], AYATSURI_ERR_PART, "a part that there isn't");
+    assert(got[3] == AYATSURI_ERR_FACE && got[4] == AYATSURI_ERR_FACE, "no face, or one that there isn't");
+    assert(got[5] == AYATSURI_ERR_STRANDS && got[6] == AYATSURI_ERR_STRANDS, "too many strands, or too few links");
+    assert_eq(got[7], AYATSURI_ERR_HAIR, "a lock of hair that there isn't");
+    assert(got[8] == AYATSURI_ERR_FACE && got[9] == AYATSURI_ERR_FACE, "or outside of the skin");
+    assert(got[10] == AYATSURI_ERR_LOCK && got[11] == AYATSURI_ERR_LOCK, "or without a length");
+    assert_eq(got[12], AYATSURI_ERR_LOCK, "to take away a lock that there isn't");
+    assert(got[13] == AYATSURI_ERR_SIZE && got[15] == AYATSURI_ERR_SIZE, "a length below 0, and waves without one");
+    assert_eq(got[14], AYATSURI_ERR_LINE, "a parting from one place to the same");
+    assert(ayatsuri_skin_hairs(s) == 1 && ayatsuri_hair_locks(s, 1) == 0, "and nothing of it is there");
+    var h: AyatsuriHair;
+    assert_eq(ayatsuri_hair_grow(&h, s), AYATSURI_ERR_BALD, "nobody has said what this hair is like");
+    assert_eq(ayatsuri_skin_error(s), 0, "for a window that is no error");
+    var out: KatachiBuf;
+    katachi_buf_init(&out);
+    assert_eq(ayatsuri_glb(s, &out), AYATSURI_ERR_BALD, "but for a file it is");
+    katachi_buf_drop(&out);
+    bare(&c);
+    return 0;
+}
+
+# Runs the suite.
+fn main() {
+    begin();
+    grows();
+    drawn();
+    waves();
+    kept();
+    refused();
+    return verdict();
+}
+
+var r = main();
+sys_exit_group(r);

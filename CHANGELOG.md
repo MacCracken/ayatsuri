@@ -2,14 +2,18 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [0.7.0] - 2026-12-31
 
 Hair on a figure.
 
 ### Added
 - **Places on the skin** (`ayatsuri_roots`, `ayatsuri_root`, `ayatsuri_root_on`, `ayatsuri_roots_at`): where hair grows, or a button sits. They go along with their triangles in every pose, all in one call, each with its turn, as tawami takes them ([ADR 0032](docs/adr/0032-a-root-goes-along-with-its-triangle.md)).
 - **A row of bones along points** (`ayatsuri_along`): a rope of tawami swings a ponytail, a braid or a chain, which any player of glTF files shows ([ADR 0033](docs/adr/0033-a-tail-is-a-row-of-bones.md)). `tests/hair/` has a figure that looks around and walks off with a ponytail of eight bones.
+- **Loose hair that is combed**: `ayatsuri_hair` on some faces, a few locks that are drawn by hand (`ayatsuri_lock`, `ayatsuri_lock_to`, `ayatsuri_lock_remove`), `ayatsuri_hair_length`, `ayatsuri_hair_parting` and `ayatsuri_hair_waves`. The strands between the locks follow ([ADR 0035](docs/adr/0035-hair-is-combed-by-a-few-locks.md)). `ayatsuri_faces_within` and `ayatsuri_face_at` find faces.
+- The same as **steps of a window**, `ayatsuri_edit_hair` and so on, in CYML, in TOML and as a program. `ayatsuri_hair_grow` combs for the preview.
+- **Hair in the `.glb`**, as a chunk of its own, and `ayatsuri_hair_read`, with which a game takes it ([ADR 0034](docs/adr/0034-hair-is-a-chunk-of-its-own.md)). Khronos's validator mentions the chunk in a warning.
 - A guide to [hair](docs/guides/hair.md).
+- New errors: `AYATSURI_ERR_FACE`, `_ROW`, `_HAIR`, `_LOCK`, `_STRANDS`, `_BALD` and `_BLOCK`.
 
 ## [0.6.0] - 2026-12-31
 

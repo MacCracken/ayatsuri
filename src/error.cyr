@@ -52,6 +52,11 @@ enum AyatsuriErrorCode {
     AYATSURI_ERR_LOADED = 42;        # a change to the bones or keys of a file, or what takes a rig that is made here
     AYATSURI_ERR_FACE = 43;          # there is no such face, a place outside of it, or one without an area
     AYATSURI_ERR_ROW = 44;           # fewer bones in a row than it is to have, or a row of none
+    AYATSURI_ERR_HAIR = 45;          # there is no such hair
+    AYATSURI_ERR_LOCK = 46;          # there is no such lock, or it is one without points or without a length
+    AYATSURI_ERR_STRANDS = 47;       # hair of no strands or more than 4096, or of other than 2 to 128 links
+    AYATSURI_ERR_BALD = 48;          # hair with neither a lock nor a length: nobody says what it is like
+    AYATSURI_ERR_BLOCK = 49;         # a file whose hair can't be read
 }
 
 # The text for a code, in lower case and without a full stop.
@@ -104,5 +109,10 @@ fn ayatsuri_error_text(code): cstring {
     if (code == AYATSURI_ERR_LOADED) { return "this rig or movement is from a file, and can't be changed like that"; }
     if (code == AYATSURI_ERR_FACE) { return "there is no such face, or this is a place outside of it"; }
     if (code == AYATSURI_ERR_ROW) { return "there are fewer bones in the row"; }
+    if (code == AYATSURI_ERR_HAIR) { return "there is no such hair"; }
+    if (code == AYATSURI_ERR_LOCK) { return "there is no such lock, or it has no length"; }
+    if (code == AYATSURI_ERR_STRANDS) { return "hair has 1 to 4096 strands, of 2 to 128 links each"; }
+    if (code == AYATSURI_ERR_BALD) { return "this hair has neither a lock nor a length"; }
+    if (code == AYATSURI_ERR_BLOCK) { return "the hair in this file can't be read"; }
     return "unknown error";
 }

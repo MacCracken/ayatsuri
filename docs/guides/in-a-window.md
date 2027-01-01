@@ -31,6 +31,7 @@ The rig may be empty, or one that a program has made. The list goes on from ther
 | Movements | `ayatsuri_edit_clip`, `_clip_rename`, `_clip_lasts`, `_clip_remove`, `_mark`, `_mark_remove`, `_lead` |
 | Keys | `ayatsuri_edit_key`, `_key_when`, `_key_ease`, `_key_remove` |
 | What the surface follows | `ayatsuri_edit_bind`, `_run`, `_vertex`, `_weights`, `_warm`, `_like` |
+| Hair | `ayatsuri_edit_hair`, `_lock`, `_lock_to`, `_lock_remove`, `_hair_length`, `_hair_parting`, `_hair_waves` ([hair](hair.md)) |
 | Handles | `ayatsuri_edit_limb`, `_chain`, `_handle_remove` |
 | What the mouse does | `ayatsuri_edit_aim`, `_pull`, `_bend`, `_turn`, `_shift` |
 
@@ -157,6 +158,13 @@ The kinds and their keys:
 | `limb` | `name`, `first`, `last`, `side`, `bends` (without it: 0 to 180), `level` (without it: `false`) |
 | `chain` | `name`, `first`, `last` |
 | `handle-remove` | `name` |
+| `hair` | `part`, `name`, `faces`, `strands`, `links` |
+| `lock` | `hair`, `face`, `on` (two parts of its edges), `points` (three numbers for each place) |
+| `lock-to` | `hair`, `lock` (from 1), `points` |
+| `lock-remove` | `hair`, `lock` |
+| `hair-length` | `hair`, `length` |
+| `hair-parting` | `hair`, `begin`, `end` |
+| `hair-waves` | `hair`, `wide`, `long` |
 
 Every step can have `together = true`: it is taken back with the one before it. A part of the mesh is called by its name, or by its number when another part before it has the same.
 

@@ -34,36 +34,47 @@ const _AYATSURI_LIST_MOST = 67108864;
 # What a step has, as bits, in the order in which it is written.
 enum AyatsuriField {
     _AYATSURI_HAS_CLIP = 1;
-    _AYATSURI_HAS_PART = 2;
-    _AYATSURI_HAS_BODY = 4;
-    _AYATSURI_HAS_VERTEX = 8;
-    _AYATSURI_HAS_BONE = 16;
-    _AYATSURI_HAS_NAME = 32;
-    _AYATSURI_HAS_FIRST = 64;
-    _AYATSURI_HAS_LAST = 128;
-    _AYATSURI_HAS_PARENT = 256;
-    _AYATSURI_HAS_TO = 512;
-    _AYATSURI_HAS_BONES = 1024;
-    _AYATSURI_HAS_SHARES = 2048;
-    _AYATSURI_HAS_VERTICES = 4096;
-    _AYATSURI_HAS_WEIGHTS = 8192;
-    _AYATSURI_HAS_SECONDS = 16384;
-    _AYATSURI_HAS_TIME = 32768;
-    _AYATSURI_HAS_THEN = 65536;
-    _AYATSURI_HAS_WHAT = 131072;
-    _AYATSURI_HAS_MOVE = 262144;     # of these three a key has one
-    _AYATSURI_HAS_TURN = 524288;
-    _AYATSURI_HAS_SIZE = 1048576;
-    _AYATSURI_HAS_AT = 2097152;
-    _AYATSURI_HAS_BEGIN = 4194304;
-    _AYATSURI_HAS_END = 8388608;
-    _AYATSURI_HAS_WAY = 16777216;
-    _AYATSURI_HAS_DEGREES = 33554432;
-    _AYATSURI_HAS_SIDE = 67108864;
-    _AYATSURI_HAS_BENDS = 134217728;
-    _AYATSURI_HAS_LEVEL = 268435456;
-    _AYATSURI_HAS_EASE = 536870912;
-    _AYATSURI_HAS_LAST_BIT = 536870912;
+    _AYATSURI_HAS_HAIR = 2;
+    _AYATSURI_HAS_PART = 4;
+    _AYATSURI_HAS_BODY = 8;
+    _AYATSURI_HAS_VERTEX = 16;
+    _AYATSURI_HAS_BONE = 32;
+    _AYATSURI_HAS_NAME = 64;
+    _AYATSURI_HAS_LOCK = 128;
+    _AYATSURI_HAS_FACE = 256;
+    _AYATSURI_HAS_ON = 512;
+    _AYATSURI_HAS_FACES = 1024;
+    _AYATSURI_HAS_STRANDS = 2048;
+    _AYATSURI_HAS_LINKS = 4096;
+    _AYATSURI_HAS_POINTS = 8192;
+    _AYATSURI_HAS_FIRST = 16384;
+    _AYATSURI_HAS_LAST = 32768;
+    _AYATSURI_HAS_PARENT = 65536;
+    _AYATSURI_HAS_TO = 131072;
+    _AYATSURI_HAS_BONES = 262144;
+    _AYATSURI_HAS_SHARES = 524288;
+    _AYATSURI_HAS_VERTICES = 1048576;
+    _AYATSURI_HAS_WEIGHTS = 2097152;
+    _AYATSURI_HAS_SECONDS = 4194304;
+    _AYATSURI_HAS_TIME = 8388608;
+    _AYATSURI_HAS_THEN = 16777216;
+    _AYATSURI_HAS_WHAT = 33554432;
+    _AYATSURI_HAS_MOVE = 67108864;   # of these three a key has one
+    _AYATSURI_HAS_TURN = 134217728;
+    _AYATSURI_HAS_SIZE = 268435456;
+    _AYATSURI_HAS_AT = 536870912;
+    _AYATSURI_HAS_BEGIN = 1073741824;
+    _AYATSURI_HAS_END = 2147483648;
+    _AYATSURI_HAS_LENGTH = 4294967296;
+    _AYATSURI_HAS_WIDE = 8589934592;
+    _AYATSURI_HAS_LONG = 17179869184;
+    _AYATSURI_HAS_WAY = 34359738368;
+    _AYATSURI_HAS_DEGREES = 68719476736;
+    _AYATSURI_HAS_SIDE = 137438953472;
+    _AYATSURI_HAS_BENDS = 274877906944;
+    _AYATSURI_HAS_LEVEL = 549755813888;
+    _AYATSURI_HAS_EASE = 1099511627776;
+    _AYATSURI_HAS_LAST_BIT = 1099511627776;
 }
 
 # Those that may be left out: a bone without a parent, all parts, a joint that bends all the way, a hand that doesn't
@@ -104,6 +115,13 @@ fn ayatsuri_step_word(kind): cstring {
     if (kind == AYATSURI_STEP_LIMB) { return "limb"; }
     if (kind == AYATSURI_STEP_CHAIN) { return "chain"; }
     if (kind == AYATSURI_STEP_HANDLE_REMOVE) { return "handle-remove"; }
+    if (kind == AYATSURI_STEP_HAIR) { return "hair"; }
+    if (kind == AYATSURI_STEP_LOCK) { return "lock"; }
+    if (kind == AYATSURI_STEP_LOCK_TO) { return "lock-to"; }
+    if (kind == AYATSURI_STEP_LOCK_REMOVE) { return "lock-remove"; }
+    if (kind == AYATSURI_STEP_HAIR_LENGTH) { return "hair-length"; }
+    if (kind == AYATSURI_STEP_HAIR_PARTING) { return "hair-parting"; }
+    if (kind == AYATSURI_STEP_HAIR_WAVES) { return "hair-waves"; }
     return 0;
 }
 
@@ -140,6 +158,16 @@ fn _ayatsuri_fields(kind): i64 {
     if (kind == AYATSURI_STEP_WARM) { return part; }
     if (kind == AYATSURI_STEP_LIKE) { return part | _AYATSURI_HAS_BODY; }
     if (kind == AYATSURI_STEP_HANDLE_REMOVE) { return name; }
+    var hair = _AYATSURI_HAS_HAIR;
+    if (kind == AYATSURI_STEP_HAIR) {
+        return name | part | _AYATSURI_HAS_FACES | _AYATSURI_HAS_STRANDS | _AYATSURI_HAS_LINKS;
+    }
+    if (kind == AYATSURI_STEP_LOCK) { return hair | _AYATSURI_HAS_FACE | _AYATSURI_HAS_ON | _AYATSURI_HAS_POINTS; }
+    if (kind == AYATSURI_STEP_LOCK_TO) { return hair | _AYATSURI_HAS_LOCK | _AYATSURI_HAS_POINTS; }
+    if (kind == AYATSURI_STEP_LOCK_REMOVE) { return hair | _AYATSURI_HAS_LOCK; }
+    if (kind == AYATSURI_STEP_HAIR_LENGTH) { return hair | _AYATSURI_HAS_LENGTH; }
+    if (kind == AYATSURI_STEP_HAIR_PARTING) { return hair | _AYATSURI_HAS_BEGIN | _AYATSURI_HAS_END; }
+    if (kind == AYATSURI_STEP_HAIR_WAVES) { return hair | _AYATSURI_HAS_WIDE | _AYATSURI_HAS_LONG; }
     var handle = name | _AYATSURI_HAS_FIRST | _AYATSURI_HAS_LAST;
     if (kind == AYATSURI_STEP_CHAIN) { return handle; }
     return handle | _AYATSURI_HAS_SIDE | _AYATSURI_HAS_BENDS | _AYATSURI_HAS_LEVEL;
@@ -176,6 +204,17 @@ fn _ayatsuri_field_word(field): cstring {
     if (field == _AYATSURI_HAS_SIDE) { return "side"; }
     if (field == _AYATSURI_HAS_BENDS) { return "bends"; }
     if (field == _AYATSURI_HAS_LEVEL) { return "level"; }
+    if (field == _AYATSURI_HAS_HAIR) { return "hair"; }
+    if (field == _AYATSURI_HAS_LOCK) { return "lock"; }
+    if (field == _AYATSURI_HAS_FACE) { return "face"; }
+    if (field == _AYATSURI_HAS_ON) { return "on"; }
+    if (field == _AYATSURI_HAS_FACES) { return "faces"; }
+    if (field == _AYATSURI_HAS_STRANDS) { return "strands"; }
+    if (field == _AYATSURI_HAS_LINKS) { return "links"; }
+    if (field == _AYATSURI_HAS_POINTS) { return "points"; }
+    if (field == _AYATSURI_HAS_LENGTH) { return "length"; }
+    if (field == _AYATSURI_HAS_WIDE) { return "wide"; }
+    if (field == _AYATSURI_HAS_LONG) { return "long"; }
     return "ease";
 }
 
@@ -187,13 +226,17 @@ fn _ayatsuri_field_text(field): i64 {
     if (field == _AYATSURI_HAS_BONE || field == _AYATSURI_HAS_FIRST) { return _AYATSURI_BONE_; }
     if (field == _AYATSURI_HAS_NAME) { return _AYATSURI_NAME_; }
     if (field == _AYATSURI_HAS_LAST) { return _AYATSURI_OTHER; }
+    if (field == _AYATSURI_HAS_HAIR) { return _AYATSURI_HAIR_; }
     if (field == _AYATSURI_HAS_PARENT || field == _AYATSURI_HAS_TO) { return _AYATSURI_OTHER; }
     return -1;
 }
 
 # Which numbers of a step a field is: the first and how many, or 0 of them when it is none.
 fn _ayatsuri_field_numbers(field): (i64, i64) {
-    if (field == _AYATSURI_HAS_SECONDS) { return (0, 1); }
+    if (field == _AYATSURI_HAS_SECONDS || field == _AYATSURI_HAS_LENGTH) { return (0, 1); }
+    if (field == _AYATSURI_HAS_WIDE) { return (0, 1); }
+    if (field == _AYATSURI_HAS_LONG) { return (1, 1); }
+    if (field == _AYATSURI_HAS_ON) { return (0, 2); }
     if (field == _AYATSURI_HAS_TIME) { return (4, 1); }
     if (field == _AYATSURI_HAS_THEN) { return (5, 1); }
     if (field == _AYATSURI_HAS_DEGREES) { return (3, 1); }
@@ -203,6 +246,12 @@ fn _ayatsuri_field_numbers(field): (i64, i64) {
     if (field == _AYATSURI_HAS_MOVE || field == _AYATSURI_HAS_SIZE || field == _AYATSURI_HAS_AT
       || field == _AYATSURI_HAS_BEGIN || field == _AYATSURI_HAS_WAY || field == _AYATSURI_HAS_SIDE) { return (0, 3); }
     return (0, 0);
+}
+
+# Whether a field is one whole number of a step.
+fn _ayatsuri_field_whole(field): i64 {
+    return field == _AYATSURI_HAS_VERTEX || field == _AYATSURI_HAS_LOCK || field == _AYATSURI_HAS_FACE
+    || field == _AYATSURI_HAS_STRANDS || field == _AYATSURI_HAS_LINKS;
 }
 
 # The word for an easing, or 0.
@@ -257,7 +306,8 @@ fn _ayatsuri_say_field(g: *AyatsuriGlb, b: *AyatsuriBuf, a, t: *AyatsuriStep, fi
     if (text >= 0 && t.texts[text] != 0) { return _ayatsuri_say_text(g, b, a, t.texts[text]); }
     if (field == _AYATSURI_HAS_PART) { return _ayatsuri_say_int(g, b, "", t.part); }
     if (field == _AYATSURI_HAS_BODY) { return _ayatsuri_say_int(g, b, "", t.body); }
-    if (field == _AYATSURI_HAS_VERTEX) { return _ayatsuri_say_int(g, b, "", t.vertex); }
+    if (field == _AYATSURI_HAS_LINKS) { return _ayatsuri_say_int(g, b, "", t.many); }
+    if (_ayatsuri_field_whole(field) == 1) { return _ayatsuri_say_int(g, b, "", t.vertex); }
     if (n > 0) { return _ayatsuri_say_numbers(g, b, _ayatsuri_step_x(t) + first, n); }
     if (field == _AYATSURI_HAS_LEVEL) { return _ayatsuri_say(g, b, "true"); }
     if (field == _AYATSURI_HAS_EASE) { return _ayatsuri_say_text(g, b, a, _ayatsuri_ease_word(t.ease)); }
@@ -277,7 +327,8 @@ fn _ayatsuri_say_field(g: *AyatsuriGlb, b: *AyatsuriBuf, a, t: *AyatsuriStep, fi
             continue;
         }
         var one: *AyatsuriStroke = _ayatsuri_stroke_at(t, i);
-        if (field == _AYATSURI_HAS_VERTICES) { _ayatsuri_say_int(g, b, "", one.vertex); }
+        var whole = field == _AYATSURI_HAS_VERTICES || field == _AYATSURI_HAS_FACES;
+        if (whole == 1) { _ayatsuri_say_int(g, b, "", one.vertex); }
         else { _ayatsuri_say_number(g, b, one.weight); }
     }
     return _ayatsuri_say(g, b, "]");
@@ -416,6 +467,7 @@ fn _ayatsuri_take_list(t: *AyatsuriStep, field, v): cstring {
         if (t.many != 0 && t.many != n) { return "there have to be as many shares as bones"; }
         t.many = n;
     } else {
+        if (field == _AYATSURI_HAS_POINTS && n % 3 != 0) { return "each place has three numbers"; }
         if (strokes.len != 0 && strokes.len != n) { return "there have to be as many weights as vertices"; }
         if (strokes.len == 0 && _ayatsuri_buf_add(strokes, n, sizeof(AyatsuriStroke)) == 0) { t.lost = 1; }
         if (t.lost == 1) { return 0; }
@@ -428,8 +480,8 @@ fn _ayatsuri_take_list(t: *AyatsuriStep, field, v): cstring {
             if (t.texts[_AYATSURI_MORE_ + i] == 0) { return "a bone is called by its name, in quotes"; }
             continue;
         }
-        if (field == _AYATSURI_HAS_VERTICES) {
-            if (bayan_json_v_is_int(one) == 0) { return "a vertex is a whole number"; }
+        if (field == _AYATSURI_HAS_VERTICES || field == _AYATSURI_HAS_FACES) {
+            if (bayan_json_v_is_int(one) == 0) { return "vertices and faces are whole numbers"; }
             var stroke: *AyatsuriStroke = _ayatsuri_stroke_at(t, i);
             stroke.vertex = bayan_json_v_int(one);
             continue;
@@ -448,10 +500,11 @@ fn _ayatsuri_take_list(t: *AyatsuriStep, field, v): cstring {
 fn _ayatsuri_take_field(t: *AyatsuriStep, field, v): cstring {
     var text = _ayatsuri_field_text(field);
     var first, n = _ayatsuri_field_numbers(field);
-    if (field == _AYATSURI_HAS_PART || field == _AYATSURI_HAS_BODY || field == _AYATSURI_HAS_VERTEX) {
+    if (field == _AYATSURI_HAS_PART || field == _AYATSURI_HAS_BODY || _ayatsuri_field_whole(field) == 1) {
         if (bayan_json_v_is_int(v) == 1) {
             var number = bayan_json_v_int(v);
-            if (field == _AYATSURI_HAS_VERTEX) { t.vertex = number; }
+            if (field == _AYATSURI_HAS_LINKS) { t.many = number; }
+            elif (_ayatsuri_field_whole(field) == 1) { t.vertex = number; }
             elif (number < 1) { return "parts are numbered from 1"; }
             elif (field == _AYATSURI_HAS_PART) { t.part = number; }
             else { t.body = number; }

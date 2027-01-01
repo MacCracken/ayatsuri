@@ -17,6 +17,7 @@ struct AyatsuriHold { many; bone: i64[4]; weight: f64[4]; lost: f64; fifth; }
 
 # mesh: the address of the KatachiMesh. holds: an AyatsuriHold for every vertex of the mesh, by its number there; still:
 # where each of them was when the skin was made, 3 f64. ends: an AyatsuriEnd for every bone (src/warm.cyr), or none.
+# combs: an AyatsuriComb for each head of hair (src/hair.cyr).
 # error_part, error_vertex, error_bone: what the error is about, or 0, -1 and 0.
 struct AyatsuriSkin {
     rig: *AyatsuriRig;
@@ -24,6 +25,7 @@ struct AyatsuriSkin {
     holds: AyatsuriBuf;
     still: AyatsuriBuf;
     ends: AyatsuriBuf;
+    combs: AyatsuriBuf;
     error;
     error_part;
     error_vertex;
@@ -95,6 +97,7 @@ fn ayatsuri_skin(s: *AyatsuriSkin, r: *AyatsuriRig, m): i64 {
 fn ayatsuri_skin_drop(s: *AyatsuriSkin): i64 {
     _ayatsuri_buf_drop(_ayatsuri_stills(s));
     _ayatsuri_buf_drop(_ayatsuri_ends(s));
+    _ayatsuri_combs_drop(s);
     return _ayatsuri_buf_drop(_ayatsuri_holds(s));
 }
 

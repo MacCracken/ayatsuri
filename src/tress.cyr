@@ -1,0 +1,184 @@
+# tress.cyr — the combed hair of a figure, as a game gets it from a file: strands at rest, and where they grow.
+#
+#     var h: AyatsuriHair;
+#     ayatsuri_hair_read(&h, &rig, bytes, len);        # of the same file as the rig
+#     var t: *AyatsuriTress = ayatsuri_hair_at(&h, 1);
+#     var hair = tawami_hair(&w, t.places, t.strands, t.links, &fibre, 0.006);
+#     ...
+#     ayatsuri_hair_roots_at(&h, 1, &pose, &place, roots);     # in every tick
+#     tawami_hair_lead_each(&w, hair, roots);
+#
+# glTF has no words for hair. So it lies in the .glb as a chunk of its own, behind the other two, which whoever doesn't
+# know it passes over (glTF 2.0, 4.4.3). Its type is "HAIR", 0x52494148. It consists of words of four bytes, the lowest
+# byte first; numbers with a point are f32:
+#
+#     1                    the version of this form
+#     how many heads of hair there are, and for each of them
+#         how many bytes of it follow this word. What is behind the end of what is told here is for later versions
+#         how many bytes its name has, and the name in UTF-8, with zeros behind it up to the next whole word
+#         how many strands it has, and how many links each strand
+#         for each strand, the triangle of the surface that it grows on, 26 words:
+#             for each of its three corners, the place at rest (x, y, z), four joints of the file's skin, a byte each,
+#             and their four weights, as JOINTS_0 and WEIGHTS_0 have them
+#             how far the root is from the first corner, as parts of the edge to the second one and to the third
+#         for each strand, links + 1 places (x, y, z) at rest, the first of them being its root
+#
+# The places are those of the surface in the pose in which it is bound, in metres. The links of a strand are equally
+# long. The first strands of a head, however few are taken, grow as evenly spread as all of them.
+
+const _AYATSURI_HAIR_CHUNK = 0x52494148;
+const _AYATSURI_HAIR_FORM = 1;
+
+# The bytes of a root in a file.
+const _AYATSURI_HAIR_ROOT = 104;
+
+# The most strands of a head, and the most links of a strand.
+const AYATSURI_MOST_STRANDS = 4096;
+const AYATSURI_MOST_LINKS = 128;
+
+# A head of hair. places: for each strand links + 1 places at rest, 3 f64 each. roots: where they grow, a root each.
+struct AyatsuriTress { name; strands; links; places; roots: AyatsuriRoots; }
+
+# All hair of a figure: an AyatsuriTress for each head.
+struct AyatsuriHair { rig: *AyatsuriRig; all: AyatsuriBuf; }
+
+fn _ayatsuri_hair_all(h: *AyatsuriHair): *AyatsuriBuf { var p = h; return p + offsetof(AyatsuriHair, all); }
+fn _ayatsuri_tress_roots(t: *AyatsuriTress): *AyatsuriRoots { var p = t; return p + offsetof(AyatsuriTress, roots); }
+
+# How many heads of hair there are.
+#must_use
+fn ayatsuri_hairs(h: *AyatsuriHair): i64 {
+    var b: *AyatsuriBuf = _ayatsuri_hair_all(h);
+    return b.len;
+}
+
+# Head `i`, from 1, or 0 when there is none. It stays where it is as long as the hair does.
+#must_use
+fn ayatsuri_hair_at(h: *AyatsuriHair, i): *AyatsuriTress {
+    if (i < 1 || i > ayatsuri_hairs(h)) { return 0; }
+    var b: *AyatsuriBuf = _ayatsuri_hair_all(h);
+    return b.ptr + (i - 1) * sizeof(AyatsuriTress);
+}
+
+# Where the roots of head `i` are in the pose `p`, seven f64 for each strand, as ayatsuri_roots_at has them. An error
+# code: AYATSURI_ERR_HAIR when there is no such head.
+fn ayatsuri_hair_roots_at(h: *AyatsuriHair, i, p: *AyatsuriPose, place: *f64, out: *f64): i64 {
+    var t: *AyatsuriTress = ayatsuri_hair_at(h, i);
+    if (t == 0) { return AYATSURI_ERR_HAIR; }
+    return ayatsuri_roots_at(_ayatsuri_tress_roots(t), p, place, out);
+}
+
+# Frees it. The rig stays.
+fn ayatsuri_hair_drop(h: *AyatsuriHair): i64 {
+    for (var i = 1; i <= ayatsuri_hairs(h); i = i + 1) {
+        var t: *AyatsuriTress = ayatsuri_hair_at(h, i);
+        if (t.name != 0) { fl_free(t.name); }
+        if (t.places != 0) { fl_free(t.places); }
+        ayatsuri_roots_drop(_ayatsuri_tress_roots(t));
+    }
+    return _ayatsuri_buf_drop(_ayatsuri_hair_all(h));
+}
+
+# Word `i` of a block.
+fn _ayatsuri_word_at(p, i): i64 { return load32(p + 4 * i) & 0xFFFFFFFF; }
+
+# Takes the root at p, as it lies in a block. An error code.
+fn _ayatsuri_take_root(t: *AyatsuriTress, r: *AyatsuriRig, p): i64 {
+    var x: f64[9];
+    var many: i64[3];
+    var bones: i64[12];
+    var weights: f64[12];
+    for (var i = 0; i < 3; i = i + 1) {
+        var from = p + 32 * i;
+        many[i] = 0;
+        for (var k = 0; k < 3; k = k + 1) { x[3 * i + k] = f32_to(load32(from + 4 * k)); }
+        for (var k = 0; k < 4; k = k + 1) {
+            var weight: f64 = f32_to(load32(from + 16 + 4 * k));
+            if (weight == 0.0) { continue; }
+            var id = _ayatsuri_bone_of(r, load8(from + 12 + k));
+            if (id == 0) { return AYATSURI_ERR_BLOCK; }
+            bones[4 * i + many[i]] = id;
+            weights[4 * i + many[i]] = weight;
+            many[i] = many[i] + 1;
+        }
+    }
+    var u: f64 = f32_to(load32(p + 96));
+    var v: f64 = f32_to(load32(p + 100));
+    return _ayatsuri_root_add(_ayatsuri_tress_roots(t), &x, &many, &bones, &weights, u, v);
+}
+
+# Takes a head of hair from the n bytes at p, those behind the word that says how many there are. An error code.
+fn _ayatsuri_take_tress(t: *AyatsuriTress, r: *AyatsuriRig, p, n): i64 {
+    if (n < 4) { return AYATSURI_ERR_BLOCK; }
+    var long = _ayatsuri_word_at(p, 0);
+    var at = 4 + (long + 3) / 4 * 4;
+    if (long < 1 || at + 8 > n) { return AYATSURI_ERR_BLOCK; }
+    t.strands = _ayatsuri_word_at(p + at, 0);
+    t.links = _ayatsuri_word_at(p + at, 1);
+    at = at + 8;
+    if (t.strands < 1 || t.strands > AYATSURI_MOST_STRANDS) { return AYATSURI_ERR_BLOCK; }
+    if (t.links < 2 || t.links > AYATSURI_MOST_LINKS) { return AYATSURI_ERR_BLOCK; }
+    var numbers = 3 * t.strands * (t.links + 1);
+    if (at + _AYATSURI_HAIR_ROOT * t.strands + 4 * numbers > n) { return AYATSURI_ERR_BLOCK; }
+    t.name = fl_alloc(long + 1);
+    t.places = fl_alloc(8 * numbers);
+    if (t.name == 0 || t.places == 0) { return AYATSURI_ERR_MEMORY; }
+    memcpy(t.name, p + 4, long);
+    store8(t.name + long, 0);
+    if (strlen(t.name) != long || _ayatsuri_utf8(t.name) == 0) { return AYATSURI_ERR_BLOCK; }
+    var bad = ayatsuri_roots(_ayatsuri_tress_roots(t), r);
+    for (var i = 0; i < t.strands && bad == AYATSURI_ERR_NONE; i = i + 1) {
+        bad = _ayatsuri_take_root(t, r, p + at + _AYATSURI_HAIR_ROOT * i);
+    }
+    at = at + _AYATSURI_HAIR_ROOT * t.strands;
+    var to: *f64 = _ayatsuri_f64s(t.places);
+    for (var i = 0; i < numbers && bad == AYATSURI_ERR_NONE; i = i + 1) {
+        to[i] = f32_to(load32(p + at + 4 * i));
+        if (_ayatsuri_near(to[i]) == 0) { bad = AYATSURI_ERR_BLOCK; }
+    }
+    if (bad != AYATSURI_ERR_NONE && bad != AYATSURI_ERR_MEMORY && bad != AYATSURI_ERR_RIG) { bad = AYATSURI_ERR_BLOCK; }
+    return bad;
+}
+
+# Takes all hair from a block of n bytes at p. An error code, and then there is none.
+fn _ayatsuri_take_hair(h: *AyatsuriHair, p, n): i64 {
+    if (n < 8) { return AYATSURI_ERR_BLOCK; }
+    var many = _ayatsuri_word_at(p, 1);
+    if (_ayatsuri_word_at(p, 0) != _AYATSURI_HAIR_FORM || many > n / 4) { return AYATSURI_ERR_BLOCK; }
+    if (_ayatsuri_buf_add(_ayatsuri_hair_all(h), many, sizeof(AyatsuriTress)) == 0) { return AYATSURI_ERR_MEMORY; }
+    var at = 8;
+    var bad = AYATSURI_ERR_NONE;
+    for (var i = 1; i <= many && bad == AYATSURI_ERR_NONE; i = i + 1) {
+        if (at + 4 > n) { bad = AYATSURI_ERR_BLOCK; break; }
+        var long = _ayatsuri_word_at(p + at, 0);
+        at = at + 4;
+        if (long % 4 != 0 || long > n - at) { bad = AYATSURI_ERR_BLOCK; break; }
+        bad = _ayatsuri_take_tress(ayatsuri_hair_at(h, i), h.rig, p + at, long);
+        at = at + long;
+    }
+    if (bad != AYATSURI_ERR_NONE) { ayatsuri_hair_drop(h); }
+    return bad;
+}
+
+# Makes `h` the hair in the `len` bytes at `bytes`, the .glb file that the rig `r` is from, or one that it was written
+# into. A file without hair gives none. It needs the bytes no longer afterwards, and lives no longer than the rig. Call
+# it on a new record. An error code, and then there is no hair: AYATSURI_ERR_BLOCK when it can't be read.
+fn ayatsuri_hair_read(h: *AyatsuriHair, r: *AyatsuriRig, bytes, len): i64 {
+    memset(h, 0, sizeof(AyatsuriHair));
+    h.rig = r;
+    if (r.error != AYATSURI_ERR_NONE || ayatsuri_bones(r) == 0) { return AYATSURI_ERR_RIG; }
+    if (len < 12) { return AYATSURI_ERR_BLOCK; }
+    if (_ayatsuri_word_at(bytes, 0) != 0x46546C67 || _ayatsuri_word_at(bytes, 1) != 2) { return AYATSURI_ERR_BLOCK; }
+    var end = _ayatsuri_word_at(bytes, 2);
+    if (end > len) { return AYATSURI_ERR_BLOCK; }
+    var at = 12;
+    while (at + 8 <= end) {
+        var long = _ayatsuri_word_at(bytes + at, 0);
+        if (long > end - at - 8) { return AYATSURI_ERR_BLOCK; }
+        if (_ayatsuri_word_at(bytes + at, 1) == _AYATSURI_HAIR_CHUNK) {
+            return _ayatsuri_take_hair(h, bytes + at + 8, long);
+        }
+        at = at + 8 + long;
+    }
+    return AYATSURI_ERR_NONE;
+}

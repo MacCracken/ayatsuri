@@ -1,0 +1,57 @@
+# comb.bcyr — how long it takes to comb hair for a preview or a file: on the figure, with 16 locks.
+
+include "lib/assert.cyr"
+include "lib/bench.cyr"
+include "tests/model.cyr"
+include "tests/figure.cyr"
+
+# Runs it.
+fn main() {
+    alloc_init();
+    var m: KatachiMesh;
+    var r: AyatsuriRig;
+    var s: AyatsuriSkin;
+    var faces: i64[4096];
+    var middle: f64[3];
+    var points: f64[9];
+    katachi_init(&m);
+    ayatsuri_init(&r);
+    var body = figure(&m, 0.02, 0);
+    figure_rig(&r);
+    ayatsuri_skin(&s, &r, &m);
+    ayatsuri_bind(&s, body, HEAD);
+    put(&middle, 0.0, 1.78, -0.03);
+    var n = ayatsuri_faces_within(&s, body, &middle, 0.11, &faces, 4096);
+    fmt_int(katachi_part_faces(&m, body));
+    print(" faces, and hair on ", 19);
+    fmt_int(n);
+    println(" of them");
+    for (var many = 300; many <= 2000; many = many + 1700) {
+        var name = "300 strands of 16 links";
+        if (many > 300) { name = "2000 strands of 16 links"; }
+        var hair = ayatsuri_hair(&s, name, body, &faces, n, many, 16);
+        for (var i = 0; i < 16; i = i + 1) {
+            var from: *f64 = _ayatsuri_corner_still(&s, body, faces[i * n / 16], 0);
+            put(&points, 1.3 * from[0], from[1] - 0.05, 1.3 * from[2]);
+            put(&points + 24, 1.6 * from[0], from[1] - 0.15, 1.6 * from[2]);
+            put(&points + 48, 1.7 * from[0], from[1] - 0.30, 1.7 * from[2]);
+            ayatsuri_lock(&s, hair, faces[i * n / 16], 0.5, 0.5, &points, 3);
+        }
+        var b = bench_new(name);
+        for (var i = 0; i < 5; i = i + 1) {
+            var g: AyatsuriGlb;
+            var out: AyatsuriBuf;
+            memset(&g, 0, sizeof(AyatsuriGlb));
+            memset(&out, 0, sizeof(AyatsuriBuf));
+            bench_start(b);
+            _ayatsuri_comb_one(&s, hair, &g, &out);
+            bench_stop(b);
+            _ayatsuri_buf_drop(&out);
+        }
+        bench_report(b);
+    }
+    return ayatsuri_skin_error(&s);
+}
+
+var r = main();
+sys_exit_group(r);

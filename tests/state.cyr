@@ -43,6 +43,40 @@ fn state_clip(b: *AyatsuriBuf, c: *AyatsuriClip) {
     return 0;
 }
 
+# Adds all that is said of hair.
+fn state_hair(b: *AyatsuriBuf, s: *AyatsuriSkin) {
+    state_word(b, ayatsuri_skin_hairs(s));
+    for (var i = 1; i <= ayatsuri_skin_hairs(s); i = i + 1) {
+        var c: *AyatsuriComb = _ayatsuri_comb_at(s, i);
+        var faces: *AyatsuriBuf = _ayatsuri_comb_faces(c);
+        state_text(b, c.name);
+        state_word(b, c.part);
+        state_word(b, c.strands);
+        state_word(b, c.links);
+        state_word(b, c.parted);
+        var x: f64[3];
+        x[0] = c.length;
+        x[1] = c.wide;
+        x[2] = c.long;
+        state_bytes(b, &x, 24);
+        state_bytes(b, _ayatsuri_comb_parting(c), 48);
+        state_word(b, faces.len);
+        state_bytes(b, faces.ptr, 8 * faces.len);
+        state_word(b, ayatsuri_hair_locks(s, i));
+        for (var k = 0; k < ayatsuri_hair_locks(s, i); k = k + 1) {
+            var l: *AyatsuriLock = _ayatsuri_lock_at(c, k);
+            var points: *AyatsuriBuf = _ayatsuri_lock_points(l);
+            state_word(b, l.face);
+            x[0] = l.u;
+            x[1] = l.v;
+            state_bytes(b, &x, 16);
+            state_word(b, points.len);
+            state_bytes(b, points.ptr, 24 * points.len);
+        }
+    }
+    return 0;
+}
+
 # All of it at `b`, which is emptied first. s: the skin, or 0.
 fn state(r: *AyatsuriRig, s: *AyatsuriSkin, b: *AyatsuriBuf) {
     b.len = 0;
@@ -65,7 +99,8 @@ fn state(r: *AyatsuriRig, s: *AyatsuriSkin, b: *AyatsuriBuf) {
     var ends: *AyatsuriBuf = _ayatsuri_ends(s);
     state_bytes(b, holds.ptr, holds.len * sizeof(AyatsuriHold));
     state_word(b, ends.len);
-    return state_bytes(b, ends.ptr, ends.len * sizeof(AyatsuriEnd));
+    state_bytes(b, ends.ptr, ends.len * sizeof(AyatsuriEnd));
+    return state_hair(b, s);
 }
 
 # Two sums over it that depend on every byte and its place, at `out`: FNV-1a with two primes.
@@ -108,6 +143,39 @@ fn some_time(c: *AyatsuriClip): f64 {
     return c.length * (within(0.5) + 0.5);
 }
 
+# One random change to the hair of the skin: its error code.
+fn change_hair(e: *AyatsuriEdits, m: *KatachiMesh, part): i64 {
+    var s: *AyatsuriSkin = e.skin;
+    var name: u8[32];
+    var faces: i64[20];
+    var points: f64[24];
+    var hairs = ayatsuri_skin_hairs(s);
+    var hair = 1 + below(hairs + (hairs == 0 || below(20) == 0));
+    var k = below(100);
+    var many = 1;
+    if (part >= 1 && part <= katachi_parts(m)) { many = katachi_part_faces(m, part); }
+    for (var i = 0; i < 20; i = i + 1) { faces[i] = below(many + (below(200) == 0)); }
+    if (hairs < 2 || (k < 4 && hairs < 9)) {
+        some_name(&name, 104);
+        return ayatsuri_edit_hair(e, &name, part, &faces, below(21), below(40), 2 + below(7) - (below(30) == 0));
+    }
+    for (var i = 0; i < 24; i = i + 1) {
+        points[i] = within(2.0);
+        if (below(300) == 0) { points[i] = odd(); }
+    }
+    var locks = ayatsuri_hair_locks(s, hair);
+    var lock = 1 + below(locks + (locks == 0 || below(9) == 0));
+    if (k < 50) {
+        var u: f64 = f64_abs(within(0.5));
+        return ayatsuri_edit_lock(e, hair, below(6), u, f64_abs(within(0.55)), &points, below(9));
+    }
+    if (k < 62) { return ayatsuri_edit_lock_to(e, hair, lock, &points, below(9)); }
+    if (k < 74) { return ayatsuri_edit_lock_remove(e, hair, lock); }
+    if (k < 82) { return ayatsuri_edit_hair_length(e, hair, f64_from(below(9)) / 7.0); }
+    if (k < 91) { return ayatsuri_edit_hair_parting(e, hair, &points, &points + 24); }
+    return ayatsuri_edit_hair_waves(e, hair, within(0.1) + 0.09, within(0.3) + 0.31);
+}
+
 # One random change to the list: its error code. Mostly one that can be done.
 fn change(e: *AyatsuriEdits, m: *KatachiMesh): i64 {
     var r: *AyatsuriRig = e.rig;
@@ -120,6 +188,7 @@ fn change(e: *AyatsuriEdits, m: *KatachiMesh): i64 {
     var part = 1 + below(katachi_parts(m));
     if (below(40) == 0) { part = below(katachi_parts(m) + 3) - 1; }
     var c: *AyatsuriClip = ayatsuri_clip_at(r, 1 + below(ayatsuri_clips(r) + 1));
+    if (below(10) == 0) { return change_hair(e, m, part); }
     var k = below(100);
     if (k < 8 || bones < 3) {
         if (bones > 60) { return ayatsuri_edit_bone_remove(e, id); }

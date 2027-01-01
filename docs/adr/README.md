@@ -54,3 +54,5 @@ Decisions about ayatsuri — what we chose, the context, and the consequences we
 | [0031](0031-a-figure-is-capsules-for-others.md) | For others a figure is capsules, measured by its surface or told by hand | M7 |
 | [0032](0032-a-root-goes-along-with-its-triangle.md) | A root goes along with its triangle | M8 |
 | [0033](0033-a-tail-is-a-row-of-bones.md) | A tail is a row of bones, turned from rest by the smallest turn | M8 |
+| [0034](0034-hair-is-a-chunk-of-its-own.md) | Combed hair is a chunk of its own in the file | M8 |
+| [0035](0035-hair-is-combed-by-a-few-locks.md) | Hair is combed by a few locks, and all at once | M8 |

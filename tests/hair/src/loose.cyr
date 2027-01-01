@@ -1,0 +1,372 @@
+# loose.cyr — a figure with loose hair: 300 strands, which are combed by a list of steps as a window makes it, read from
+# its file as in a game, and moved by tawami while the figure looks around and walks.
+#
+#     loose                                            # combs it, and writes loose.glb, loose.txt, and the list as
+#                                                      # loose.cyml and loose.toml; compares what each of them makes
+#     loose look                                       # lets it swing while the figure looks around,
+#     loose walk                                       # or while it walks off
+#
+# 16 locks are drawn: they grow in two rows around the head, follow the skull, and fall over the shoulders. Between
+# them lie the strands, parted in the middle.
+
+include "src/stage.cyr"
+
+const STRANDS = 300;
+const LINKS = 16;
+const AWAY = 0.006;                                  # how far tawami keeps the strands away: each is 333 hairs
+
+# How far the body stands out at the height y around the Y axis: its head, or its chest where that is wider.
+fn body_at(y: f64): f64 {
+    var head: f64 = 0.10;
+    var chest: f64 = 0.15;
+    if (y > 1.70) { head = f64_sqrt(f64_max(0.01 - (y - 1.70) * (y - 1.70), 0.0)); }
+    if (y > 1.45) { chest = f64_sqrt(f64_max(0.0225 - (y - 1.45) * (y - 1.45), 0.0)); }
+    return f64_max(head, chest);
+}
+
+# The place at the height y, `out` metres off the body, in the direction `degrees` from ahead to the left: 3 f64.
+fn around(degrees: f64, y: f64, off: f64, out: *f64) {
+    var sine, cosine = ganita_f64_sincos_cr(degrees * 0.017453292519943295);
+    var r: f64 = body_at(y) + off;
+    return put(out, r * sine, y, r * cosine);
+}
+
+# A lock that grows at the height y in the direction `from`, and falls in the direction `to`: how many places it goes
+# through from there, which are at `points`.
+fn lock(from: f64, y: f64, to: f64, points: *f64): i64 {
+    var n = 0;
+    for (var at: f64 = y - 0.025; at > 1.47; at = at - 0.025) {
+        var on: f64 = f64_min(f64_from(n + 1) / 4.0, 1.0);
+        around(from + on * (to - from), at, 0.006 + 0.008 * on, points + 3 * n);
+        n = n + 1;
+    }
+    return n;
+}
+
+# How many locks there are, and in which directions they grow and fall: nine around the top, and seven lower down.
+const LOCKS = 16;
+var lock_from: f64[16] = {
+    20.0, -20.0, 70.0, -70.0, 110.0, -110.0, 155.0, -155.0, 180.0, 75.0, -75.0, 115.0, -115.0, 150.0, -150.0, 180.0 };
+var lock_to: f64[16] = {
+    65.0, -65.0, 85.0, -85.0, 115.0, -115.0, 150.0, -150.0, 180.0, 80.0, -80.0, 118.0, -118.0, 150.0, -150.0, 180.0 };
+
+# Lock `i`, from 0: where it grows, at `root`, and the places that it goes through. How many these are.
+fn lock_number(i, root: *f64, points: *f64): i64 {
+    var y: f64 = 1.79;
+    if (i > 8) { y = 1.715; }
+    around(lock_from[i], y, 0.0, root);
+    return lock(lock_from[i], y, lock_to[i], points);
+}
+
+# The faces on which hair grows: those on top, and at the sides and behind down to the ears. How many.
+fn scalp(s: *AyatsuriSkin, body, faces: *i64): i64 {
+    var n = 0;
+    for (var f = 0; f < katachi_part_faces(s.mesh, body); f = f + 1) {
+        var grows = 1;
+        for (var i = 0; i < katachi_face_corners(s.mesh, body, f); i = i + 1) {
+            var x: *f64 = _ayatsuri_corner_still(s, body, f, i);
+            if (x[1] < 1.66 || (x[2] > 0.02 && x[1] < 1.755)) { grows = 0; }
+        }
+        if (grows == 0) { continue; }
+        faces[n] = f;
+        n = n + 1;
+    }
+    return n;
+}
+
+var faces: i64[2048];
+var points: f64[96];
+
+# The figure without hair.
+fn figure_of(c: *Scene): i64 {
+    katachi_init(c.m);
+    ayatsuri_init(c.r);
+    var body = figure(c.m, 0.025, 0);
+    figure_rig(c.r);
+    ayatsuri_skin(c.s, c.r, c.m);
+    figure_ends(c.s, 0);
+    ayatsuri_bind_warm(c.s, body);
+    return body;
+}
+
+# The steps of a window. An error code.
+fn comb(c: *Scene, body, e: *AyatsuriEdits): i64 {
+    var s = c.s;
+    var root: f64[3];
+    var on: f64[2];
+    var back: f64[3];
+    var bad = ayatsuri_edits(e, c.r, s);
+    bad = bad + ayatsuri_edit_hair(e, "hair", body, &faces, scalp(s, body, &faces), STRANDS, LINKS);
+    for (var i = 0; i < LOCKS; i = i + 1) {
+        var n = lock_number(i, &root, &points);
+        var face = ayatsuri_face_at(s, body, &root, &on);
+        bad = bad + ayatsuri_edit_lock(e, 1, face, on[0], on[1], &points, n);
+    }
+    put(&root, 0.0, 1.80, 0.075);
+    put(&back, 0.0, 1.80, -0.02);
+    bad = bad + ayatsuri_edit_hair_parting(e, 1, &root, &back);
+    bad = bad + ayatsuri_edit_hair_length(e, 1, 0.28);
+    return bad + ayatsuri_edit_hair_waves(e, 1, 0.003, 0.08);
+}
+
+# The same as a program says it, in another order. An error code.
+fn program(c: *Scene, body): i64 {
+    var s: *AyatsuriSkin = c.s;
+    var root: f64[3];
+    var on: f64[2];
+    var back: f64[3];
+    var hair = ayatsuri_hair(s, "hair", body, &faces, scalp(s, body, &faces), STRANDS, LINKS);
+    ayatsuri_hair_waves(s, hair, 0.003, 0.08);
+    ayatsuri_hair_length(s, hair, 0.28);
+    put(&root, 0.0, 1.80, 0.075);
+    put(&back, 0.0, 1.80, -0.02);
+    ayatsuri_hair_parting(s, hair, &root, &back);
+    for (var i = 0; i < LOCKS; i = i + 1) {
+        var n = lock_number(i, &root, &points);
+        var face = ayatsuri_face_at(s, body, &root, &on);
+        ayatsuri_lock(s, hair, face, on[0], on[1], &points, n);
+    }
+    return ayatsuri_skin_error(s);
+}
+
+# Where the roots are at nine moments of each movement, for a game that plays the file (tests/others/src/hair.cyr): the
+# number of the movement and the moment as f64, and then seven f64 for each strand, into `path`. An error code.
+fn roots_of(c: *Scene, h: *AyatsuriHair, path: cstring): i64 {
+    var size = 16 + 56 * STRANDS;
+    var all = fl_alloc(18 * size);
+    var bad = 0;
+    for (var i = 0; i < 18; i = i + 1) {
+        var at: *f64 = _ayatsuri_f64s(all + size * i);
+        var clip: *AyatsuriClip = ayatsuri_clip_at(c.r, 1 + i / 9);
+        at[0] = f64_from(1 + i / 9);
+        var time: f64 = ayatsuri_clip_length(clip) * f64_from(i % 9) / 9.0 + 0.01;
+        at[1] = f32_to(f32_from(time));              # one that a file can say
+        bad = bad + ayatsuri_at(clip, at[1], c.p) + ayatsuri_hair_roots_at(h, 1, c.p, 0, at + 2);
+    }
+    bad = bad + (file_write_atomic(path, all, 18 * size) != 0);
+    fl_free(all);
+    return bad;
+}
+
+# The file that the skin makes, at `out`. An error code.
+fn file_of(c: *Scene, out: *KatachiBuf): i64 {
+    katachi_buf_init(out);
+    return ayatsuri_glb(c.s, out);
+}
+
+# Compares the file of a figure whose hair comes from elsewhere with the first one: 1 when they are the same.
+fn same_hair(from: cstring, first: *KatachiBuf): i64 {
+    var r: AyatsuriRig;
+    var m: KatachiMesh;
+    var s: AyatsuriSkin;
+    var c: Scene;
+    var out: KatachiBuf;
+    c.r = &r;
+    c.m = &m;
+    c.s = &s;
+    var body = figure_of(&c);
+    var bad = 0;
+    if (from == 0) { bad = program(&c, body); } else { bad = ayatsuri_edits_load(&r, &s, from); }
+    clips(&c);
+    bad = bad + file_of(&c, &out);
+    var same = bad == 0 && out.len == first.len;
+    if (same == 1) { same = memeq(out.ptr, first.ptr, out.len); }
+    katachi_buf_drop(&out);
+    ayatsuri_skin_drop(&s);
+    ayatsuri_drop(&r);
+    katachi_drop(&m);
+    return same;
+}
+
+# The two movements as keys, 30 a second, so that somebody else can play them: an error code.
+fn clips(c: *Scene): i64 {
+    var p: AyatsuriPose;
+    var bad = ayatsuri_pose(&p, c.r);
+    c.p = &p;
+    for (var which = 0; which < 2; which = which + 1) {
+        var name = "look around";
+        if (which == 1) { name = "walk off"; }
+        var clip: *AyatsuriClip = ayatsuri_clip(c.r, name, f64_from(FRAMES) / 60.0);
+        for (var i = 0; i <= FRAMES; i = i + 2) {
+            figure_at(c, which, f64_from(i) / 60.0);
+            bad = bad + ayatsuri_key_pose(clip, f64_from(i) / 60.0, &p);
+        }
+    }
+    return bad + ayatsuri_pose_drop(&p);
+}
+
+# How far the place p is from the figure, below 0 inside, as it stands in the pose.
+fn from_figure(c: *Scene, p: *f64): f64 {
+    var best: f64 = 1000.0;
+    for (var id = 1; id <= 15; id = id + 1) {
+        var a: f64[3];
+        var b: f64[3];
+        var round: f64 = limb_now(c, id, &a, &b);
+        best = f64_min(best, from_line(p, &a, &b) - round);
+    }
+    return best;
+}
+
+# How far the place p is from the nearest face on which hair grows, as the mesh is bent now.
+fn from_scalp(c: *Scene, body, n, p: *f64): f64 {
+    var least: f64 = 1000.0;
+    for (var i = 0; i < n; i = i + 1) {
+        var x: f64[12];
+        var corners = katachi_face_corners(c.m, body, faces[i]);
+        for (var k = 0; k < corners; k = k + 1) {
+            katachi_vertex_place(c.m, body, katachi_face_vertex(c.m, body, faces[i], k), &x + 24 * k);
+        }
+        # Both ways to cut a face of four corners: one of them is the one on which the root lies.
+        for (var k = 0; k < corners; k = k + 1) {
+            var t: i64[3];
+            var of: f64[2];
+            t[0] = &x + 24 * k;
+            t[1] = &x + 24 * ((k + 1) % corners);
+            t[2] = &x + 24 * ((k + 2) % corners);
+            least = f64_min(least, _ayatsuri_nearest(p, &t, &of));
+        }
+    }
+    return f64_sqrt(least);
+}
+
+# Lets the hair swing through one movement, and measures it.
+fn swing(c: *Scene, which, t: *AyatsuriTress, h: *AyatsuriHair, body, grown) {
+    var f: TawamiFibre;
+    var m: f64[12];
+    var at: f64[3];
+    var turn: f64[4];
+    var still: AyatsuriPose;
+    var roots: *f64 = _ayatsuri_f64s(fl_alloc(56 * STRANDS));
+    tawami_init(c.w);
+    tawami_rate(c.w, 60, 20);
+    tawami_threads(c.w, 4);
+    tawami_drag(c.w, 1.0);
+    figure_at(c, which, 0.0);
+    bodies(c);
+    tawami_fibre_hair(&f, 100000.0 / f64_from(STRANDS));
+    c.first = tawami_hair(c.w, t.places, STRANDS, LINKS, &f, AWAY);
+    trunk(c, &m, &at, &turn);
+    tawami_jump(c.w, &at, &turn);
+    tawami_settle(c.w, 2.0);
+    ayatsuri_pose(&still, c.r);
+    var bad = tawami_error(c.w);
+    var deep: f64 = 0.0;
+    var away: f64 = 0.0;
+    var moved: f64 = 0.0;
+    var first: f64[3];
+    tawami_where(c.w, tawami_hair_point(c.w, c.first, 0, LINKS), &first);
+    for (var i = 0; i <= FRAMES && bad == 0; i = i + 1) {
+        var degrees: f64 = figure_at(c, which, f64_from(i) / 60.0);
+        trunk(c, &m, &at, &turn);
+        # The roots as tawami has them, whose world goes along with the trunk: only the head turns in it.
+        ayatsuri_rest(&still);
+        ayatsuri_turn(&still, HEAD, AYATSURI_Y, degrees);
+        bad = bad + ayatsuri_hair_roots_at(h, 1, &still, 0, roots);
+        if (i > 0) {
+            tawami_hair_lead_each(c.w, c.first, roots);
+            tawami_carry(c.w, &at, &turn);
+            bad = bad + tawami_frame(c.w);
+        }
+        for (var k = 0; k < STRANDS; k = k + 1) {
+            for (var j = 2; j <= LINKS; j = j + 1) {                     # the first link is the head's to hold
+                var x: f64[3];
+                var y: f64[3];
+                var n: f64[4];
+                tawami_where(c.w, tawami_hair_point(c.w, c.first, k, j - 1), &x);
+                tawami_where(c.w, tawami_hair_point(c.w, c.first, k, j), &y);
+                for (var half = 1; half <= 2; half = half + 1) {
+                    var q: f64[4];
+                    for (var o = 0; o < 3; o = o + 1) { q[o] = x[o] + 0.5 * f64_from(half) * (y[o] - x[o]); }
+                    for (var b = 0; b < tawami_bodies(c.w); b = b + 1) {
+                        deep = f64_max(deep, -_tawami_gap(_tawami_body_at(c.w, b), &q, &n));
+                    }
+                }
+            }
+        }
+        var end: f64[3];
+        tawami_where(c.w, tawami_hair_point(c.w, c.first, 0, LINKS), &end);
+        moved = f64_max(moved, apart(&end, &first));
+        if (i % 24 != 0) { continue; }
+        # And the roots as the figure has them, on its bent skin.
+        bad = bad + ayatsuri_hair_roots_at(h, 1, c.p, 0, roots) + ayatsuri_bend(c.s, body, c.p);
+        for (var k = 0; k < STRANDS; k = k + 1) { away = f64_max(away, from_scalp(c, body, grown, roots + 7 * k)); }
+        ayatsuri_unbend(c.s, body);
+    }
+    assert_eq(bad, 0, "all of it can be done");
+    told("the hair was in tawami's bodies by, in metres", deep);
+    told("its roots were away from the bent skin by, in metres", away);
+    told("the end of the first strand moved by", moved);
+    assert(deep == 0.0, "no hair is in the head, the neck, the shoulders or the back, by tawami's own count");
+    assert(away < 0.0000002, "every root stays on the skin");
+    assert(moved > 0.05, "and it does swing");
+    ayatsuri_pose_drop(&still);
+    fl_free(roots);
+    tawami_drop(c.w);
+    return 0;
+}
+
+# Runs it.
+fn main(): i64 {
+    alloc_init();
+    args_init();
+    var r: AyatsuriRig;
+    var m: KatachiMesh;
+    var s: AyatsuriSkin;
+    var w: TawamiWorld;
+    var p: AyatsuriPose;
+    var c: Scene;
+    var e: AyatsuriEdits;
+    var h: AyatsuriHair;
+    var out: KatachiBuf;
+    c.r = &r;
+    c.m = &m;
+    c.s = &s;
+    c.w = &w;
+    var body = figure_of(&c);
+    test_group("a head that is combed by a list");
+    assert_eq(comb(&c, body, &e), 0, "20 steps");
+    assert_eq(clips(&c), 0, "a figure that looks around, and one that walks off");
+    assert_eq(file_of(&c, &out), 0, "its file");
+    assert_eq(ayatsuri_hair_read(&h, &r, out.ptr, out.len), 0, "has the hair");
+    var t: *AyatsuriTress = ayatsuri_hair_at(&h, 1);
+    ayatsuri_pose(&p, &r);
+    c.p = &p;
+    figure_at(&c, 0, 0.0);
+    var deep: f64 = 0.0;
+    var turn: f64 = 1.0;
+    for (var i = 0; i < STRANDS * (LINKS + 1); i = i + 1) {
+        var x: *f64 = _ayatsuri_f64s(t.places) + 3 * i;
+        if (i % (LINKS + 1) > 1) {
+            deep = f64_max(deep, -from_figure(&c, x));
+            var dot: f64 = 0.0;
+            for (var k = 0; k < 3; k = k + 1) { dot = dot + (x[k] - x[k - 3]) * (x[k - 3] - x[k - 6]); }
+            turn = f64_min(turn, dot / (0.0175 * 0.0175));
+        }
+    }
+    told("as it is combed it is in the figure by, in metres", deep);
+    told("the sharpest turn from link to link has a cosine of", turn);
+
+    if (argc() > 1) {
+        var n = scalp(&s, body, &faces);
+        var walks = streq(argv(1), "walk");
+        if (walks == 1) { test_group("it walks off and looks back"); } else { test_group("it looks around"); }
+        swing(&c, walks, t, &h, body, n);
+        ayatsuri_edits_drop(&e);
+        return assert_summary() > 0;
+    }
+    var bad_save = ayatsuri_edits_save(&e, "loose.cyml") + ayatsuri_edits_save(&e, "loose.toml");
+    assert_eq(bad_save, 0, "the list as two files");
+    assert_eq(same_hair(0, &out), 1, "a program that says the same makes the same file, bit for bit");
+    assert_eq(same_hair("loose.cyml", &out), 1, "so does the list as CYML");
+    assert_eq(same_hair("loose.toml", &out), 1, "and as TOML");
+    assert_eq(roots_of(&c, &h, "loose.roots"), 0, "where its roots are, for a game");
+    ayatsuri_edits_drop(&e);
+    ayatsuri_hair_drop(&h);
+    ayatsuri_pose_drop(&p);
+    write("loose", &s, &r, &m);
+    assert(written == 1 && bad == 0, "the file is written");
+    return assert_summary() > 0;
+}
+
+var r = main();
+sys_exit_group(r);

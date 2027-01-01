@@ -1,0 +1,145 @@
+# comb.fcyr — random hair on random parts, combed under poisoned memory that is sometimes refused, and then files of it
+# with bytes changed, cut and doubled. Whatever comes: strands are somewhere and as long as they were said to be, or
+# there are none, and memory comes back.
+
+include "tests/model.cyr"
+include "tests/state.cyr"
+
+# Says what went wrong: 1.
+fn broken(what: cstring): i64 {
+    print("fuzz: ", 6);
+    println(what);
+    return 1;
+}
+
+var combed = 0;
+var strands = 0;
+var read = 0;
+var codes: i64[64];
+
+# Whether what was combed or read is hair: 0, or 1 when it isn't.
+fn hair_is_sound(h: *AyatsuriHair, r: *AyatsuriRig): i64 {
+    var p: AyatsuriPose;
+    var bad = 0;
+    ayatsuri_pose(&p, r);
+    for (var i = 1; i <= ayatsuri_hairs(h); i = i + 1) {
+        var t: *AyatsuriTress = ayatsuri_hair_at(h, i);
+        var out: *f64 = _ayatsuri_f64s(fl_alloc(56 * t.strands));
+        var x: *f64 = _ayatsuri_f64s(t.places);
+        for (var k = 0; k < 3 * t.strands * (t.links + 1); k = k + 1) { if (f64_is_finite(x[k]) == 0) { bad = 1; } }
+        if (ayatsuri_hair_roots_at(h, i, &p, 0, out) == 0) {
+            for (var k = 0; k < 7 * t.strands; k = k + 1) { if (f64_is_finite(out[k]) == 0) { bad = 1; } }
+        }
+        fl_free(out);
+    }
+    ayatsuri_pose_drop(&p);
+    return bad;
+}
+
+# One model with some hair: 0, or 1 when something was wrong.
+fn head(): i64 {
+    var r: AyatsuriRig;
+    var m: KatachiMesh;
+    var s: AyatsuriSkin;
+    var e: AyatsuriEdits;
+    var h: AyatsuriHair;
+    ayatsuri_init(&r);
+    chain(&r, 3);
+    katachi_init(&m);
+    if (below(2) == 0) { tube(&m, 4, 5); }
+    katachi_box(&m, "box", 1.0, 2.0, 0.5);
+    if (below(3) == 0) { katachi_sphere(&m, "ball", 0.7, 12, 7); }
+    if (below(5) == 0) {                             # with next to no area
+        katachi_scale(&m, katachi_plane(&m, "sheet", 1.0, 1.0), 0.0000000000001, 1.0, 1.0);
+    }
+    ayatsuri_skin(&s, &r, &m);
+    ayatsuri_bind(&s, AYATSURI_ALL, 1 + below(3));
+    if (ayatsuri_edits(&e, &r, &s) != 0) { return broken("the model isn't one"); }
+    for (var i = 4 + below(30); i > 0; i = i - 1) { change_hair(&e, &m, 1 + below(katachi_parts(&m))); }
+    if (below(4) == 0) { fl_fail_after(below(8)); }
+    var code = ayatsuri_hair_grow(&h, &s);
+    fl_fail_after(-1);
+    codes[code] = codes[code] + 1;
+    if (code != 0 && ayatsuri_hairs(&h) != 0) { return broken("hair that couldn't be combed, and is there"); }
+    if (ayatsuri_skin_error(&s) != 0) { return broken("a preview that leaves an error"); }
+    if (hair_is_sound(&h, &r) != 0) { return broken("combed hair that is nowhere"); }
+    for (var i = 1; i <= ayatsuri_hairs(&h); i = i + 1) {
+        var t: *AyatsuriTress = ayatsuri_hair_at(&h, i);
+        var x: *f64 = _ayatsuri_f64s(t.places);
+        strands = strands + t.strands;
+        for (var k = 0; k < t.strands; k = k + 1) {  # its links are equally long, but for the rounding to f32
+            var a: *f64 = x + 3 * k * (t.links + 1);
+            var one: f64 = f64_sqrt(_ayatsuri_apart2(a, a + 3));
+            for (var j = 1; j < t.links; j = j + 1) {
+                var far: f64 = f64_sqrt(_ayatsuri_apart2(a + 3 * j, a + 3 * j + 3));
+                if (!(f64_abs(far - one) < 0.00001 * (1.0 + one))) { return broken("links of other lengths"); }
+            }
+        }
+    }
+    ayatsuri_hair_drop(&h);
+    if (code == 0) { combed = combed + 1; }
+
+    # The same as a file, and torn.
+    var b: AyatsuriBuf;
+    memset(&b, 0, sizeof(AyatsuriBuf));
+    var head_of: *i64 = _ayatsuri_i64s(_ayatsuri_buf_add(&b, 20, 1));
+    _ayatsuri_comb_all(&s, &b);
+    if (head_of != 0 && code == 0) {
+        store32(b.ptr, 0x46546C67);
+        store32(b.ptr + 4, 2);
+        store32(b.ptr + 8, b.len);
+        store32(b.ptr + 12, b.len - 20);
+        store32(b.ptr + 16, _AYATSURI_HAIR_CHUNK);
+        for (var turn = 0; turn < 20; turn = turn + 1) {
+            var long = b.len;
+            var at = below(b.len);
+            if (turn > 0 && below(3) == 0) { at = 20 + below(40); }      # where the counts are
+            if (at >= b.len) { at = b.len - 1; }
+            var was = load8(b.ptr + at);
+            if (turn > 0) { store8(b.ptr + at, below(256)); }
+            if (turn > 0 && below(5) == 0) { long = below(b.len); }
+            if (below(6) == 0) { fl_fail_after(below(6)); }
+            var bad = ayatsuri_hair_read(&h, &r, b.ptr, long);
+            fl_fail_after(-1);
+            if (bad != 0 && ayatsuri_hairs(&h) != 0) { return broken("hair that couldn't be read, and is there"); }
+            if (bad != 0 && bad != AYATSURI_ERR_BLOCK && bad != AYATSURI_ERR_MEMORY) { return broken("another error"); }
+            if (bad == 0) { read = read + 1; }
+            if (hair_is_sound(&h, &r) != 0) { return broken("read hair that is nowhere"); }
+            ayatsuri_hair_drop(&h);
+            store8(b.ptr + at, was);
+        }
+    }
+    _ayatsuri_buf_drop(&b);
+    ayatsuri_edits_drop(&e);
+    ayatsuri_skin_drop(&s);
+    katachi_drop(&m);
+    ayatsuri_drop(&r);
+    return 0;
+}
+
+# Runs it.
+fn main() {
+    alloc_init();
+    fl_poison_enable();
+    memset(&codes, 0, 512);
+    var held = fl_live_count();
+    for (var i = 0; i < 400; i = i + 1) {
+        if (head() != 0) { return 1; }
+        if (fl_live_count() != held) { return broken("something is still allocated"); }
+    }
+    if (fl_poison_violations() != 0) { return broken("a write outside of a block"); }
+    if (combed < 50 || read < 500 || codes[AYATSURI_ERR_MEMORY] < 5) {
+        return broken("the numbers aren't what they should be");
+    }
+    print("fuzz: ", 6);
+    fmt_int(combed);
+    print(" models of 400 combed, with ", 28);
+    fmt_int(strands);
+    print(" strands, and ", 14);
+    fmt_int(read);
+    println(" torn files read, the others refused");
+    return 0;
+}
+
+var r = main();
+sys_exit_group(r);

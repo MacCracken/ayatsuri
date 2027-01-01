@@ -1,0 +1,951 @@
+# comb.cyr — what is said of hair (src/hair.cyr) becomes strands: where they grow, and how they lie.
+#
+# - **Where.** Eight times as many places as strands are spread over the faces, evenly by area (the R2 sequence: M.
+#   Roberts, "The unreasonable effectiveness of quasirandom sequences", 2018). Of these the strands get those that are
+#   farthest from all that came before (T. Gonzalez, "Clustering to minimize the maximum intercluster distance", 1985).
+#   So none are close together, and the first hundred are spread as evenly as all.
+# - **Which way.** A lock is a smooth curve through its places: a centripetal Catmull-Rom curve, which makes no loop
+#   where they are close (C. Yuksel, S. Schaefer, J. Keyser, "Parameterization and applications of Catmull-Rom curves",
+#   2011). It is cut into links that are equally long. Link by link, a strand goes the way of the locks around it,
+#   weighted by the fourth power of how near they are (D. Shepard, "A two-dimensional interpolation function for
+#   irregularly-spaced data", 1968). At a lock it is the lock. Each lock is turned as the skin is turned from where it
+#   grows to where the strand does. That fades on the way: after one and a half times the radius that the skin has
+#   there, nothing is left of it. So short hair stands on a round head everywhere as it does at the lock, and long hair
+#   falls the same way everywhere.
+# - **How far off the skin.** A strand stays as far away from it as the locks around it are after as many metres, or
+#   farther. So locks that follow the skull and lie on the shoulders keep all of the hair out of both. Only the part on
+#   which the hair grows counts, and not more than a quarter of the way from the root.
+# - **Parting.** A strand leaves out the locks on the other side: those for which the way there over the skin, as seen
+#   from outside, crosses the line.
+# - **Waves** go to both sides along the skin. A link goes as far to the side as the wave does between its two ends.
+#
+# All of it is in f64 with sums, products and roots, and the waves with ganita's rounded sine. So the same model gives
+# the same hair on every target.
+
+# A triangle of a face: the face, its corners there, and how much area there is up to its end.
+struct AyatsuriPatch { face; corner: i64[3]; until: f64; }
+
+# Where a strand may grow: the patch, where on it, its place, and how far it is from all that were taken, squared.
+struct AyatsuriSeed { patch; u: f64; v: f64; at: f64[3]; far: f64; }
+
+# A lock ready to be followed: where it grows, which way the skin looks there, how long it is, the directions of its
+# links, 3 f64 each, and how far off the skin it is behind each of them.
+struct AyatsuriGuide { at: f64[3]; out: f64[3]; length: f64; ways; off; }
+
+# A box around some triangles of the part. many: how many, from number `from` on, or 0 when it has two boxes within: the
+# one behind it, and number `other`.
+struct AyatsuriBranch { low: f64[3]; high: f64[3]; from; many; other; }
+
+# A triangle of the part: the vertices at its corners, and where these are.
+struct AyatsuriScale { vertex: i64[3]; at: f64[9]; }
+
+# What is needed while one head of hair is combed, all in one block of memory.
+struct AyatsuriCombing {
+    skin: *AyatsuriSkin; comb: *AyatsuriComb; memory; normals; marks; patches; many; seeds; sown; guides; knots;
+    scales; covered; branches; grown; up: f64[3];
+}
+
+# Patch, seed, or lock `i`.
+fn _ayatsuri_patch_at(w: *AyatsuriCombing, i): *AyatsuriPatch { return w.patches + i * sizeof(AyatsuriPatch); }
+fn _ayatsuri_seed_at(w: *AyatsuriCombing, i): *AyatsuriSeed { return w.seeds + i * sizeof(AyatsuriSeed); }
+fn _ayatsuri_guide_at(w: *AyatsuriCombing, i): *AyatsuriGuide { return w.guides + i * sizeof(AyatsuriGuide); }
+fn _ayatsuri_scale_at(w: *AyatsuriCombing, i): *AyatsuriScale { return w.scales + i * sizeof(AyatsuriScale); }
+fn _ayatsuri_branch_at(w: *AyatsuriCombing, i): *AyatsuriBranch { return w.branches + i * sizeof(AyatsuriBranch); }
+
+# The vertex of the part at corner i of a face.
+fn _ayatsuri_corner_vertex(w: *AyatsuriCombing, face, i): i64 {
+    var c: *AyatsuriComb = w.comb;
+    return katachi_face_vertex(w.skin.mesh, c.part, face, i);
+}
+
+# Adds the way that a face looks to the normals of its corners: at each the cross product of its two edges there by the
+# squares of their lengths, which is exact on a ball, however the faces lie on it (N. Max, "Weights for computing vertex
+# normals from facet normals", 1999).
+fn _ayatsuri_comb_normals(w: *AyatsuriCombing, face): i64 {
+    var s: *AyatsuriSkin = w.skin;
+    var c: *AyatsuriComb = w.comb;
+    var n = katachi_face_corners(s.mesh, c.part, face);
+    for (var i = 0; i < n; i = i + 1) {
+        var a: *f64 = _ayatsuri_corner_still(s, c.part, face, i);
+        var b: *f64 = _ayatsuri_corner_still(s, c.part, face, (i + 1) % n);
+        var d: *f64 = _ayatsuri_corner_still(s, c.part, face, (i + n - 1) % n);
+        var x: f64[3];
+        var by: f64 = _ayatsuri_apart2(a, b) * _ayatsuri_apart2(a, d);
+        if (!(by > 0.000000000000000000000000000001)) { continue; }
+        _ayatsuri_area_way(a, b, d, &x);
+        var to: *f64 = _ayatsuri_f64s(w.normals + 24 * _ayatsuri_corner_vertex(w, face, i));
+        for (var k = 0; k < 3; k = k + 1) { to[k] = to[k] + x[k] / by; }
+    }
+    return 0;
+}
+
+# ── how far off the skin ────────────────────────────────────────────────────────────────────────────────────────────
+
+# Notes the triangles of a face as some of the part.
+fn _ayatsuri_cover(w: *AyatsuriCombing, face): i64 {
+    var c: *AyatsuriComb = w.comb;
+    var n = katachi_face_corners(w.skin.mesh, c.part, face);
+    var from = _ayatsuri_cut_from(w.skin, c.part, face, n);
+    for (var i = 1; i + 1 < n; i = i + 1) {
+        var it: *AyatsuriScale = _ayatsuri_scale_at(w, w.covered);
+        var p = it;
+        it.vertex[0] = _ayatsuri_corner_vertex(w, face, from);
+        it.vertex[1] = _ayatsuri_corner_vertex(w, face, (from + i) % n);
+        it.vertex[2] = _ayatsuri_corner_vertex(w, face, (from + i + 1) % n);
+        for (var k = 0; k < 3; k = k + 1) {
+            var v = katachi_vertex_number(w.skin.mesh, c.part, it.vertex[k]);
+            memcpy(p + offsetof(AyatsuriScale, at) + 24 * k, _ayatsuri_still_at(w.skin, v), 24);
+        }
+        w.covered = w.covered + 1;
+    }
+    return 0;
+}
+
+# The corners of a triangle: 9 f64. And those of a box, the low one first: 6 f64.
+fn _ayatsuri_scale_places(w: *AyatsuriCombing, i): *f64 {
+    return w.scales + i * sizeof(AyatsuriScale) + offsetof(AyatsuriScale, at);
+}
+fn _ayatsuri_box(w: *AyatsuriCombing, i): *f64 {
+    return w.branches + i * sizeof(AyatsuriBranch) + offsetof(AyatsuriBranch, low);
+}
+
+# The most triangles in a box that has no others within.
+const _AYATSURI_TWIG = 1;
+
+# Puts a box around `many` triangles from number `from` on, and divides them into two boxes within, and so on. They lie
+# about in `room`, 6 f64, which is divided in the middle of its longest side. The number of the box.
+fn _ayatsuri_branch(w: *AyatsuriCombing, from, many, room: *f64): i64 {
+    var mine = w.grown;
+    var b: *AyatsuriBranch = _ayatsuri_branch_at(w, mine);
+    var box: *f64 = _ayatsuri_box(w, mine);
+    w.grown = w.grown + 1;
+    b.from = from;
+    b.many = many;
+    if (many <= _AYATSURI_TWIG) {
+        for (var i = 0; i < many; i = i + 1) {
+            var x: *f64 = _ayatsuri_scale_places(w, from + i);
+            for (var k = 0; k < 9; k = k + 1) {
+                var j = k % 3;
+                if ((i == 0 && k < 3) || x[k] < box[j]) { box[j] = x[k]; }
+                if ((i == 0 && k < 3) || x[k] > box[3 + j]) { box[3 + j] = x[k]; }
+            }
+        }
+        return mine;
+    }
+    var axis = 0;
+    for (var j = 1; j < 3; j = j + 1) { if (room[3 + j] - room[j] > room[3 + axis] - room[axis]) { axis = j; } }
+    var middle: f64 = 0.5 * (room[axis] + room[3 + axis]);
+    var less = from;
+    for (var i = from; i < from + many; i = i + 1) {
+        var x: *f64 = _ayatsuri_scale_places(w, i);
+        if (!(x[axis] + x[3 + axis] + x[6 + axis] < 3.0 * middle)) { continue; }
+        var kept: AyatsuriScale;
+        if (less != i) {
+            memcpy(&kept, _ayatsuri_scale_at(w, less), sizeof(AyatsuriScale));
+            memcpy(_ayatsuri_scale_at(w, less), _ayatsuri_scale_at(w, i), sizeof(AyatsuriScale));
+            memcpy(_ayatsuri_scale_at(w, i), &kept, sizeof(AyatsuriScale));
+        }
+        less = less + 1;
+    }
+    var low: f64[6];
+    var high: f64[6];
+    memcpy(&low, room, 48);
+    memcpy(&high, room, 48);
+    low[3 + axis] = middle;
+    high[axis] = middle;
+    # All on one side: half of them each, which also ends it where many lie in one place.
+    if (less == from || less == from + many) { less = from + many / 2; }
+    b.many = 0;
+    var one: *f64 = _ayatsuri_box(w, _ayatsuri_branch(w, from, less - from, &low));
+    b.other = _ayatsuri_branch(w, less, from + many - less, &high);
+    var two: *f64 = _ayatsuri_box(w, b.other);
+    for (var j = 0; j < 3; j = j + 1) {
+        box[j] = f64_min(one[j], two[j]);
+        box[3 + j] = f64_max(one[3 + j], two[3 + j]);
+    }
+    return mine;
+}
+
+# The square of how far p is from a box, 0 within it.
+fn _ayatsuri_from_box(l: *f64, p: *f64): f64 {
+    var far: f64 = 0.0;
+    var x: f64 = p[0];
+    if (x < l[0]) { far = (l[0] - x) * (l[0] - x); } elif (x > l[3]) { far = (x - l[3]) * (x - l[3]); }
+    x = p[1];
+    if (x < l[1]) { far = far + (l[1] - x) * (l[1] - x); } elif (x > l[4]) { far = far + (x - l[4]) * (x - l[4]); }
+    x = p[2];
+    if (x < l[2]) { far = far + (l[2] - x) * (l[2] - x); } elif (x > l[5]) { far = far + (x - l[5]) * (x - l[5]); }
+    return far;
+}
+
+# The place on the triangle with the corners t, 9 f64, that is nearest to p: how much of its second and its third corner
+# it is, at `of`; and the square of the distance (C. Ericson, "Real-Time Collision Detection", 2005, 5.1.5).
+fn _ayatsuri_near_scale(p: *f64, t: *f64, of: *f64): f64 {
+    var bx: f64 = t[3] - t[0];
+    var by: f64 = t[4] - t[1];
+    var bz: f64 = t[5] - t[2];
+    var cx: f64 = t[6] - t[0];
+    var cy: f64 = t[7] - t[1];
+    var cz: f64 = t[8] - t[2];
+    var x: f64 = p[0] - t[0];
+    var y: f64 = p[1] - t[1];
+    var z: f64 = p[2] - t[2];
+    var bb: f64 = bx * bx + by * by + bz * bz;
+    var bc: f64 = bx * cx + by * cy + bz * cz;
+    var cc: f64 = cx * cx + cy * cy + cz * cz;
+    var d1: f64 = bx * x + by * y + bz * z;          # from the first corner along both edges,
+    var d2: f64 = cx * x + cy * y + cz * z;
+    var d3: f64 = d1 - bb;                           # from the second,
+    var d4: f64 = d2 - bc;
+    var d5: f64 = d1 - bc;                           # and from the third
+    var d6: f64 = d2 - cc;
+    var v: f64 = 0.0;
+    var u: f64 = 0.0;
+    var vc: f64 = d1 * d4 - d3 * d2;
+    var vb: f64 = d5 * d2 - d1 * d6;
+    var va: f64 = d3 * d6 - d5 * d4;
+    if (d1 <= 0.0 && d2 <= 0.0) { u = 0.0; }
+    elif (d3 >= 0.0 && d4 <= d3) { u = 1.0; }
+    elif (vc <= 0.0 && d1 >= 0.0 && d3 <= 0.0) { u = d1 / (d1 - d3); }
+    elif (d6 >= 0.0 && d5 <= d6) { v = 1.0; }
+    elif (vb <= 0.0 && d2 >= 0.0 && d6 <= 0.0) { v = d2 / (d2 - d6); }
+    elif (va <= 0.0 && d4 - d3 >= 0.0 && d5 - d6 >= 0.0) {
+        v = (d4 - d3) / (d4 - d3 + (d5 - d6));
+        u = 1.0 - v;
+    }
+    else {
+        u = vb / (va + vb + vc);
+        v = vc / (va + vb + vc);
+    }
+    if (!(u >= 0.0 && v >= 0.0 && u + v <= 1.000000001)) { u = 0.0; v = 0.0; }               # no area, and no length
+    of[0] = u;
+    of[1] = v;
+    x = x - u * bx - v * cx;
+    y = y - u * by - v * cy;
+    z = z - u * bz - v * cz;
+    return x * x + y * y + z * z;
+}
+
+# Which triangle of the part is nearest to p, with how much of each corner the place on it is at `of`: its number, or -1
+# when none is as near as the root of `least`.
+fn _ayatsuri_scale_near(w: *AyatsuriCombing, p: *f64, least: f64, of: *f64): i64 {
+    var todo: i64[256];                              # boxes, and how far each is, squared
+    var n = 2;
+    var best = -1;
+    todo[0] = 0;
+    todo[1] = 0;
+    while (n > 0) {
+        n = n - 2;
+        var due: f64 = load64(&todo + 8 * n + 8);
+        if (!(due < least)) { continue; }
+        var b: *AyatsuriBranch = _ayatsuri_branch_at(w, todo[n]);
+        if (b.many == 0) {                           # the nearer one is looked at first
+            var one = todo[n] + 1;
+            var two = b.other;
+            var by: f64 = _ayatsuri_from_box(_ayatsuri_box(w, one), p);
+            var on: f64 = _ayatsuri_from_box(_ayatsuri_box(w, two), p);
+            if (by < on) {
+                var far: f64 = by;
+                by = on;
+                on = far;
+                two = one;
+                one = b.other;
+            }
+            if (n > 250) { continue; }
+            todo[n] = one;
+            store64(&todo + 8 * n + 8, by);
+            todo[n + 2] = two;
+            store64(&todo + 8 * n + 24, on);
+            n = n + 4;
+            continue;
+        }
+        for (var i = b.from; i < b.from + b.many; i = i + 1) {
+            var part: f64[2];
+            var far: f64 = _ayatsuri_near_scale(p, _ayatsuri_scale_places(w, i), &part);
+            if (!(far < least)) { continue; }
+            least = far;
+            best = i;
+            of[0] = 1.0 - part[0] - part[1];
+            of[1] = part[0];
+            of[2] = part[1];
+        }
+    }
+    return best;
+}
+
+# How far p is from the nearest place of the part, below 0 inside of it, and at `out` the direction away from that.
+# within: a distance that it isn't farther away than, which makes it quicker, or 0.
+fn _ayatsuri_off_skin(w: *AyatsuriCombing, p: *f64, within: f64, out: *f64): f64 {
+    var of: f64[3];
+    var best = -1;
+    if (within > 0.0) { best = _ayatsuri_scale_near(w, p, 1.000001 * within * within, &of); }
+    if (best < 0) { best = _ayatsuri_scale_near(w, p, 1000000000000000000000000000000.0, &of); }
+    var it: *AyatsuriScale = _ayatsuri_scale_at(w, best);
+    var on: f64[3];
+    var normal: f64[3];
+    memset(&on, 0, 24);
+    memset(&normal, 0, 24);
+    for (var k = 0; k < 3; k = k + 1) {
+        var x: *f64 = _ayatsuri_scale_places(w, best) + 3 * k;
+        var y: f64[3];
+        memcpy(&y, w.normals + 24 * it.vertex[k], 24);
+        _ayatsuri_unit3(&y);
+        for (var j = 0; j < 3; j = j + 1) {
+            on[j] = on[j] + of[k] * x[j];
+            normal[j] = normal[j] + of[k] * y[j];
+        }
+    }
+    var away: f64 = 0.0;
+    for (var k = 0; k < 3; k = k + 1) {
+        out[k] = p[k] - on[k];
+        away = away + out[k] * normal[k];
+    }
+    var far: f64 = _ayatsuri_unit3(out);
+    if (!(far > 0.000000001)) {
+        memcpy(out, &normal, 24);
+        _ayatsuri_unit3(out);
+        return 0.0;
+    }
+    if (away >= 0.0) { return far; }
+    for (var k = 0; k < 3; k = k + 1) { out[k] = -out[k]; }
+    return -far;
+}
+
+# ── where hair grows ────────────────────────────────────────────────────────────────────────────────────────────────
+
+# Cuts a face on which hair grows into triangles, and adds up their areas.
+fn _ayatsuri_comb_cut(w: *AyatsuriCombing, face): i64 {
+    var s: *AyatsuriSkin = w.skin;
+    var c: *AyatsuriComb = w.comb;
+    var n = katachi_face_corners(s.mesh, c.part, face);
+    var from = _ayatsuri_cut_from(s, c.part, face, n);
+    for (var i = 1; i + 1 < n; i = i + 1) {
+        var x: f64[3];
+        var before: f64 = 0.0;
+        if (w.many > 0) {
+            var one: *AyatsuriPatch = _ayatsuri_patch_at(w, w.many - 1);
+            before = one.until;
+        }
+        var it: *AyatsuriPatch = _ayatsuri_patch_at(w, w.many);
+        it.face = face;
+        it.corner[0] = from;
+        it.corner[1] = (from + i) % n;
+        it.corner[2] = (from + i + 1) % n;
+        _ayatsuri_area_way(_ayatsuri_corner_still(s, c.part, face, it.corner[0]),
+          _ayatsuri_corner_still(s, c.part, face, it.corner[1]), _ayatsuri_corner_still(s, c.part, face, it.corner[2]),
+          &x);
+        it.until = before + 0.5 * f64_sqrt(x[0] * x[0] + x[1] * x[1] + x[2] * x[2]);
+        w.many = w.many + 1;
+    }
+    return 0;
+}
+
+# Which way the skin looks at a spot of a face, smoothly from triangle to triangle, as long as 1: 3 f64 at `out`.
+fn _ayatsuri_skin_way(w: *AyatsuriCombing, face, corner: *i64, u: f64, v: f64, out: *f64): i64 {
+    memset(out, 0, 24);
+    for (var i = 0; i < 3; i = i + 1) {
+        var n: f64[3];
+        var share: f64 = u * f64_from(i == 1) + v * f64_from(i == 2) + (1.0 - u - v) * f64_from(i == 0);
+        memcpy(&n, w.normals + 24 * _ayatsuri_corner_vertex(w, face, corner[i]), 24);
+        _ayatsuri_unit3(&n);
+        for (var k = 0; k < 3; k = k + 1) { out[k] = out[k] + share * n[k]; }
+    }
+    if (_ayatsuri_unit3(out) > 0.000000001) { return 0; }
+    var s: *AyatsuriSkin = w.skin;                   # a sheet that is folded there: as its triangle looks
+    var c: *AyatsuriComb = w.comb;
+    _ayatsuri_area_way(_ayatsuri_corner_still(s, c.part, face, corner[0]),
+      _ayatsuri_corner_still(s, c.part, face, corner[1]), _ayatsuri_corner_still(s, c.part, face, corner[2]), out);
+    _ayatsuri_unit3(out);
+    return 0;
+}
+
+# The square of how far two places are apart.
+fn _ayatsuri_apart2(a: *f64, b: *f64): f64 {
+    return (a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]) + (a[2] - b[2]) * (a[2] - b[2]);
+}
+
+# What is left of x, which is 0 or more, without its whole part.
+fn _ayatsuri_rest_of(x: f64): f64 { return x - f64_from(f64_to(x)); }
+
+# Spreads seeds over the patches, and puts those first on which strands grow, in their order.
+fn _ayatsuri_sow(w: *AyatsuriCombing): i64 {
+    var c: *AyatsuriComb = w.comb;
+    var last: *AyatsuriPatch = _ayatsuri_patch_at(w, w.many - 1);
+    var all: f64 = last.until;
+    var patch = 0;
+    for (var i = 0; i < w.sown; i = i + 1) {
+        var seed: *AyatsuriSeed = _ayatsuri_seed_at(w, i);
+        var due: f64 = all * (f64_from(i) + 0.5) / f64_from(w.sown);
+        var it: *AyatsuriPatch = _ayatsuri_patch_at(w, patch);
+        while (patch + 1 < w.many && it.until < due) {
+            patch = patch + 1;
+            it = _ayatsuri_patch_at(w, patch);
+        }
+        # 1/g and 1/g² with g³ = g + 1
+        var u: f64 = _ayatsuri_rest_of(0.5 + 0.7548776662466927 * f64_from(i));
+        var v: f64 = _ayatsuri_rest_of(0.5 + 0.5698402909980532 * f64_from(i));
+        if (u + v > 1.0) {
+            u = 1.0 - u;
+            v = 1.0 - v;
+        }
+        seed.patch = patch;
+        seed.u = u;
+        seed.v = v;
+        seed.far = 1000000000000000000000000.0;
+        var x: *f64 = _ayatsuri_corner_still(w.skin, c.part, it.face, it.corner[0]);
+        var y: *f64 = _ayatsuri_corner_still(w.skin, c.part, it.face, it.corner[1]);
+        var z: *f64 = _ayatsuri_corner_still(w.skin, c.part, it.face, it.corner[2]);
+        for (var k = 0; k < 3; k = k + 1) { seed.at[k] = x[k] + u * (y[k] - x[k]) + v * (z[k] - x[k]); }
+    }
+    for (var n = 1; n < c.strands; n = n + 1) {
+        var new: *AyatsuriSeed = _ayatsuri_seed_at(w, n - 1);
+        var best = n;
+        var most: f64 = -1.0;
+        for (var i = n; i < w.sown; i = i + 1) {
+            var seed: *AyatsuriSeed = _ayatsuri_seed_at(w, i);
+            var x: f64 = seed.at[0] - new.at[0];
+            var y: f64 = seed.at[1] - new.at[1];
+            var z: f64 = seed.at[2] - new.at[2];
+            var far: f64 = x * x + y * y + z * z;
+            if (far < seed.far) { seed.far = far; }
+            if (seed.far > most) {
+                most = seed.far;
+                best = i;
+            }
+        }
+        var kept: AyatsuriSeed;
+        memcpy(&kept, _ayatsuri_seed_at(w, n), sizeof(AyatsuriSeed));
+        memcpy(_ayatsuri_seed_at(w, n), _ayatsuri_seed_at(w, best), sizeof(AyatsuriSeed));
+        memcpy(_ayatsuri_seed_at(w, best), &kept, sizeof(AyatsuriSeed));
+    }
+    return 0;
+}
+
+# ── how it lies ─────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# How many pieces the curve between two places of a lock is measured in.
+const _AYATSURI_FINE = 32;
+
+# The place at the part t of the curve from p + 3 to p + 6, where p are four places in a row: at `out`. after: the
+# knots, as roots of the distances, between them (P. Barry, R. Goldman, "A recursive evaluation algorithm for a class
+# of Catmull-Rom splines", 1988).
+fn _ayatsuri_curve(p: *f64, after: *f64, t: f64, out: *f64): i64 {
+    var a: f64 = after[0];
+    var b: f64 = a + after[1];
+    var c: f64 = b + after[2];
+    var at: f64 = a + t * after[1];
+    for (var k = 0; k < 3; k = k + 1) {
+        var one: f64 = p[k] + (p[3 + k] - p[k]) * (at / a);
+        var two: f64 = p[3 + k] + (p[6 + k] - p[3 + k]) * t;
+        var three: f64 = p[6 + k] + (p[9 + k] - p[6 + k]) * ((at - b) / (c - b));
+        var left: f64 = one + (two - one) * (at / b);
+        var right: f64 = two + (three - two) * ((at - a) / (c - a));
+        out[k] = left + (right - left) * t;
+    }
+    return 0;
+}
+
+# Walks along the curve through the n places that lie from place 1 on at w.knots, with one before and one behind them.
+# Without `ways` it only measures: its length. With them it puts the directions of `links` links there that are equally
+# long along the curve, which is `length` long.
+fn _ayatsuri_walk(w: *AyatsuriCombing, n, length: f64, links, ways: *f64): f64 {
+    var p: *f64 = _ayatsuri_f64s(w.knots);
+    var from: f64[3];
+    var here: f64[3];
+    var link: f64[3];                                # where the link begins
+    var gone: f64 = 0.0;
+    var j = 0;
+    memcpy(&from, p + 3, 24);
+    memcpy(&link, p + 3, 24);
+    for (var i = 0; i + 1 < n; i = i + 1) {
+        var after: f64[3];
+        for (var k = 0; k < 3; k = k + 1) {
+            after[k] = f64_sqrt(f64_sqrt(_ayatsuri_apart2(p + 3 * (i + k), p + 3 * (i + k + 1))));
+        }
+        for (var step = 1; step <= _AYATSURI_FINE; step = step + 1) {
+            _ayatsuri_curve(p + 3 * i, &after, f64_from(step) / f64_from(_AYATSURI_FINE), &here);
+            var long: f64 = f64_sqrt(_ayatsuri_apart2(&from, &here));
+            while (ways != 0 && j < links) {
+                var due: f64 = length * f64_from(j + 1) / f64_from(links);
+                var end = i + 2 == n && step == _AYATSURI_FINE;
+                if (!(due <= gone + long) && end == 0) { break; }
+                var part: f64 = 1.0;
+                if (due < gone + long) { part = (due - gone) / long; }
+                var at: f64[3];
+                for (var k = 0; k < 3; k = k + 1) {
+                    at[k] = from[k] + part * (here[k] - from[k]);
+                    ways[3 * j + k] = at[k] - link[k];
+                }
+                if (_ayatsuri_unit3(ways + 3 * j) == 0.0 && j > 0) { memcpy(ways + 3 * j, ways + 3 * j - 3, 24); }
+                memcpy(&link, &at, 24);
+                j = j + 1;
+            }
+            gone = gone + long;
+            memcpy(&from, &here, 24);
+        }
+    }
+    return gone;
+}
+
+# Makes lock `i` ready to be followed: where it grows, and its links.
+fn _ayatsuri_guide(w: *AyatsuriCombing, i): i64 {
+    var c: *AyatsuriComb = w.comb;
+    var l: *AyatsuriLock = _ayatsuri_lock_at(c, i);
+    var g: *AyatsuriGuide = _ayatsuri_guide_at(w, i);
+    var q = g;
+    var b: *AyatsuriBuf = _ayatsuri_lock_points(l);
+    var p: *f64 = _ayatsuri_f64s(w.knots);
+    var from: *f64 = _ayatsuri_f64s(b.ptr);
+    var spot: AyatsuriSpot;
+    _ayatsuri_face_place(w.skin, c.part, l.face, l.u, l.v, q + offsetof(AyatsuriGuide, at));
+    _ayatsuri_spot_of(w.skin, c.part, l.face, q + offsetof(AyatsuriGuide, at), &spot);
+    _ayatsuri_skin_way(w, l.face, &spot, spot.u, spot.v, q + offsetof(AyatsuriGuide, out));
+    var n = 1;
+    memcpy(p + 3, q + offsetof(AyatsuriGuide, at), 24);
+    for (var k = 0; k < b.len; k = k + 1) {          # without those that come twice
+        if (_ayatsuri_apart2(p + 3 * n, from + 3 * k) < 0.000000000000000001) { continue; }
+        n = n + 1;
+        memcpy(p + 3 * n, from + 3 * k, 24);
+    }
+    if (n < 2) { return 0; }
+    for (var k = 0; k < 3; k = k + 1) {
+        p[k] = 2.0 * p[3 + k] - p[6 + k];
+        p[3 * n + 3 + k] = 2.0 * p[3 * n + k] - p[3 * n - 3 + k];
+    }
+    g.length = _ayatsuri_walk(w, n, 0.0, 0, 0);
+    _ayatsuri_walk(w, n, g.length, c.links, _ayatsuri_f64s(g.ways));
+    var x: f64[3];
+    var away: f64[3];
+    var off: *f64 = _ayatsuri_f64s(g.off);
+    var ways: *f64 = _ayatsuri_f64s(g.ways);
+    memcpy(&x, q + offsetof(AyatsuriGuide, at), 24);
+    for (var j = 0; j < c.links; j = j + 1) {
+        for (var k = 0; k < 3; k = k + 1) { x[k] = x[k] + g.length / f64_from(c.links) * ways[3 * j + k]; }
+        var before: f64 = 0.0;
+        if (j > 0) { before = f64_abs(off[j - 1]); }
+        off[j] = _ayatsuri_off_skin(w, &x, before + g.length / f64_from(c.links), &away);
+    }
+    return 1;
+}
+
+# On which side of the line from a to b the place p is, as seen against the direction `up`: 1 or 0.
+fn _ayatsuri_comb_side(a: *f64, b: *f64, p: *f64, up: *f64): i64 {
+    var x: f64[3];
+    _ayatsuri_area_way(a, b, p, &x);
+    return x[0] * up[0] + x[1] * up[1] + x[2] * up[2] >= 0.0;
+}
+
+# Whether the parting lies between the places p and q.
+fn _ayatsuri_comb_parts(w: *AyatsuriCombing, p: *f64, q: *f64): i64 {
+    var c: *AyatsuriComb = w.comb;
+    var a: *f64 = _ayatsuri_comb_parting(c);
+    var it = w;
+    var up: *f64 = _ayatsuri_f64s(it + offsetof(AyatsuriCombing, up));
+    if (c.parted == 0) { return 0; }
+    if (_ayatsuri_comb_side(a, a + 3, p, up) == _ayatsuri_comb_side(a, a + 3, q, up)) { return 0; }
+    return _ayatsuri_comb_side(p, q, a, up) != _ayatsuri_comb_side(p, q, a + 3, up);
+}
+
+# Which link of lock g a strand with links of `step` metres goes along with its own link j, and how much of the next
+# one: beyond its end a lock goes on straight.
+fn _ayatsuri_link_at(c: *AyatsuriComb, g: *AyatsuriGuide, step: f64, j): (i64, f64) {
+    var own: f64 = g.length / f64_from(c.links);
+    var at: f64 = step * f64_from(j) / own;
+    if (!(at < f64_from(c.links - 1))) { return (c.links - 1, 0.0); }
+    var i = f64_to(at + 0.000000001);
+    var rest: f64 = at - f64_from(i);
+    if (rest < 0.000000001) { rest = 0.0; }
+    return (i, rest);
+}
+
+# What strands take from the locks. n: how many there are. share: how much of each, 0 for those across the parting. all:
+# the sum of that.
+struct AyatsuriShares { n; all: f64; share; }
+
+# A strand on its way from the root: how long its links are, which way each goes, and how far off the skin it has to be
+# behind each of them.
+struct AyatsuriWays { step: f64; ways: f64[384]; off: f64[128]; }
+
+# Works out how much the strand that grows at `at` takes of each lock, and how long it is by them.
+fn _ayatsuri_share(w: *AyatsuriCombing, at: *f64, of: *AyatsuriShares): f64 {
+    var share: *f64 = _ayatsuri_f64s(of.share);
+    var apart = 1;                                   # those across the parting are left out: unless it is all
+    var near = -1;
+    var least: f64 = 0.0;
+    for (var turn = 0; turn < 2 && near < 0; turn = turn + 1) {
+        apart = turn == 0;
+        for (var i = 0; i < of.n; i = i + 1) {
+            var g = _ayatsuri_guide_at(w, i);
+            if (apart == 1 && _ayatsuri_comb_parts(w, at, g) == 1) { continue; }
+            var far: f64 = _ayatsuri_apart2(at, g);
+            if (near < 0 || far < least) {
+                near = i;
+                least = far;
+            }
+        }
+    }
+    var long: f64 = 0.0;
+    of.all = 0.0;
+    for (var i = 0; i < of.n; i = i + 1) {
+        var g: *AyatsuriGuide = _ayatsuri_guide_at(w, i);
+        share[i] = 0.0;
+        if (least == 0.0 && i != near) { continue; }
+        if (apart == 1 && _ayatsuri_comb_parts(w, at, g) == 1) { continue; }
+        share[i] = 1.0;
+        if (i != near) {
+            share[i] = least / _ayatsuri_apart2(at, g);
+            share[i] = share[i] * share[i];
+        }
+        of.all = of.all + share[i];
+        long = long + share[i] * g.length;
+    }
+    if (of.n == 0) { return 0.0; }
+    return long / of.all;
+}
+
+# How the strand that grows at `at`, where the skin looks `out`, lies by its locks, for links of `to.step` metres.
+fn _ayatsuri_by_locks(w: *AyatsuriCombing, at: *f64, out: *f64, of: *AyatsuriShares, to: *AyatsuriWays): i64 {
+    var c: *AyatsuriComb = w.comb;
+    var it = to;
+    var step: f64 = to.step;
+    var ways: *f64 = _ayatsuri_f64s(it + offsetof(AyatsuriWays, ways));
+    var off: *f64 = _ayatsuri_f64s(it + offsetof(AyatsuriWays, off));
+    var share: *f64 = _ayatsuri_f64s(of.share);
+    for (var j = 0; j < c.links; j = j + 1) {
+        off[j] = 0.0;
+        memset(ways + 3 * j, 0, 24);
+        if (of.n == 0) { memcpy(ways + 3 * j, out, 24); }
+    }
+    for (var i = 0; i < of.n; i = i + 1) {
+        var g: *AyatsuriGuide = _ayatsuri_guide_at(w, i);
+        if (share[i] == 0.0) { continue; }
+        var q: f64[4];
+        var t: f64[9];
+        var p = g;
+        var d: *f64 = _ayatsuri_f64s(g.ways);
+        var high: *f64 = _ayatsuri_f64s(g.off);
+        _ayatsuri_smallest_turn(p + offsetof(AyatsuriGuide, out), out, &q);
+        # The skin turns by this much in a metre from the one place to the other: 1 by its radius.
+        var round: f64 = 0.0;
+        var far: f64 = f64_sqrt(_ayatsuri_apart2(at, g));
+        if (far > 0.0) { round = f64_sqrt(_ayatsuri_apart2(p + offsetof(AyatsuriGuide, out), out)) / far; }
+        for (var j = 0; j < c.links; j = j + 1) {
+            var left: f64 = 1.0 - step * f64_from(j) * round / 1.5;
+            var m, rest = _ayatsuri_link_at(c, g, step, j);
+            var x: f64[3];
+            for (var k = 0; k < 3; k = k + 1) {
+                x[k] = d[3 * m + k];
+                if (rest > 0.0) { x[k] = x[k] + rest * (d[3 * m + 3 + k] - d[3 * m + k]); }
+            }
+            if (left > 0.0) {
+                var some: f64[4];
+                for (var k = 0; k < 4; k = k + 1) { some[k] = left * q[k] + (1.0 - left) * f64_from(k == 3); }
+                _ayatsuri_turn_matrix(&some, &t);
+                var y: f64[3];
+                memcpy(&y, &x, 24);
+                for (var k = 0; k < 3; k = k + 1) {
+                    x[k] = t[3 * k] * y[0] + t[3 * k + 1] * y[1] + t[3 * k + 2] * y[2];
+                }
+            }
+            for (var k = 0; k < 3; k = k + 1) { ways[3 * j + k] = ways[3 * j + k] + share[i] * x[k]; }
+            off[j] = off[j] + share[i] / of.all * high[m];
+        }
+    }
+    for (var j = 0; j < c.links && of.n > 0; j = j + 1) {                # where two go against each other, as before
+        if (_ayatsuri_unit3(ways + 3 * j) > 0.000000001 * of.all) { continue; }
+        if (j > 0) { memcpy(ways + 3 * j, ways + 3 * j - 3, 24); } else { memcpy(ways, out, 24); }
+    }
+    return 0;
+}
+
+# Turns link j of a strand, which begins at x and is `step` metres long, until its end is `off` metres away from the
+# skin, if it isn't. before: how far its beginning is. How far its end is then.
+fn _ayatsuri_lift(w: *AyatsuriCombing, x: *f64, step: f64, j, off: f64, before: f64, way: *f64): f64 {
+    var most: f64 = 0.25 * step * f64_from(j + 1);
+    var high: f64 = 0.0;
+    if (off > most) { off = most; }
+    for (var turn = 0; turn < 4; turn = turn + 1) {
+        var end: f64[3];
+        var away: f64[3];
+        for (var k = 0; k < 3; k = k + 1) { end[k] = x[k] + step * way[k]; }
+        high = _ayatsuri_off_skin(w, &end, f64_abs(before) + step, &away);
+        if (high >= off - 0.000000001 || turn == 3) { return high; }
+        for (var k = 0; k < 3; k = k + 1) { way[k] = end[k] + (off - high) * away[k] - x[k]; }
+        if (!(_ayatsuri_unit3(way) > 0.0)) { memcpy(way, &away, 24); }
+    }
+    return high;
+}
+
+# How far a wave is to the side after s metres.
+fn _ayatsuri_wave(c: *AyatsuriComb, s: f64): f64 {
+    var t: f64 = s / c.long;
+    var sine, cosine = ganita_f64_sincos_cr(6.283185307179586 * (t - f64_from(f64_to(t))));
+    if (t < 1.0) { return c.wide * t * sine; }
+    return c.wide * sine;
+}
+
+# Lets a strand with links of `step` metres go to both sides, along the skin that looks `out`.
+fn _ayatsuri_waves(w: *AyatsuriCombing, out: *f64, step: f64, ways: *f64): i64 {
+    var c: *AyatsuriComb = w.comb;
+    var all: f64[3];
+    var side: f64[3];
+    memset(&all, 0, 24);
+    for (var j = 0; j < 3 * c.links; j = j + 1) { all[j % 3] = all[j % 3] + ways[j]; }
+    _ayatsuri_cross_of(out, &all, &side);
+    # A strand that stands straight has no side: any will do.
+    if (!(side[0] * side[0] + side[1] * side[1] + side[2] * side[2] > 0.000001)) { _ayatsuri_across(out, &side); }
+    _ayatsuri_unit3(&side);
+    var before: f64 = 0.0;
+    for (var j = 0; j < c.links; j = j + 1) {
+        var d: *f64 = ways + 3 * j;
+        var x: f64[3];
+        var on: f64 = side[0] * d[0] + side[1] * d[1] + side[2] * d[2];
+        for (var k = 0; k < 3; k = k + 1) { x[k] = side[k] - on * d[k]; }
+        var now: f64 = _ayatsuri_wave(c, step * f64_from(j + 1));
+        if (_ayatsuri_unit3(&x) > 0.000000001) {
+            for (var k = 0; k < 3; k = k + 1) { d[k] = d[k] * step + x[k] * (now - before); }
+            _ayatsuri_unit3(d);
+        }
+        before = now;
+    }
+    return 0;
+}
+
+# Which number a head of hair of the skin has.
+fn _ayatsuri_comb_number(s: *AyatsuriSkin, c: *AyatsuriComb): i64 {
+    var b: *AyatsuriBuf = _ayatsuri_combs(s);
+    var p = c;
+    return (p - b.ptr) / sizeof(AyatsuriComb) + 1;
+}
+
+# Adds a whole number as a word, and a number as an f32.
+fn _ayatsuri_put_word(g: *AyatsuriGlb, b: *AyatsuriBuf, x): i64 {
+    var t: u8[8];
+    store32(&t, x);
+    return _ayatsuri_put_bytes(g, b, &t, 4);
+}
+fn _ayatsuri_put_f32(g: *AyatsuriGlb, b: *AyatsuriBuf, x: f64): i64 {
+    var short = f32_from(x + 0.0) & 0xFFFFFFFF;
+    return _ayatsuri_put_word(g, b, short);
+}
+
+# Adds the triangle on which a strand grows, as it lies in a file.
+fn _ayatsuri_put_root(w: *AyatsuriCombing, seed: *AyatsuriSeed, g: *AyatsuriGlb, b: *AyatsuriBuf): i64 {
+    var s: *AyatsuriSkin = w.skin;
+    var c: *AyatsuriComb = w.comb;
+    var it: *AyatsuriPatch = _ayatsuri_patch_at(w, seed.patch);
+    for (var i = 0; i < 3; i = i + 1) {
+        var v = katachi_vertex_number(s.mesh, c.part, _ayatsuri_corner_vertex(w, it.face, it.corner[i]));
+        var x: *f64 = _ayatsuri_still_at(s, v);
+        var h: *AyatsuriHold = _ayatsuri_hold_at(s, v);
+        var t: u8[24];
+        memset(&t, 0, 24);
+        for (var k = 0; k < h.many; k = k + 1) {
+            var short = f32_from(h.weight[k]) & 0xFFFFFFFF;
+            if (short == 0) { continue; }            # as in the file's own weights
+            store8(&t + k, h.bone[k] - 1);
+            store32(&t + 4 + 4 * k, short);
+        }
+        for (var k = 0; k < 3; k = k + 1) { _ayatsuri_put_f32(g, b, x[k]); }
+        _ayatsuri_put_bytes(g, b, &t, 20);
+    }
+    _ayatsuri_put_f32(g, b, seed.u);
+    return _ayatsuri_put_f32(g, b, seed.v);
+}
+
+# Adds the places of strand `i`. of: room for the shares of the locks.
+fn _ayatsuri_put_strand(w: *AyatsuriCombing, i, of: *AyatsuriShares, g: *AyatsuriGlb, b: *AyatsuriBuf): i64 {
+    var c: *AyatsuriComb = w.comb;
+    var q: *AyatsuriSeed = _ayatsuri_seed_at(w, i);
+    var seed = q;
+    var it: *AyatsuriPatch = _ayatsuri_patch_at(w, q.patch);
+    var p = it;
+    var out: f64[3];
+    var x: f64[3];
+    var to: AyatsuriWays;
+    var high: f64 = 0.0;
+    memcpy(&x, seed + offsetof(AyatsuriSeed, at), 24);
+    _ayatsuri_skin_way(w, it.face, p + offsetof(AyatsuriPatch, corner), q.u, q.v, &out);
+    var long: f64 = _ayatsuri_share(w, &x, of);
+    if (c.length > 0.0) { long = c.length; }
+    var step: f64 = long / f64_from(c.links);
+    to.step = step;
+    _ayatsuri_by_locks(w, &x, &out, of, &to);
+    if (c.wide > 0.0) { _ayatsuri_waves(w, &out, step, &to + offsetof(AyatsuriWays, ways)); }
+    for (var j = 0; j <= c.links; j = j + 1) {
+        if (j < c.links && of.n > 0) {
+            high = _ayatsuri_lift(w, &x, step, j, to.off[j], high, &to + offsetof(AyatsuriWays, ways) + 24 * j);
+        }
+        for (var k = 0; k < 3; k = k + 1) {
+            _ayatsuri_put_f32(g, b, x[k]);
+            if (j < c.links) { x[k] = x[k] + step * to.ways[3 * j + k]; }
+        }
+    }
+    return 0;
+}
+
+# Combs what `w` has room for, and adds it as a head of hair. An error code.
+fn _ayatsuri_comb(w: *AyatsuriCombing, g: *AyatsuriGlb, b: *AyatsuriBuf): i64 {
+    var s: *AyatsuriSkin = w.skin;
+    var c: *AyatsuriComb = w.comb;
+    var faces: *AyatsuriBuf = _ayatsuri_comb_faces(c);
+    for (var f = 0; f < katachi_part_faces(s.mesh, c.part); f = f + 1) {
+        _ayatsuri_comb_normals(w, f);
+        _ayatsuri_cover(w, f);
+    }
+    var room: f64[6];
+    for (var i = 0; i < w.covered; i = i + 1) {
+        var x: *f64 = _ayatsuri_scale_places(w, i);
+        for (var k = 0; k < 9; k = k + 1) {
+            if ((i == 0 && k < 3) || x[k] < room[k % 3]) { room[k % 3] = x[k]; }
+            if ((i == 0 && k < 3) || x[k] > room[3 + k % 3]) { room[3 + k % 3] = x[k]; }
+        }
+    }
+    _ayatsuri_branch(w, 0, w.covered, &room);
+    for (var i = 0; i < faces.len; i = i + 1) {
+        var f = load64(faces.ptr + 8 * i);
+        if (load8(w.marks + f) == 0) { _ayatsuri_comb_cut(w, f); }
+        store8(w.marks + f, 1);
+    }
+    var last: *AyatsuriPatch = _ayatsuri_patch_at(w, w.many - 1);
+    if (!(last.until > 0.000000000001)) { return AYATSURI_ERR_FACE; }
+    _ayatsuri_sow(w);
+    if (c.parted == 1) {                             # it is looked at from outside of the face nearest to its middle
+        var a: *f64 = _ayatsuri_comb_parting(c);
+        var middle: f64[3];
+        var near = 0;
+        for (var k = 0; k < 3; k = k + 1) { middle[k] = 0.5 * (a[k] + a[3 + k]); }
+        for (var i = 1; i < w.sown; i = i + 1) {
+            var one = _ayatsuri_seed_at(w, i);
+            var best = _ayatsuri_seed_at(w, near);
+            var at = offsetof(AyatsuriSeed, at);
+            if (_ayatsuri_apart2(&middle, one + at) < _ayatsuri_apart2(&middle, best + at)) { near = i; }
+        }
+        var seed: *AyatsuriSeed = _ayatsuri_seed_at(w, near);
+        var it: *AyatsuriPatch = _ayatsuri_patch_at(w, seed.patch);
+        var p = it;
+        var q = w;
+        _ayatsuri_skin_way(w, it.face, p + offsetof(AyatsuriPatch, corner), seed.u, seed.v,
+          q + offsetof(AyatsuriCombing, up));
+    }
+    var locks: *AyatsuriBuf = _ayatsuri_comb_locks(c);
+    for (var i = 0; i < locks.len; i = i + 1) { if (_ayatsuri_guide(w, i) == 0) { return AYATSURI_ERR_LOCK; } }
+    var long = strlen(c.name);
+    var size = 12 + (long + 3) / 4 * 4 + _AYATSURI_HAIR_ROOT * c.strands + 12 * c.strands * (c.links + 1);
+    _ayatsuri_put_word(g, b, size);
+    _ayatsuri_put_word(g, b, long);
+    _ayatsuri_put_bytes(g, b, c.name, long);
+    while (b.len % 4 != 0 && g.failed == 0) { _ayatsuri_put_bytes(g, b, "", 1); }
+    _ayatsuri_put_word(g, b, c.strands);
+    _ayatsuri_put_word(g, b, c.links);
+    for (var i = 0; i < c.strands; i = i + 1) { _ayatsuri_put_root(w, _ayatsuri_seed_at(w, i), g, b); }
+    var of: AyatsuriShares;
+    of.n = locks.len;
+    of.share = w.knots;                              # which no lock needs any more
+    for (var i = 0; i < c.strands; i = i + 1) { _ayatsuri_put_strand(w, i, &of, g, b); }
+    return AYATSURI_ERR_NONE;
+}
+
+# Adds head `hair` of the skin, which is there, to a block. An error code.
+fn _ayatsuri_comb_one(s: *AyatsuriSkin, hair, g: *AyatsuriGlb, b: *AyatsuriBuf): i64 {
+    var w: AyatsuriCombing;
+    var c: *AyatsuriComb = _ayatsuri_comb_at(s, hair);
+    var faces: *AyatsuriBuf = _ayatsuri_comb_faces(c);
+    var locks: *AyatsuriBuf = _ayatsuri_comb_locks(c);
+    if (locks.len == 0 && c.length == 0.0) { return AYATSURI_ERR_BALD; }
+    memset(&w, 0, sizeof(AyatsuriCombing));
+    w.skin = s;
+    w.comb = c;
+    w.sown = 8 * c.strands;
+    var corners = 0;
+    for (var i = 0; i < faces.len; i = i + 1) {
+        corners = corners + katachi_face_corners(s.mesh, c.part, load64(faces.ptr + 8 * i));
+    }
+    # In this order, and the bytes of the marks last.
+    var normals = 24 * katachi_part_vertices(s.mesh, c.part);
+    var patches = corners * sizeof(AyatsuriPatch);
+    var seeds = w.sown * sizeof(AyatsuriSeed);
+    var guides = locks.len * sizeof(AyatsuriGuide);
+    var ways = locks.len * 32 * c.links;             # and how far off the skin
+    var knots = 24 * (AYATSURI_MOST_POINTS + 3) + 8 * locks.len;
+    var triangles = 0;
+    for (var f = 0; f < katachi_part_faces(s.mesh, c.part); f = f + 1) {
+        triangles = triangles + katachi_face_corners(s.mesh, c.part, f) - 2;
+    }
+    var scales = triangles * sizeof(AyatsuriScale);
+    var branches = 2 * triangles * sizeof(AyatsuriBranch);
+    var all = normals + patches + seeds + guides + ways + knots + scales + branches;
+    all = all + katachi_part_faces(s.mesh, c.part);
+    w.memory = fl_alloc(all);
+    if (w.memory == 0) { return AYATSURI_ERR_MEMORY; }
+    memset(w.memory, 0, all);
+    w.normals = w.memory;
+    w.patches = w.normals + normals;
+    w.seeds = w.patches + patches;
+    w.guides = w.seeds + seeds;
+    w.knots = w.guides + guides + ways;
+    w.scales = w.knots + knots;
+    w.branches = w.scales + scales;
+    w.marks = w.branches + branches;
+    for (var i = 0; i < locks.len; i = i + 1) {
+        var g: *AyatsuriGuide = _ayatsuri_guide_at(&w, i);
+        g.ways = w.guides + guides + 32 * c.links * i;
+        g.off = g.ways + 24 * c.links;
+    }
+    var bad = _ayatsuri_comb(&w, g, b);
+    fl_free(w.memory);
+    if (g.failed == 1) { bad = AYATSURI_ERR_MEMORY; }
+    return bad;
+}
+
+# Combs all hair of the skin into a block (src/tress.cyr). An error code.
+fn _ayatsuri_comb_all(s: *AyatsuriSkin, b: *AyatsuriBuf): i64 {
+    var g: AyatsuriGlb;
+    memset(&g, 0, sizeof(AyatsuriGlb));
+    _ayatsuri_put_word(&g, b, _AYATSURI_HAIR_FORM);
+    _ayatsuri_put_word(&g, b, ayatsuri_skin_hairs(s));
+    var bad = AYATSURI_ERR_NONE;
+    for (var i = 1; i <= ayatsuri_skin_hairs(s) && bad == AYATSURI_ERR_NONE; i = i + 1) {
+        bad = _ayatsuri_comb_one(s, i, &g, b);
+    }
+    if (g.failed == 1) { bad = AYATSURI_ERR_MEMORY; }
+    return bad;
+}
+
+# Adds the combed hair of the skin to the finished file in `to`, as a chunk of its own. An error code.
+fn _ayatsuri_hair_join(s: *AyatsuriSkin, to: *AyatsuriBuf): i64 {
+    if (ayatsuri_skin_hairs(s) == 0) { return AYATSURI_ERR_NONE; }
+    var b: AyatsuriBuf;
+    memset(&b, 0, sizeof(AyatsuriBuf));
+    var bad = _ayatsuri_comb_all(s, &b);
+    if (bad == AYATSURI_ERR_NONE && to.len + 8 + b.len > 0xFFFFFFFF) { bad = AYATSURI_ERR_LARGE; }
+    if (bad == AYATSURI_ERR_NONE) {
+        var p = _ayatsuri_buf_add(to, 8 + b.len, 1);
+        if (p == 0) { bad = AYATSURI_ERR_MEMORY; }
+        else {
+            store32(p, b.len);
+            store32(p + 4, _AYATSURI_HAIR_CHUNK);
+            memcpy(p + 8, b.ptr, b.len);
+            store32(to.ptr + 8, to.len);
+        }
+    }
+    _ayatsuri_buf_drop(&b);
+    return bad;
+}
+
+# Makes `h` the combed hair of the skin, for a window that shows it while it is combed: the same, bit for bit, that a
+# game reads from the file. It lives no longer than the rig. Call it on a new record. An error code, and then there is
+# no hair; the skin has no error for that, as one that isn't finished yet has done nothing wrong.
+fn ayatsuri_hair_grow(h: *AyatsuriHair, s: *AyatsuriSkin): i64 {
+    memset(h, 0, sizeof(AyatsuriHair));
+    h.rig = s.rig;
+    if (_ayatsuri_bindable(s) == 0) { return s.error; }
+    if (h.rig.error != AYATSURI_ERR_NONE) { return AYATSURI_ERR_RIG; }
+    if (ayatsuri_skin_hairs(s) == 0) { return AYATSURI_ERR_NONE; }
+    var b: AyatsuriBuf;
+    memset(&b, 0, sizeof(AyatsuriBuf));
+    var bad = _ayatsuri_comb_all(s, &b);
+    if (bad == AYATSURI_ERR_NONE) { bad = _ayatsuri_take_hair(h, b.ptr, b.len); }
+    _ayatsuri_buf_drop(&b);
+    return bad;
+}

@@ -4,33 +4,15 @@
 #
 #     ponytail                                         # writes ponytail.glb and what is beside it (tests/written.cyr)
 #
-# The world of tawami goes along with the trunk (tawami_carry), and as its origin is that of the figure, everything in
-# it is where it is in the model at rest: trunk, head and arms stay there. The head turns about the axis of its own
-# capsule, so that stays as well, and the first link of the rope goes along with it.
+# Its world goes along with the trunk (src/stage.cyr), and the first link of the rope goes along with the head.
 
-include "build/ayatsuri-rig.cyr"
-include "build/tell.cyr"
-
-# A place at `out`.
-fn put(out: *f64, x: f64, y: f64, z: f64) {
-    out[0] = x;
-    out[1] = y;
-    out[2] = z;
-    return 0;
-}
-
-include "build/figure.cyr"
-include "build/written.cyr"
+include "src/stage.cyr"
 
 const LINKS = 8;
 const LINK = 0.05;                                   # metres
 const ROUND = 0.018;                                 # half as thick as the tail is at most
 const APART = 0.020;                                 # how far its middle stays away from the figure
-const FRAMES = 240;                                  # of each movement: four seconds
 const TAIL = 16;                                     # the tail's first bone, after the figure's 15
-
-# What goes on. down: how the arms hang, as four numbers of a pose for each bone that is turned for good.
-struct Scene { r: *AyatsuriRig; s: *AyatsuriSkin; m: *KatachiMesh; w: *TawamiWorld; p: *AyatsuriPose; tail; first; }
 
 # What was measured. deep: the deepest that the skin of the tail was in the figure, by this program; into: the deepest
 # that the rope came too near to a body, by tawami. off: how far a bone was from its point of the rope. near: the
@@ -92,82 +74,6 @@ fn bind_tail(c: *Scene) {
     return 0;
 }
 
-# The two ends of bone `id` of the figure, 1 to 15, as the pose has them: 3 f64 each. How thick the body is around it.
-fn limb_now(c: *Scene, id, a: *f64, b: *f64): f64 {
-    var from = id - 1;
-    var side: f64 = 1.0;
-    if (id > 9) {
-        from = id - 7;
-        side = -1.0;
-    }
-    var l: *f64 = _ayatsuri_f64s(&figure_bones + 56 * from);
-    ayatsuri_follow(c.p, id, side * l[0], l[1], l[2], a);
-    ayatsuri_follow(c.p, id, side * l[3], l[4], l[5], b);
-    return l[6];
-}
-
-# Everything that hangs on the trunk becomes a body of tawami, where it is while the arms hang. The legs are far away.
-fn bodies(c: *Scene) {
-    for (var id = 1; id <= 15; id = id + 1) {
-        if ((id >= THIGH && id <= FOOT) || id >= THIGH + 6) { continue; }
-        var a: f64[3];
-        var b: f64[3];
-        var round: f64 = limb_now(c, id, &a, &b);
-        tawami_capsule(c.w, &a, &b, round, 0.3);
-    }
-    return 0;
-}
-
-# A way from 0 to 1 between the times a and b, which begins and ends slowly.
-fn soft(t: f64, a: f64, b: f64): f64 {
-    var x: f64 = (t - a) / (b - a);
-    if (x < 0.0) { return 0.0; }
-    if (x > 1.0) { return 1.0; }
-    return x * x * (3.0 - 2.0 * x);
-}
-
-# The figure without its tail at the time t of a movement: 0 looks around, 1 walks off. How far its head is turned.
-fn figure_at(c: *Scene, which, t: f64): f64 {
-    var p = c.p;
-    ayatsuri_rest(p);
-    ayatsuri_turn(p, UPPER_ARM, AYATSURI_Z, -76.0);
-    ayatsuri_turn(p, UPPER_ARM + 6, AYATSURI_Z, 76.0);
-    if (which == 0) {
-        var look: f64 = 70.0 * (soft(t, 0.5, 1.0) - 2.0 * soft(t, 1.6, 2.3) + soft(t, 2.8, 3.2));
-        ayatsuri_turn(p, HEAD, AYATSURI_Y, look);
-        return look;
-    }
-    # It speeds up to 1.4 m/s within a second, with two steps a second, each of which lifts the trunk and lets it lean.
-    var way: f64 = 1.4 * (t - 0.5);
-    if (t < 1.0) { way = 0.7 * t * t; }
-    var on: f64 = soft(t, 0.0, 1.0);
-    var step, other = ganita_f64_sincos_cr(6.283185307179586 * t);
-    ayatsuri_move(p, SPINE, 0.02 * on * step, 0.025 * on * (step * step - 0.5), way);
-    ayatsuri_turn(p, SPINE, AYATSURI_Y, 6.0 * on * step);
-    ayatsuri_turn(p, SPINE, AYATSURI_X, 3.0 * on);
-    ayatsuri_turn(p, THIGH, AYATSURI_X, -24.0 * on * step);
-    ayatsuri_turn(p, THIGH + 6, AYATSURI_X, 24.0 * on * step);
-    var back: f64 = 65.0 * (soft(t, 1.8, 2.3) - soft(t, 2.9, 3.4));
-    ayatsuri_turn(p, HEAD, AYATSURI_Y, back);
-    return back;
-}
-
-# Where the trunk is: its way and its turn, as tawami_carry takes them, and its matrix at `m`.
-fn trunk(c: *Scene, m: *f64, at: *f64, turn: *f64) {
-    var x: f64[3];
-    var y: f64[3];
-    var z: f64[3];
-    ayatsuri_matrix(c.p, CHEST, m);
-    for (var k = 0; k < 3; k = k + 1) {
-        at[k] = m[4 * k + 3];
-        x[k] = m[4 * k];
-        y[k] = m[4 * k + 1];
-        z[k] = m[4 * k + 2];
-    }
-    _ayatsuri_turn_to(&x, &y, &z, turn);
-    return _ayatsuri_unit4(turn);
-}
-
 # Where the first two points of the rope are in tawami's world, with the head turned: the second at `out` + 3.
 fn led(degrees: f64, out: *f64) {
     var sine, cosine = ganita_f64_sincos_cr(degrees * 0.017453292519943295);
@@ -177,23 +83,6 @@ fn led(degrees: f64, out: *f64) {
         put(out + 3 * i, cosine * x[0] + sine * x[2], x[1], cosine * x[2] - sine * x[0]);
     }
     return 0;
-}
-
-# How far the place p is from the line from a to b.
-fn from_line(p: *f64, a: *f64, b: *f64): f64 {
-    var t: f64 = 0.0;
-    var long: f64 = 0.0;
-    var far: f64 = 0.0;
-    for (var k = 0; k < 3; k = k + 1) {
-        t = t + (p[k] - a[k]) * (b[k] - a[k]);
-        long = long + (b[k] - a[k]) * (b[k] - a[k]);
-    }
-    t = f64_max(f64_min(t / long, 1.0), 0.0);
-    for (var k = 0; k < 3; k = k + 1) {
-        var x: f64 = p[k] - a[k] - t * (b[k] - a[k]);
-        far = far + x * x;
-    }
-    return f64_sqrt(far);
 }
 
 # Lays the tail along the rope, and measures: the rope against tawami's bodies, each corner of the tail's skin against
@@ -294,14 +183,6 @@ fn play(c: *Scene, which, name: cstring, f: *Found, tips: *f64): i64 {
     }
     tawami_drop(c.w);
     return bad;
-}
-
-# By how many metres two places are apart.
-fn apart(a: *f64, b: *f64): f64 {
-    var x: f64 = a[0] - b[0];
-    var y: f64 = a[1] - b[1];
-    var z: f64 = a[2] - b[2];
-    return f64_sqrt(x * x + y * y + z * z);
 }
 
 # What one movement has to be: it can be done, nothing is in the figure by either count, and bones are at their points.

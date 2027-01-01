@@ -35,7 +35,7 @@ modules = ["dist/soorat.cyr"]
 
 [deps.ayatsuri]
 git = "https://github.com/MacCracken/ayatsuri.git"
-tag = "0.6.0"
+tag = "0.7.0"
 modules = ["dist/ayatsuri.cyr"]
 ```
 
@@ -68,7 +68,7 @@ modules = ["dist/sharira-f64.cyr"]
 
 [deps.ayatsuri]
 git = "https://github.com/MacCracken/ayatsuri.git"
-tag = "0.6.0"
+tag = "0.7.0"
 modules = ["dist/ayatsuri-rig.cyr"]
 ```
 
@@ -76,8 +76,8 @@ modules = ["dist/ayatsuri-rig.cyr"]
 
 - `src/` — the library. `src/lib.cyr` names the modules of the first bundle in the order of `[lib]` in `cyrius.cyml`, and `src/rig.cyr` those of the second in the order of `[lib.rig]`; the gate checks that they agree
 - `programs/smoke.cyr` — proves that the library compiles from end to end
-- `tests/` — the suites (`*.tcyr`), fuzzers (`*.fcyr`) and benchmarks (`*.bcyr`). `tests/tell.cyr` has what they share: `told(what, x)` prints a measured number, and the gate compares those between the targets. `tests/model.cyr` has the models for the second bundle, `tests/figure.cyr` the figure for soft skin, `tests/broken.cyr` a rig with each mistake that `check` names, and `tests/files.cyr` writes those that the gate compares, validates and judges, with what each has to say beside it (`tests/written.cyr`). `tests/state.cyr` has all that a rig says as bytes, and random changes to it, and `tests/lists.cyr` writes what a window saves. `tests/loaded.cyr` makes files at random, as soorat's loader hands them out. `tests/soorat/` has the reader with soorat, a program with a manifest of its own, and so are `tests/kiran/`, a small game with kiran's released bundles and what it takes to draw it, and `tests/others/`, where the sample person wears a cape of tawami's and runs into a ball of impetus's. `tests/hair/` has a figure with a ponytail that tawami swings
-- `tests/reference/` — the second calculations, in Python, and the tables of expected values that they write. `warm.py` works out again what `tests/warmth.cyr` writes, and `steps.py` looks whether the feet of the sample horse stand still in its file, and `play.py` plays the person of `tests/play.cyr` a second time
+- `tests/` — the suites (`*.tcyr`), fuzzers (`*.fcyr`) and benchmarks (`*.bcyr`). `tests/tell.cyr` has what they share: `told(what, x)` prints a measured number, and the gate compares those between the targets. `tests/model.cyr` has the models for the second bundle, `tests/figure.cyr` the figure for soft skin, `tests/broken.cyr` a rig with each mistake that `check` names, and `tests/files.cyr` writes those that the gate compares, validates and judges, with what each has to say beside it (`tests/written.cyr`). `tests/state.cyr` has all that a rig says as bytes, and random changes to it, and `tests/lists.cyr` writes what a window saves. `tests/loaded.cyr` makes files at random, as soorat's loader hands them out. `tests/soorat/` has the reader with soorat, a program with a manifest of its own, and so are `tests/kiran/`, a small game with kiran's released bundles and what it takes to draw it, and `tests/others/`, where the sample person wears a cape of tawami's and runs into a ball of impetus's. `tests/hair/` has a figure with a ponytail and one with loose hair, which tawami swings
+- `tests/reference/` — the second calculations, in Python, and the tables of expected values that they write. `warm.py` works out again what `tests/warmth.cyr` writes, and `steps.py` looks whether the feet of the sample horse stand still in its file, `play.py` plays the person of `tests/play.cyr` a second time, and `hair.py` combs the loose hair of `tests/hair/` once more
 - `docs/examples/` — programs that use the bundle, each with the output it must print
 - `scripts/probes/` — the [programs that answered M0's questions](../../scripts/probes/README.md). They have a manifest of their own and are no part of the library
 - `dist/ayatsuri.cyr` — the library for games in one file, and `dist/ayatsuri-rig.cyr`, all of it and what is needed for making ([ADR 0004](../adr/0004-two-bundles.md)). `cyrius distlib --all --features rig` makes both

@@ -2,7 +2,7 @@
 
 **ayatsuri** (操り, Japanese: working a puppet by its strings) is a [Cyrius](https://github.com/MacCracken/cyrius) library that gives a model bones, bends its surface with them, and makes, mixes and exports its movements.
 
-> **Status: 0.6.0.** A rig with movements, bound to a [katachi](https://github.com/MacCracken/katachi) model part by part or [by its shape](docs/guides/soft-skin.md), as pictures, as a glTF file with bones, and for playing in a game. Hands [reach and feet step](docs/guides/steps.md), and movements [fade, go in step and lie over each other](docs/guides/mixing.md). A [window](docs/guides/in-a-window.md) can change all of it, take that back, and save it. Figures from [glTF files](docs/guides/figures-from-files.md) play the same way, in games of [kiran's](docs/guides/in-kiran.md) too, and [clothes lie on them](docs/guides/clothes-and-hits.md). What comes next is in the [roadmap](docs/development/roadmap.md).
+> **Status: 0.7.0.** A rig with movements, bound to a [katachi](https://github.com/MacCracken/katachi) model part by part or [by its shape](docs/guides/soft-skin.md), as pictures, as a glTF file with bones, and for playing in a game. Hands [reach and feet step](docs/guides/steps.md), and movements [fade, go in step and lie over each other](docs/guides/mixing.md). A [window](docs/guides/in-a-window.md) can change all of it, take that back, and save it. Figures from [glTF files](docs/guides/figures-from-files.md) play the same way, in games of [kiran's](docs/guides/in-kiran.md) too, and [clothes lie on them](docs/guides/clothes-and-hits.md). They can have [hair](docs/guides/hair.md): a ponytail of bones, or loose strands that are combed by a few locks. What comes next is in the [roadmap](docs/development/roadmap.md).
 > Until 1.0.0 names may change.
 
 ![Five blocky figures in a row, standing on the right and ducked on the left](docs/images/riders.png)
@@ -21,7 +21,7 @@ modules = ["dist/soorat.cyr"]
 
 [deps.ayatsuri]
 git = "https://github.com/MacCracken/ayatsuri.git"
-tag = "0.6.0"
+tag = "0.7.0"
 modules = ["dist/ayatsuri.cyr"]
 ```
 
@@ -150,9 +150,9 @@ The gate checks all four every time. In Blender 5.3 a movement plays as it was w
 |---|---|
 | Bodies: joints and their limits, muscles, reaching, steps | [sharira](https://github.com/MacCracken/sharira) |
 | The shape, and what it looks like | [katachi](https://github.com/MacCracken/katachi), [hada](https://github.com/MacCracken/hada) |
-| **Rigs, weights, movements as programs, mixing, bones and movements in glTF** | **ayatsuri** |
+| **Rigs, weights, movements as programs, mixing, bones and movements in glTF, where hair grows and how it is combed** | **ayatsuri** |
 | Playing keys, matrices, drawing | [soorat](https://github.com/MacCracken/soorat) |
-| Cloth and soft solids | [tawami](https://github.com/MacCracken/tawami) |
+| Cloth, soft solids, and how hair moves | [tawami](https://github.com/MacCracken/tawami) |
 | Falling limp, hits | [impetus](https://github.com/MacCracken/impetus) |
 | Which movement a character makes, and when | the game, [kiran](https://github.com/MacCracken/kiran) |
 

@@ -29,6 +29,7 @@ modules = [
     "src/capsule.cyr",
     "src/root.cyr",
     "src/along.cyr",
+    "src/tress.cyr",
 ]
 
 # The second bundle, for making (ADR 0004): all of the first, and which bones a surface follows. A program takes the one
@@ -50,12 +51,14 @@ modules = [
     "src/capsule.cyr",
     "src/root.cyr",
     "src/along.cyr",
+    "src/tress.cyr",
     "src/bind.cyr",
     "src/warm.cyr",
     "src/soft.cyr",
     "src/bend.cyr",
     "src/check.cyr",
     "src/hair.cyr",
+    "src/comb.cyr",
     "src/reach.cyr",
     "src/hold.cyr",
     "src/step.cyr",

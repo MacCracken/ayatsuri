@@ -1,0 +1,71 @@
+# hair.cyr — a game takes a figure with combed hair from its file: soorat loads the model, as if there were no hair, and
+# ayatsuri reads that from the same bytes. In both movements its roots have to be where the program that made the file
+# says (tests/hair/src/loose.cyr).
+#
+#     hair loose.glb loose.roots
+
+include "build/ayatsuri.cyr"
+include "build/tell.cyr"
+include "src/figure.cyr"
+
+# Runs it.
+fn main(): i64 {
+    alloc_init();
+    args_init();
+    if (argc() < 3) { return wrong("hair <file> <its roots>"); }
+    var len = 0;
+    var size = 0;
+    var bytes = file_read_whole_max(argv(1), 268435456, &len);
+    var told_by = file_read_whole_max(argv(2), 268435456, &size);
+    if (bytes <= 0 || told_by <= 0) { return wrong("a file can't be read"); }
+    var model: *SrGltfModel = _sr_model(alloc(sizeof(SrGltfModel)));
+    if (sr_load_gltf_model(bytes, len, default_alloc(), model) != 0) { return wrong(sr_gltf_last_error()); }
+    var r: AyatsuriRig;
+    var p: AyatsuriPose;
+    var h: AyatsuriHair;
+    test_group("combed hair in a game");
+    var bad = ayatsuri_from_soorat(&r, model.skeletons, load64(model.above), model.clips, model.clip_count);
+    assert_eq(bad, 0, "a figure");
+    assert_eq(ayatsuri_hair_read(&h, &r, bytes, len), 0, "and its hair");
+    assert_eq(ayatsuri_hairs(&h), 1, "one head of it");
+    var t: *AyatsuriTress = ayatsuri_hair_at(&h, 1);
+    if (t == 0) { return 1; }
+    var n = 2 + 7 * t.strands;
+    var moments = size / (8 * n);
+    assert(t.strands == 300 && t.links == 16, "with 300 strands of 16 links");
+    assert(moments == 18 && size == 8 * n * moments, "and where it is at 18 moments");
+    var off: f64 = 0.0;
+    var turn: f64 = 0.0;
+    var moved: f64 = 0.0;
+    bad = bad + ayatsuri_pose(&p, &r);
+    var out: *f64 = _ayatsuri_f64s(alloc(56 * t.strands));
+    var places: *f64 = _ayatsuri_f64s(t.places);
+    for (var i = 0; i < moments; i = i + 1) {
+        var due: *f64 = _ayatsuri_f64s(told_by + 8 * n * i);
+        bad = bad + ayatsuri_at(ayatsuri_clip_at(&r, f64_to(due[0])), due[1], &p);
+        bad = bad + ayatsuri_hair_roots_at(&h, 1, &p, 0, out);
+        for (var k = 0; k < t.strands; k = k + 1) {
+            var a: *f64 = out + 7 * k;
+            var b: *f64 = due + 2 + 7 * k;
+            var same: f64 = 0.0;
+            for (var j = 0; j < 3; j = j + 1) {
+                off = worse(off, a[j] - b[j]);
+                moved = worse(moved, a[j] - places[3 * k * (t.links + 1) + j]);
+            }
+            for (var j = 3; j < 7; j = j + 1) { same = same + a[j] * b[j]; }
+            turn = worse(turn, 1.0 - f64_abs(same));
+        }
+    }
+    told("its roots are beside where the model has them by, in metres", off);
+    told("and turned otherwise by, as 1 - cos of half the angle", turn);
+    assert_eq(bad, 0, "all of it can be done");
+    assert(off < 0.000001 && turn < 0.000000000001, "every root is where the model has it");
+    assert(moved > 1.0, "on a figure that has walked off");
+    ayatsuri_hair_drop(&h);
+    ayatsuri_pose_drop(&p);
+    ayatsuri_drop(&r);
+    return assert_summary() > 0;
+}
+
+var r = main();
+sys_exit_group(r);

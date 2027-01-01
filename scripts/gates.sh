@@ -23,7 +23,7 @@
 #              that move, beside this repository, until a release has them
 #
 # The parts of all sections run at the same time. `files` is what the library writes: the models of tests/files.cyr and
-# of docs/examples/models, and a figure with a ponytail that tawami swings (tests/hair), with Khronos's validator, soorat,
+# of docs/examples/models, and two figures with hair that tawami moves (tests/hair), with Khronos's validator, soorat,
 # and readers that know only the specification. `probes` find again what M0 found (scripts/probes/run.sh), and `kiran` is
 # a small game with kiran's released bundles (tests/kiran). It needs qemu-aarch64 and wine for the other targets, python3
 # with numpy for the second calculations, and Khronos's gltf_validator, on the PATH or in $GLTF_VALIDATOR. At home what
@@ -211,7 +211,7 @@ samples() {
     person "$dir" "$how" "$@" || return 1
     window "$dir" "$how" "$@" || return 1
     lists "$dir" "$how" "$@" || return 1
-    ponytail "$dir" "$how" "$@" || return 1
+    hair "$dir" "$how" "$@" || return 1
     mkdir -p "$dir/play"
     # shellcheck disable=SC2086 # nothing, or a command
     (cd "$dir/play" && $how "../../$(basename "$dir").play.exe") > "$dir.said" 2>&1 || { cat "$dir.said"; echo "the person who walks"; return 1; }
@@ -272,16 +272,37 @@ window() {
     local ORDERS=("")
     sample "$1" "$2" window "${@:3}"
 }
-# The figure whose ponytail a rope of tawami swings. What it measures is compared as well.
-ponytail() { # ponytail <dir> <how to run> [flags...]
-    local dir=$1 how=$2
+# The two figures with hair that tawami moves: one with a ponytail, and one whose loose hair is combed by a list. What
+# they measure is compared as well. A game reads the second one's file.
+hair() { # hair <dir> <how to run> [flags...]
+    local dir=$1 how=$2 one
     shift 2
-    mkdir -p "$dir/ponytail"
-    OUT="$PWD/$dir.ponytail.exe" tests/hair/build.sh ponytail --dce "$@" > "$dir.ponytail.log" 2>&1 || { tail -5 "$dir.ponytail.log"; return 1; }
-    ! grep 'warning:' "$dir.ponytail.log" || return 1
-    # shellcheck disable=SC2086 # nothing, or a command
-    (cd "$dir/ponytail" && $how "../../$(basename "$dir").ponytail.exe") 2> /dev/null | tr -d '\r' > "$dir/ponytail/said"
-    grep -q 'passed, 0 failed (' "$dir/ponytail/said" || { grep -E 'FAIL|passed' "$dir/ponytail/said"; echo "the ponytail"; return 1; }
+    hairy() { # hairy <folder> <program> <log> <its words...>: it runs, and has nothing to say against itself
+        local at=$1 exe=$2 log=$3
+        shift 3
+        # shellcheck disable=SC2086 # nothing, or a command
+        (cd "$dir/$at" && $how "../../$(basename "$dir").$exe.exe" "$@") 2> /dev/null | tr -d '\r' > "$dir/$at/$log"
+        grep -q 'passed, 0 failed (' "$dir/$at/$log" || { grep -E 'FAIL|passed' "$dir/$at/$log"; echo "$exe $*"; return 1; }
+    }
+    for one in ponytail loose; do
+        mkdir -p "$dir/$one"
+        OUT="$PWD/$dir.$one.exe" tests/hair/build.sh "$one" --dce "$@" > "$dir.$one.log" 2>&1 || { tail -5 "$dir.$one.log"; return 1; }
+        ! grep 'warning:' "$dir.$one.log" || return 1
+        hairy "$one" "$one" said || return 1
+    done
+    OUT="$PWD/$dir.hair.exe" tests/others/build.sh hair --dce "$@" > "$dir.hair.log" 2>&1 || { tail -5 "$dir.hair.log"; return 1; }
+    ! grep 'warning:' "$dir.hair.log" || return 1
+    hairy loose hair game loose.glb loose.roots
+}
+# The loose hair swings while its figure looks around, and while it walks: on this machine only, as it takes a while.
+swings() { # swings <dir>
+    local one
+    for one in look walk; do (cd "$1/loose" && "../../$(basename "$1").loose.exe" $one > "../../$one.said" 2>&1) & done
+    wait
+    for one in look walk; do
+        grep -q 'passed, 0 failed (' "$1/../$one.said" || { grep -E 'FAIL|passed' "$1/../$one.said"; echo "loose hair: $one"; return 1; }
+    done
+    echo "300 loose strands swing through two movements, and none is in the figure"
 }
 # What a window saves: a list of random changes as CYML, as TOML and as a program. The first two are read again here.
 lists() { # lists <dir> <how to run> [flags...]
@@ -352,12 +373,14 @@ part_files-windows() {
     echo "$(wc -l < "$SAME/pe.sums") files of the sample models"
 }
 part_files() {
-    local validator=${GLTF_VALIDATOR:-$(command -v gltf_validator || true)} t
+    local validator=${GLTF_VALIDATOR:-$(command -v gltf_validator || true)} t known
     samples elf "" || bad "the sample models"
     echo "$(find "$OUT/files/elf" -maxdepth 1 -name '*.txt' | wc -l) models with bones"
     commands_right "$OUT/files/elf" || bad "the commands of a model"
     python3 tests/reference/judge.py "$OUT/files/elf" 2> "$OUT/files/judge.log" || bad "what the files say"
-    python3 tests/reference/judge.py "$OUT/files/elf/ponytail" 2>> "$OUT/files/judge.log" || bad "what the file with the ponytail says"
+    for t in ponytail loose; do python3 tests/reference/judge.py "$OUT/files/elf/$t" 2>> "$OUT/files/judge.log" || bad "what the file $t says"; done
+    python3 tests/reference/hair.py "$OUT/files/elf/loose/loose" 2> "$OUT/files/hair.log" || { cat "$OUT/files/hair.log"; bad "the hair, combed a second time"; }
+    swings "$OUT/files/elf" || bad "loose hair"
     OPENBLAS_NUM_THREADS=${OPENBLAS_NUM_THREADS:-4} python3 tests/reference/warm.py "$OUT/files/elf" 2> "$OUT/files/warm.log" \
         || { cat "$OUT/files/warm.log"; bad "the weights from the shape"; }
     python3 tests/reference/steps.py "$OUT/files/elf/horse/horse.glb" 2> "$OUT/files/steps.log" || { cat "$OUT/files/steps.log"; bad "the feet of the horse"; }
@@ -367,13 +390,17 @@ part_files() {
         || { tail -5 "$OUT/files/read.log"; bad "building the reader with soorat"; }
     ! grep 'warning:' "$OUT/files/read.log" || bad "warnings in the reader with soorat"
     (cd "$OUT/files/elf" && for t in *.txt; do echo "${t%.txt}"; done | xargs ../../../../tests/soorat/build/read) || bad "what soorat reads"
-    (cd "$OUT/files/elf/ponytail" && ../../../../../tests/soorat/build/read ponytail) || bad "what soorat reads of the ponytail"
+    for t in ponytail loose; do (cd "$OUT/files/elf/$t" && ../../../../../tests/soorat/build/read "$t") || bad "what soorat reads of $t"; done
     if [ -z "$validator" ]; then skip gltf_validator; return; fi
-    for t in "$OUT"/files/elf/*.glb "$OUT"/files/elf/ponytail/*.glb "$OUT"/files/elf/cart/*.glb "$OUT"/files/elf/cart/film/*.glb "$OUT"/files/elf/arm/*.glb "$OUT"/files/elf/horse/*.glb "$OUT"/files/elf/play/*.glb "$OUT"/files/elf/person/*.glb "$OUT"/files/elf/window/*.glb; do
+    for t in "$OUT"/files/elf/*.glb "$OUT"/files/elf/ponytail/*.glb "$OUT"/files/elf/loose/*.glb "$OUT"/files/elf/cart/*.glb "$OUT"/files/elf/cart/film/*.glb "$OUT"/files/elf/arm/*.glb "$OUT"/files/elf/horse/*.glb "$OUT"/files/elf/play/*.glb "$OUT"/files/elf/person/*.glb "$OUT"/files/elf/window/*.glb; do
         "$validator" -o "$t" > "$t.json" 2> /dev/null || bad "Khronos's validator on $t"
-        grep -q '"numErrors": 0' "$t.json" && grep -q '"numWarnings": 0' "$t.json" || bad "Khronos's validator on $t"
+        # A chunk that it doesn't know is the hair, for which glTF has no words (src/tress.cyr).
+        known=0
+        [ "${t%/loose/*}" = "$t" ] || [ "${t%.plain.glb}" != "$t" ] || known=1
+        [ "$(grep -c GLB_UNKNOWN_CHUNK_TYPE "$t.json")" -eq $known ] || bad "the chunk with hair in $t"
+        grep -q '"numErrors": 0' "$t.json" && grep -q "\"numWarnings\": $known," "$t.json" || bad "Khronos's validator on $t"
     done
-    echo "Khronos's validator: no errors, no warnings"
+    echo "Khronos's validator: no errors, and no warnings but for the chunk with hair"
 }
 # ── in kiran ────────────────────────────────────────────────────────────────────────────────────────────────────────
 

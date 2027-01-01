@@ -148,7 +148,7 @@ Each ends with its tests on x86_64, aarch64 and Windows, `cyrius audit`, benchma
 | **M8 Hair on a figure** (added 2026-12-30, by the maintainer) | roots that stay on the skin; a ponytail as a chain of bones that a rope of tawami leads; loose hair, combed by a list of steps | a figure with a ponytail and one with loose hair turn their heads and walk, and no hair is in the body ([roadmap](roadmap.md#070--hair-on-a-figure)) |
 | 0.9.0, 1.0.0 | hardening and stable, as in katachi's roadmap | two users: mine-cart, and kiran or the frontend |
 
-**Releases:** 0.1.0 M1 and M2, 0.2.0 M3, 0.3.0 M4, 0.4.0 M5, 0.5.0 M6, 0.6.0 M7. The [roadmap](roadmap.md) cuts them into phases, 0.1.0 among them.
+**Releases:** 0.1.0 M1 and M2, 0.2.0 M3, 0.3.0 M4, 0.4.0 M5, 0.5.0 M6, 0.6.0 M7, 0.7.0 M8. The [roadmap](roadmap.md) cuts them into phases, 0.1.0 among them.
 
 ### Probes for M0
 
@@ -196,8 +196,20 @@ Nothing has been filed. Each is checked against the target's issues first.
 | R14 | soorat | **The names of a skeleton's joints**: `SrSkeleton` has none, so bones of a file are "joint 7" here. Filed on 2026-12-31 in soorat as `docs/development/issues/2026-12-31-the-names-of-bones.md` | nothing: a game gives names itself (`ayatsuri_bone_rename`) |
 | R15 | kiran | **The bundle `kiran-movement`**, and one question of its stage. What exactly is [below](#r15-in-full) | 7.1 in a released game. Tried here with kiran 2.0.0 |
 | R16 | soorat | **Matrices in time for bones that turn about one axis.** A bone beside the middle that turns about X takes 34 µs in place of 2, and a person who walks 1.1 ms in each frame. Filed on 2026-12-31 in soorat as `docs/development/issues/2026-12-31-bones-beside-the-middle-take-20-times-as-long.md` | nothing: the numbers are right. A game with ten such figures feels it |
+| R17 | kiran | **Hair on figures**: a component that reads the hair of a model, moves it with tawami and draws it with soorat. What exactly is [below](#r17-in-full) | loose hair (8.3) in a game of kiran's. A ponytail (8.2) needs nothing |
 
 Until R4, movements were checked as rows of plain models in `katachi-view`, which needs nothing new.
+
+### R17 in full
+
+**Hair on figures in kiran**, as a component beside `KiranModel`. Everything that it takes is there, and was tried with the releases of today, apart from drawing it in kiran:
+
+1. **Where it comes from.** `ayatsuri_hair_read(&h, &rig, bytes, len)` with the bytes of the same `.glb` (`AyatsuriHair`, [files](../guides/files.md)). Call it where `kiran_movement` makes the rig of a model for the first time, as it has both. The strands are the same for all figures of one model. `tests/others/src/hair.cyr` does it with soorat 2.4.1.
+2. **What moves it.** A world of tawami for each figure that is near: `tawami_hair(&w, t.places, t.strands, t.links, &fibre, 0.006)` and the figure's capsules as bodies (`kiran_movement_capsules`). In each frame, after the pose: `ayatsuri_hair_roots_at(&h, i, &pose, 0, roots)`, `tawami_hair_lead_each`, `tawami_carry` with the way and the turn of the figure, and `tawami_frame`. In this way tawami 0.6.0 is enough for a figure whose trunk, arms and head keep their places to each other. With limbs that swing under the hair it takes bodies that can be led, which tawami has in its next release.
+3. **What draws it.** `tawami_hair_sow` once, `tawami_hair_drawn` in each frame, and soorat's `SrHairPipeline`, which takes those rows.
+4. **Far away**: fewer hairs for `tawami_hair_drawn`, whose first ones are spread as evenly as all. Or a figure with a ponytail, which is only bones, and plays with what kiran has now.
+
+What to decide in kiran: whether hair is a component that a scene names, or comes by itself with a model that has some; and how many figures have it at the same time. By tawami's own measurements 300 strands of 16 links take 4.7 ms a frame with one thread and 1.3 with eight, with ten small steps (its ADR 0037). Combing is done before: a game only reads.
 
 ### R15 in full
 
