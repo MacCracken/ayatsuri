@@ -14,8 +14,8 @@ this, and nothing here blocks it.
 | **0.3.0** | Movement by rules | M4 | released 2026-12-29 |
 | **0.4.0** | Mixing | M5 | released 2026-12-29 |
 | **0.5.0** | Ready for the frontend | M6, ayatsuri's half | released 2026-12-29 |
-| **0.6.0** | In the engine | M7 | done 2026-12-31 |
-| **0.7.0** | Hair on a figure | M8 | asked for on 2026-12-30; 8.1 and 8.2 wait for nothing |
+| **0.6.0** | In the engine | M7 | released 2026-12-31 |
+| **0.7.0** | Hair on a figure | M8 | begun 2026-12-31 |
 | **0.9.0** | Hardening | | |
 | **1.0.0** | Stable | | |
 
@@ -150,7 +150,7 @@ It waited for **W7**, kiran's port. kiran 2.0.0 is out since 2026-12-31, and the
 - [x] **7.3 What a figure is for others** (2026-12-31, [ADR 0031](../adr/0031-a-figure-is-capsules-for-others.md), [guide](../guides/clothes-and-hits.md)). A capsule for each bone, with its place, its turn, its speed and its spin in every tick: measured by the surface, whose vertices all lie in it, or told by hand. For tawami's phase 7.3 and for hits in impetus.
       A person walks and runs for 10.8 m in a cape of tawami's, and in 360 frames no thread and no face of it is in the figure, by tawami's own measure and by a second one. With capsules that don't go along it would be 8 mm deep. As bodies of impetus, led by speed and spin alone, they are where the figure is within 1e-17 m, and a ball in the way flies off.
   - tawami has bodies that move since its 0.7.0, which isn't released yet, so that was tried with its working copy (`scripts/gates.sh clothes`). It joins the gate with that release.
-- [x] **Release 0.6.0**, ready on 2026-12-31: the maintainer tags it
+- [x] **Release 0.6.0** (2026-12-31)
 
 ## 0.7.0 — Hair on a figure
 

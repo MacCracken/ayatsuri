@@ -7,7 +7,7 @@
 
 ## Version
 
-**0.6.0**, ready since 2026-12-31 and not tagged yet: the maintainer does that. The last release is 0.5.0, of 2026-12-29.
+**0.6.0**, released on 2026-12-31.
 
 ## Where it stands
 
@@ -28,7 +28,7 @@
 - **0.5.0, ready for the frontend, is released** ([guide](../guides/in-a-window.md)). It was tried from GitHub in two fresh projects, a game and a model, on all three targets. A window changes a rig by a list of steps, takes them back bit for bit, and saves them as CYML, as TOML or as a program ([ADR 0026](../adr/0026-programs-and-lists.md), [ADR 0027](../adr/0027-taking-back-is-putting-back.md)); handles move several bones and leave keys
   ([ADR 0028](../adr/0028-a-handle-leaves-keys.md)). There is no window yet: [a program](../examples/models/window.cyr) stands in for it. It is all in the second bundle, which needs `bayan` of the stdlib now.
 - **Decided on 2026-12-29**: what is written is a program, and what a window makes is a list of steps. That is hada's answer as well, and it goes for katachi's models, too (W5).
-- **0.6.0, in the engine, is ready**. kiran 2.0.0 is out since 2026-12-31, and the maintainer gave the word the same day. It was tried through a tag in a clone, in three fresh projects on all three targets: a game, a model, and a game of kiran's. From GitHub it wasn't tried yet.
+- **0.6.0, in the engine, is released**. kiran 2.0.0 is out since 2026-12-31, and the maintainer gave the word the same day. It was tried from GitHub in three fresh projects on all three targets: a game, a model, and a game of kiran's.
   - A rig with its movements from a file that soorat has loaded ([guide](../guides/figures-from-files.md), [ADR 0029](../adr/0029-a-rig-from-a-file-keeps-its-numbers.md)).
   - kiran's figures move through this library ([guide](../guides/in-kiran.md), [ADR 0030](../adr/0030-in-kiran-one-call-moves-all-figures.md)). The bundle for that is kiran's and is handed over: `tests/kiran/src/movement.cyr` and [R15](plan.md#r15-in-full). Until kiran has it, a game takes that file and the shim beside it.
   - On a graphics card, 0 of 10,000 pixels differ between what the card bends and what is bent here.
@@ -39,7 +39,6 @@
   - Hands and feet of a figure from a file don't reach for anything: that is in the second bundle, which refuses such a rig.
   - soorat takes about 1 ms for the matrices of a person who walks straight on, where ayatsuri takes 0.02 ms: a bone that turns about one axis, beside the middle, goes a long way there (R16). It costs a game with ten such figures 10 ms a frame, with kiran alone as well.
   - A cape on a walking figure was tried with tawami's working copy of 2026-12-31, as no release of it has bodies that move. When its 0.7.0 is out, `tests/others` takes that, and the part `clothes` joins the gate.
-  - CI needs kiran's tag 2.0.0 on GitHub for the part `kiran`.
 - **Decided on 2026-12-28**: katachi's writer carries the numbers of bones and weights ([ADR 0010](../adr/0010-katachi-carries-the-numbers.md)). It is in katachi since 0.1.1, and so in the 0.1.2 that the second bundle takes.
 - **Open, for the maintainer**: nothing.
 
@@ -69,7 +68,7 @@
 - an eighth fuzzer: 6,000 files, half of them spoiled, and capsules of any numbers; once 200,000
 - a seventh fuzzer: 60 windows with 9,600 changes and pulls while memory is refused at times, and 3,000 lists with bytes changed, cut and doubled; once forty times as many
 - **Of what the plan rests on**: four probes, on x86_64, aarch64 and Windows (wine), with the same findings and the same 11 files on all three; three second calculations in Python; Khronos's validator and soorat on the files with bones.
-- `bash scripts/gates.sh` runs all of it in about two minutes, most of which is qemu. In CI a missing target or tool is a failure, not a skipped part. CI passes: for 0.5.0 on GitHub, in under three minutes, of which Windows takes the most. The release after it took 35 seconds
+- `bash scripts/gates.sh` runs all of it in about two minutes, most of which is qemu. In CI a missing target or tool is a failure, not a skipped part. CI passes: for 0.6.0 on GitHub, in under four minutes, with a real aarch64. The release after it took 39 seconds
 - **On a real aarch64**: until 2026-12-29 that target was qemu alone. Then the whole section `aarch64` ran on a Raspberry Pi with the toolchain for it: 1,117 checks, and all 150 numbers and 106 files as on x86_64, to the last bit. Since then CI has a machine of that kind
 
 ## Speed
