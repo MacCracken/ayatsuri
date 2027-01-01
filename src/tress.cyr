@@ -29,8 +29,9 @@
 const _AYATSURI_HAIR_CHUNK = 0x52494148;
 const _AYATSURI_HAIR_FORM = 1;
 
-# The bytes of a root in a file.
+# The bytes of a root in a file, and the least that a head of hair has: a name of one letter, and a strand of two links.
 const _AYATSURI_HAIR_ROOT = 104;
+const _AYATSURI_HAIR_LEAST = 160;
 
 # The most strands of a head, and the most links of a strand.
 const AYATSURI_MOST_STRANDS = 4096;
@@ -144,7 +145,8 @@ fn _ayatsuri_take_tress(t: *AyatsuriTress, r: *AyatsuriRig, p, n): i64 {
 fn _ayatsuri_take_hair(h: *AyatsuriHair, p, n): i64 {
     if (n < 8) { return AYATSURI_ERR_BLOCK; }
     var many = _ayatsuri_word_at(p, 1);
-    if (_ayatsuri_word_at(p, 0) != _AYATSURI_HAIR_FORM || many > n / 4) { return AYATSURI_ERR_BLOCK; }
+    if (_ayatsuri_word_at(p, 0) != _AYATSURI_HAIR_FORM) { return AYATSURI_ERR_BLOCK; }
+    if (many > (n - 8) / _AYATSURI_HAIR_LEAST) { return AYATSURI_ERR_BLOCK; }
     if (_ayatsuri_buf_add(_ayatsuri_hair_all(h), many, sizeof(AyatsuriTress)) == 0) { return AYATSURI_ERR_MEMORY; }
     var at = 8;
     var bad = AYATSURI_ERR_NONE;

@@ -361,6 +361,21 @@ fn kept() {
         ayatsuri_hair_drop(&h);
     }
     assert_eq(sound, 0, "a file that ends too early is refused");
+
+    # One that says it has more heads of hair than could lie in it, without an allocation for them.
+    var claims: u8[4020];
+    memset(&claims, 0, 4020);
+    store32(&claims, 0x46546C67);
+    store32(&claims + 4, 2);
+    store32(&claims + 8, 4020);
+    store32(&claims + 12, 4000);
+    store32(&claims + 16, _AYATSURI_HAIR_CHUNK);
+    store32(&claims + 20, 1);
+    store32(&claims + 24, 25);                       # 24 of the smallest would fit
+    fl_fail_after(0);
+    var claimed = ayatsuri_hair_read(&h, rig_of(&c), &claims, 4020);
+    fl_fail_after(-1);
+    assert_eq(claimed, AYATSURI_ERR_BLOCK, "nor does one ask for more memory than its hair can need");
     katachi_buf_drop(&out);
     bare(&c);
     return 0;
