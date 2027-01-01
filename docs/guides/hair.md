@@ -109,7 +109,7 @@ The two numbers say how far it is from the first corner, as parts of the edge to
 ## Good to know
 
 - 300 roots on a head take 0.06 ms, and eight bones along points 0.013 ms.
-- The bodies of tawami 0.6.0 stay where they are in their world. Let that world go along with the trunk (`tawami_carry`), as the ponytail does, and a head that only turns can stay as well. In later releases bodies can be led.
+- The bodies of tawami 0.6.0 stay where they are in their world. Let that world go along with the trunk (`tawami_carry`), as the ponytail does, and a head that only turns can stay as well. Since tawami 0.7.0 bodies can be led as well.
 - A beard is hair as well: say the faces of the chin, and draw its locks. Several heads of hair with names of their own fit into one file.
 - A wave takes four links or more. With fewer it gets flatter.
 - Blender drops the hair when it writes a file again. The list, or the program, has it.

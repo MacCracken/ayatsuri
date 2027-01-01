@@ -396,7 +396,7 @@ part_files() {
     python3 tests/reference/steps.py "$OUT/files/elf/horse/horse.glb" 2> "$OUT/files/steps.log" || { cat "$OUT/files/steps.log"; bad "the feet of the horse"; }
     python3 tests/reference/play.py "$OUT/files/elf/play" 2> "$OUT/files/play.log" || { cat "$OUT/files/play.log"; bad "the person who walks, played a second time"; }
     # soorat's loader is in a bundle that has its core in it as well, so its reader is a program with a manifest of its own.
-    (cd tests/soorat && { cyrius deps --verify || cyrius deps; } && cyrius build src/read.cyr build/read) > "$OUT/files/read.log" 2>&1 \
+    (cd tests/soorat && cyrius build src/read.cyr build/read) > "$OUT/files/read.log" 2>&1 \
         || { tail -5 "$OUT/files/read.log"; bad "building the reader with soorat"; }
     ! grep 'warning:' "$OUT/files/read.log" || bad "warnings in the reader with soorat"
     (cd "$OUT/files/elf" && for t in *.txt; do echo "${t%.txt}"; done | xargs ../../../../tests/soorat/build/read) || bad "what soorat reads"
@@ -610,11 +610,21 @@ if [ ${#PARTS[@]} -gt 0 ]; then
     if [[ " ${PARTS[*]} " == *" probes"* ]]; then    # once for all of them, which share its lib/
         (cd scripts/probes && cyrius deps) > "$OUT/resolve-probes.log" 2>&1 || { tail -5 "$OUT/resolve-probes.log"; exit 1; }
     fi
-    if [[ " ${PARTS[*]} " == *" kiran"* ]]; then     # and here as well
-        for p in kiran others; do
-            (cd "tests/$p" && { cyrius deps --verify || cyrius deps; }) > "$OUT/resolve-$p.log" 2>&1 || { tail -5 "$OUT/resolve-$p.log"; exit 1; }
+    # And the projects under tests/ that these parts build, one after the other, as they share a cache as well.
+    need() { # need <project> <parts...>: gets its libraries, when one of these parts runs
+        local project=$1 one
+        shift
+        for one in "$@"; do
+            [[ " ${PARTS[*]} " == *" $one"* ]] || continue
+            (cd "tests/$project" && { cyrius deps --verify || cyrius deps; }) > "$OUT/resolve-$project.log" 2>&1 \
+                || { tail -5 "$OUT/resolve-$project.log"; exit 1; }
+            return
         done
-    fi
+    }
+    need soorat files
+    need hair files guides
+    need others files kiran clothes guides
+    need kiran kiran guides
 fi
 PIDS=()
 for p in "${PARTS[@]}"; do

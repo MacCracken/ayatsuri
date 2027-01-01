@@ -40,7 +40,7 @@ ayatsuri_mark(walk, "right foot", 0.52);
 ayatsuri_lead(walk, 0.0, 0.0, 1.4, 0.0);                              # one cycle is 1.4 m ahead
 ```
 
-**The names of bones** are in the file, but soorat doesn't hand them out yet. Until then a bone is called after its place in the list `joints` of the file's skin, from 0: "joint 7". A viewer for glTF shows that list. Give the ones that the game needs a name:
+**The names of bones** are in the file, but the skeleton that soorat hands over has none. So a bone is called after its place in the list `joints` of the file's skin, from 0: "joint 7". A viewer for glTF shows that list, and since soorat 2.4.3 a program can look the names up in `model.nodes` by `model.joint_nodes`. Give the ones that the game needs a name:
 
 ```cyrius
 ayatsuri_bone_rename(&r, ayatsuri_find(&r, "joint 7"), "right arm");

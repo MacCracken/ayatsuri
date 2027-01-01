@@ -440,7 +440,7 @@ fn wrong() {
     return 0;
 }
 
-# Keys that come in any order, are taken away and moved lie as a plain list of their times has them, which is kept beside
+# Keys that come in any order, are taken away and moved lie as a plain list of their times has them. That is kept beside
 # the movement: for each of 2,000 moments whether there is a key, and what it says.
 fn any_order() {
     var r: AyatsuriRig;

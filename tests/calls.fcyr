@@ -311,7 +311,7 @@ fn senseless(): cstring {
     return 0;
 }
 
-# One model and sixty calls: 0, or 1 when something was wrong. Either all changes go by the list or none does, as nothing
+# One model and sixty calls: 0, or 1 when something was wrong. Either all changes go by the list or none does: nothing
 # else may change a rig while there is a list on it.
 fn round_of(): i64 {
     var by_list = below(2);

@@ -8,7 +8,8 @@ cd "$(dirname "$0")"
 name=$1
 shift
 mkdir -p build
-[ -f lib/kiran.cyr ] || cyrius deps
+mkdir -p ../../build
+(flock 9; [ -f lib/kiran.cyr ] || cyrius deps) 9> ../../build/deps.lock        # one project at a time: they share a cache
 for one in ../../dist/ayatsuri.cyr ../tell.cyr; do   # at once, as somebody else may be reading it
     cp "$one" "build/$$.part"
     mv "build/$$.part" "build/$(basename "$one")"

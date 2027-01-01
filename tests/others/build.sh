@@ -7,7 +7,8 @@ name=$1
 shift
 parts=(../../dist/ayatsuri.cyr ../tell.cyr)
 mkdir -p build
-(flock 9; [ -f lib/tawami.cyr ] || cyrius deps) 9> build/deps.lock      # one of several builds at a time
+mkdir -p ../../build
+(flock 9; [ -f lib/tawami.cyr ] || cyrius deps) 9> ../../build/deps.lock        # one project at a time: they share a cache
 for one in "${parts[@]}"; do                         # at once, as somebody else may be reading it
     cp "$one" "build/$$.part"
     mv "build/$$.part" "build/$(basename "$one")"

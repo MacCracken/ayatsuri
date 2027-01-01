@@ -162,8 +162,10 @@ fn alike() {
     return ayatsuri_drop(&r);
 }
 
-# What a model that isn't asked for anything declares and builds.
+# What a model declares that isn't asked for anything.
 fn nothing_declared(p: *KatachiParams): i64 { return 0; }
+
+# And what it builds.
 fn nothing_built(m, r, s, p): i64 { return 0; }
 
 # Files, and a command line without a word.

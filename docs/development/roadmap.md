@@ -16,7 +16,7 @@ this, and nothing here blocks it.
 | **0.5.0** | Ready for the frontend | M6, ayatsuri's half | released 2026-12-29 |
 | **0.6.0** | In the engine | M7 | released 2026-12-31 |
 | **0.7.0** | Hair on a figure | M8 | released 2026-12-31 |
-| **0.8.0** | Hardening | | begun 2026-12-31 |
+| **0.8.0** | Hardening | | cut 2026-12-31 |
 | **0.9.0** | The freeze: names and calls are settled | | |
 | **1.0.0** | Stable | | |
 
@@ -175,17 +175,14 @@ Left out on purpose: fur all over a body, hair that is cut or combed while a gam
 
 The maintainer's word of 2026-12-31: first everything that is there is made sound, and then its names are frozen. No name and no call changes here.
 
-- [ ] **8.4 The hardening pass** (P(-1)): cleanliness, tests, benchmarks before and after, dead code. Every request that was worked around is gone or still has its reason.
-  - *Done when* its report is in `docs/audit/`, and nothing in it is open.
-- [ ] **8.5 Security audit** in `docs/audit/`: rigs, weights, movements and hair from a program that got them from a stranger; sizes that overflow; numbers that are none.
-  - *Done when* fuzzers under poisoned memory cover every call that takes an array or a file, and no finding is open.
-- [ ] **8.6 Documents**: every public function, and the guides read against the code.
-  - *Done when* every example in them is compiled and run by the gate.
-- [ ] **Release 0.8.0**
+- [x] **8.4 The hardening pass** (2026-12-31): [its report](../audit/2026-12-31-hardening.md). Five helpers fewer, the same bytes in every sample file, every public call run by a suite, and recording a movement four times as fast. Of the requests that were worked around one is answered (R14), and the others have their reasons.
+- [x] **8.5 Security audit** (2026-12-31): [its report](../audit/2026-12-31-security.md). Five findings, all of them repaired: memory and time that a stranger's file could ask for, and hair that nobody could read again. A tenth fuzzer makes every call that the others don't, and the gate demands that from now on.
+- [x] **8.6 Documents** (2026-12-31): all 57 examples of the README and the guides are compiled and run by the gate, word for word (`scripts/guides.py`, `tests/guides/`). Four of them were wrong.
+- [x] **Release 0.8.0** (2026-12-31)
 
 ## 0.9.0 — The freeze
 
-- [ ] **9.1 Names and shapes of the calls are settled.** Whatever is to change changes here, with a guide for rigs written before. What there is to decide is gathered during 0.8.0 and asked all at once.
+- [ ] **9.1 Names and shapes of the calls are settled.** Whatever is to change changes here, with a guide for rigs written before. What there is to decide was gathered during 0.8.0: [seven questions](freeze.md).
   - *Done when* the list of public calls is written down, and the gate fails when it changes.
 - [ ] **Release 0.9.0**, then only repairs.
 

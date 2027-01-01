@@ -148,7 +148,7 @@ Each ends with its tests on x86_64, aarch64 and Windows, `cyrius audit`, benchma
 | **M8 Hair on a figure** (added 2026-12-30, by the maintainer) | roots that stay on the skin; a ponytail as a chain of bones that a rope of tawami leads; loose hair, combed by a list of steps | a figure with a ponytail and one with loose hair turn their heads and walk, and no hair is in the body ([roadmap](roadmap.md#070--hair-on-a-figure)) |
 | 0.8.0, 0.9.0, 1.0.0 | hardening, the freeze of all names, and stable | two users: mine-cart, and kiran or the frontend |
 
-**Releases:** 0.1.0 M1 and M2, 0.2.0 M3, 0.3.0 M4, 0.4.0 M5, 0.5.0 M6, 0.6.0 M7, 0.7.0 M8. The [roadmap](roadmap.md) cuts them into phases, 0.1.0 among them.
+**Releases:** 0.1.0 M1 and M2, 0.2.0 M3, 0.3.0 M4, 0.4.0 M5, 0.5.0 M6, 0.6.0 M7, 0.7.0 M8. 0.8.0 is hardening, and 0.9.0 the freeze. The [roadmap](roadmap.md) cuts them into phases, 0.1.0 among them.
 
 ### Probes for M0
 
@@ -193,7 +193,7 @@ Nothing has been filed. Each is checked against the target's issues first.
 | R11 ✅ | soorat | **A read beyond the end** in its glTF loader: 16-bit and 8-bit indices were first read as 32-bit ones. Found on 2026-12-28 by katachi's fuzzer, repaired in soorat 2.1.1, released on 2026-12-29. The pin here is 2.1.0; the core that this library takes has no loader in it | — |
 | R12 | soorat | **The exact part of the way between two keys for cubic tracks, too.** Its even tracks take it exactly, and give the nearest f32. For CUBICSPLINE it is rounded to an f32 first, which makes a result up to 1 ulp of the largest key wrong (`_sr_cubic_bracket`) | nothing: 1 ulp is what was promised |
 | R13 ✅ | soorat | **Draw strands**: rows of points with a thickness, as ribbons that face the viewer, with the light of hair. tawami asked for the same (its S7). There since 2.3.0 (`SrHairPipeline`) | nothing here: a ponytail (8.2) is drawn as a figure is, and loose hair (8.3) is tested by its numbers |
-| R14 | soorat | **The names of a skeleton's joints**: `SrSkeleton` has none, so bones of a file are "joint 7" here. Filed on 2026-12-31 in soorat as `docs/development/issues/2026-12-31-the-names-of-bones.md` | nothing: a game gives names itself (`ayatsuri_bone_rename`) |
+| R14 ✅ | soorat | **The names of a skeleton's joints**: `SrSkeleton` has none, so bones of a file are "joint 7" here. There since 2.4.3, of 2026-12-31: `SrGltfModel.nodes` and `joint_nodes` | nothing: a game gives names itself (`ayatsuri_bone_rename`), and can take them from there. That it goes by itself is a [question for the freeze](freeze.md) |
 | R15 | kiran | **The bundle `kiran-movement`**, and one question of its stage. What exactly is [below](#r15-in-full) | 7.1 in a released game. Tried here with kiran 2.0.0 |
 | R16 | soorat | **Matrices in time for bones that turn about one axis.** A bone beside the middle that turns about X takes 34 µs in place of 2, and a person who walks 1.1 ms in each frame. Filed on 2026-12-31 in soorat as `docs/development/issues/2026-12-31-bones-beside-the-middle-take-20-times-as-long.md` | nothing: the numbers are right. A game with ten such figures feels it |
 | R17 | kiran | **Hair on figures**: a component that reads the hair of a model, moves it with tawami and draws it with soorat. What exactly is [below](#r17-in-full) | loose hair (8.3) in a game of kiran's. A ponytail (8.2) needs nothing |

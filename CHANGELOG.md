@@ -2,22 +2,25 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [0.8.0] - 2026-12-31
 
-Hardening: what is there is made sound. No name and no call has changed.
+Hardening: what is there is made sound ([report](docs/audit/2026-12-31-hardening.md), [security audit](docs/audit/2026-12-31-security.md)). No name and no call has changed.
 
 ### Changed
 - **A strand of hair follows its sixteen nearest locks**, not all of them. Hair with up to sixteen locks is the same, to the last bit. With more, strands move a little: a lock that is far away no longer pulls at all. The most hair that a list can ask for is combed in 3 s, which took minutes.
 - A head of hair has 1,024 locks at most (`AYATSURI_ERR_LOCKS`).
 
 ### Added
+- A tenth fuzzer, a suite for the calls that none made, and benchmarks for recorded movements.
+- A person in a cape walks and runs in every gate, with tawami 0.7.0. Until now that took a working copy of tawami.
 - The gate compiles and runs every example of the README and the guides, and demands that a fuzzer makes every public call.
 
 ### Fixed
 - Two examples that were refused when somebody copied them: a handle in the README that was never made, and a world of kiran without its navigation. Two others made the compiler warn.
 - A hair block that claims more heads than it can hold no longer takes memory for them: 1.3 GB for a file of 60 MB.
 - A list that names a face of hair again and again no longer takes memory for each time.
-- Keys of a movement are found by halving. 100,000 keys in one row took time by the square of their number.
+- Keys of a movement are found by halving: recording one is four times as fast. 100,000 keys in one row took time by the square of their number.
+- Reading a CYML list takes a third of the memory and half the time.
 - Hair whose strands end farther away than a place may be (a billion metres) is refused when it is combed. It was written, and then nobody could read it.
 
 ## [0.7.0] - 2026-12-31
