@@ -42,6 +42,26 @@ fn step(what, r: *AyatsuriRig, p: *AyatsuriPose) {
     return 0;
 }
 
+# Keeps a pose as keys, 60 times a second for a minute, as somebody does who records a movement; and then 10,000 keys of
+# one bone that come in any order.
+fn recorded(r: *AyatsuriRig, p: *AyatsuriPose) {
+    var c: *AyatsuriClip = ayatsuri_clip(r, "recorded", 60.0);
+    var b = bench_new("a minute of 64 bones as keys");
+    bench_start(b);
+    for (var i = 0; i < 3600; i = i + 1) { ayatsuri_key_pose(c, f64_from(i) / 60.0, p); }
+    bench_stop(b);
+    bench_report(b);
+    c = ayatsuri_clip(r, "any order", 100.0);
+    b = bench_new("10,000 keys in any order");
+    bench_start(b);
+    for (var i = 0; i < 10000; i = i + 1) {
+        ayatsuri_key_turn(c, 1, f64_from(i * 7919 % 10000) / 100.0, AYATSURI_X, 1.0);
+    }
+    bench_stop(b);
+    bench_report(b);
+    return ayatsuri_error(r);
+}
+
 # Runs them.
 fn main() {
     alloc_init();
@@ -71,6 +91,7 @@ fn main() {
     measure("64 matrices by soorat", 3, &r, &p, 200);
     measure("64 bones from an even movement", 4, &r, &p, 200);
     measure("64 bones from a soft movement", 5, &r, &p, 200);
+    recorded(&r, &p);
     ayatsuri_pose_drop(&p);
     ayatsuri_drop(&r);
     return 0;

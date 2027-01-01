@@ -732,16 +732,23 @@ fn ayatsuri_edits_parse(e: *AyatsuriEdits, bytes, len, toml): i64 {
         var table = 0;
         var note = 0;
         var long = 0;
+        var own = 0;                                 # memory for the table of this entry alone
         if (toml == 1) { table = bayan_json_v_arr_get(list, i - 1); }
         else {
             var one = bayan_cyml_doc_entry(doc, i - 1);
-            table = _ayatsuri_table(e, a, bytes, bayan_cyml_entry_header(one), bayan_cyml_entry_header_len(one));
+            own = arena_allocator_growable(1024);
+            if (own == 0) { _ayatsuri_edits_say(e, AYATSURI_ERR_MEMORY, 0); }
+            else {
+                var header = bayan_cyml_entry_header(one);
+                table = _ayatsuri_table(e, own, bytes, header, bayan_cyml_entry_header_len(one));
+            }
             note = bayan_cyml_entry_body(one);
             long = bayan_cyml_entry_body_len(one);
         }
         if (table == 0) { bad = e.error; }
         elif (bayan_json_v_is_obj(table) == 0) { bad = _ayatsuri_malformed(e, "a step is a table: [[entries]]", 0); }
         else { bad = _ayatsuri_entry(e, i, table, note, long); }
+        if (own != 0) { arena_free(allocator_state(own)); }
     }
     arena_free(allocator_state(a));
     if (bad == AYATSURI_ERR_NONE) { return bad; }
