@@ -440,12 +440,58 @@ fn wrong() {
     return 0;
 }
 
+# Keys that come in any order, are taken away and moved lie as a plain list of their times has them, which is kept beside
+# the movement: for each of 2,000 moments whether there is a key, and what it says.
+fn any_order() {
+    var r: AyatsuriRig;
+    var there: f64[2000];
+    var k: AyatsuriKeyed;
+    test_group("keys in any order");
+    ayatsuri_init(&r);
+    ayatsuri_bone(&r, "one", 0, 0.0, 0.0, 0.0);
+    var c: *AyatsuriClip = ayatsuri_clip(&r, "long", 2000.0);
+    memset(&there, 0, 16000);
+    var bad = 0;
+    for (var i = 0; i < 9000; i = i + 1) {
+        var at = below(2000);
+        var to = below(2000);
+        var when: f64 = f64_from(at);
+        var what = below(6);
+        if (what < 3) {
+            there[at] = 1.0 + f64_from(below(1000));
+            bad = bad + ayatsuri_key_set(c, 1, when, AYATSURI_MOVE, there[at], 0.0, 0.0, 0.0, AYATSURI_EVEN);
+        } elif (there[at] == 0.0) { continue; }
+        elif (what == 3) {
+            bad = bad + ayatsuri_key_remove(c, 1, when, AYATSURI_MOVE);
+            there[at] = 0.0;
+        } elif (there[to] == 0.0) {
+            bad = bad + ayatsuri_key_when(c, 1, when, AYATSURI_MOVE, f64_from(to));
+            there[to] = there[at];
+            there[at] = 0.0;
+        }
+    }
+    assert_eq(bad, 0, "9,000 changes to one row of keys");
+    var n = 0;
+    var wrong = 0;
+    for (var i = 0; i < 2000; i = i + 1) {
+        if (there[i] == 0.0) { continue; }
+        n = n + 1;
+        if (ayatsuri_key_get(c, 1, AYATSURI_MOVE, n, &k) == 0) { wrong = wrong + 1; continue; }
+        if (!(k.seconds == f64_from(i) && k.x == there[i])) { wrong = wrong + 1; }
+    }
+    assert(n > 700 && ayatsuri_keys(c, 1, AYATSURI_MOVE) == n, "as many as in the list");
+    assert_eq(wrong, 0, "each at its time, with what it says");
+    ayatsuri_drop(&r);
+    return 0;
+}
+
 # Runs them.
 fn main() {
     begin();
     bones();
     movements();
     read_keys();
+    any_order();
     weights();
     wrong();
     return verdict();

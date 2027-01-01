@@ -1232,13 +1232,51 @@ fn ayatsuri_ease(c: *AyatsuriClip, ease): i64 {
     return AYATSURI_ERR_NONE;
 }
 
-# The track of bone `id` for `part`, made when there is none: or 0 when memory is refused.
-fn _ayatsuri_track(c: *AyatsuriClip, id, part): *AyatsuriTrack {
+# The track of bone `id` for `part`, from 0, or -1 when it has no key there.
+fn _ayatsuri_track_of(c: *AyatsuriClip, id, part): i64 {
     var b: *AyatsuriBuf = _ayatsuri_tracks(c);
     for (var i = b.len - 1; i >= 0; i = i - 1) {
         var t: *AyatsuriTrack = _ayatsuri_track_at(c, i);
-        if (t.bone == id && t.part == part) { return t; }
+        if (t.bone == id && t.part == part) { return i; }
     }
+    return -1;
+}
+
+# The first key of the track that isn't before `time`, an f32's bits: from 0, or how many keys there are. Times are not
+# negative, so their bits are in the same order.
+fn _ayatsuri_key_place(t: *AyatsuriTrack, time): i64 {
+    var b: *AyatsuriBuf = _ayatsuri_keys(t);
+    var from = 0;
+    var until = b.len;
+    if (until > 0) {                                 # most keys come one after the other
+        var last: *AyatsuriKey = _ayatsuri_key_at(t, until - 1);
+        if (last.time < time) { return until; }
+    }
+    while (from < until) {
+        var middle = (from + until) / 2;
+        var k: *AyatsuriKey = _ayatsuri_key_at(t, middle);
+        if (k.time < time) { from = middle + 1; } else { until = middle; }
+    }
+    return from;
+}
+
+# The key of the track at `seconds`, from 0, or -1.
+fn _ayatsuri_key_of(t: *AyatsuriTrack, seconds: f64): i64 {
+    var time = f32_from(seconds + 0.0) & 0xFFFFFFFF;
+    if (time > 0x7F800000) { return -1; }            # a time below 0, or none
+    var at = _ayatsuri_key_place(t, time);
+    var b: *AyatsuriBuf = _ayatsuri_keys(t);
+    if (at == b.len) { return -1; }
+    var k: *AyatsuriKey = _ayatsuri_key_at(t, at);
+    if (k.time != time) { return -1; }
+    return at;
+}
+
+# The track of bone `id` for `part`, made when there is none: or 0 when memory is refused.
+fn _ayatsuri_track(c: *AyatsuriClip, id, part): *AyatsuriTrack {
+    var b: *AyatsuriBuf = _ayatsuri_tracks(c);
+    var i = _ayatsuri_track_of(c, id, part);
+    if (i >= 0) { return _ayatsuri_track_at(c, i); }
     if (_ayatsuri_buf_add(b, 1, sizeof(AyatsuriTrack)) == 0) { return 0; }
     var t: *AyatsuriTrack = _ayatsuri_track_at(c, b.len - 1);
     t.bone = id;
@@ -1249,18 +1287,14 @@ fn _ayatsuri_track(c: *AyatsuriClip, id, part): *AyatsuriTrack {
 # The key of the track at `time`, an f32's bits, made at rest when there is none: or 0 when memory is refused.
 fn _ayatsuri_key(c: *AyatsuriClip, t: *AyatsuriTrack, time): *AyatsuriKey {
     var b: *AyatsuriBuf = _ayatsuri_keys(t);
-    var at = b.len;                                  # times are not negative, so their bits are in the same order
-    while (at > 0) {
-        var k: *AyatsuriKey = _ayatsuri_key_at(t, at - 1);
-        if (k.time == time) { return k; }
-        if (k.time < time) { break; }
-        at = at - 1;
+    var at = _ayatsuri_key_place(t, time);
+    if (at < b.len) {
+        var there: *AyatsuriKey = _ayatsuri_key_at(t, at);
+        if (there.time == time) { return there; }
     }
     if (_ayatsuri_buf_add(b, 1, sizeof(AyatsuriKey)) == 0) { return 0; }
-    for (var i = b.len - 1; i > at; i = i - 1) {
-        memcpy(_ayatsuri_key_at(t, i), _ayatsuri_key_at(t, i - 1), sizeof(AyatsuriKey));
-    }
     var k: *AyatsuriKey = _ayatsuri_key_at(t, at);
+    memmove(_ayatsuri_key_at(t, at + 1), k, (b.len - 1 - at) * sizeof(AyatsuriKey));
     memset(k, 0, sizeof(AyatsuriKey));
     k.time = time;
     if (t.part == AYATSURI_TURN) { k.w = 1.0; }
@@ -1330,16 +1364,11 @@ fn _ayatsuri_key_now(c: *AyatsuriClip, id, seconds: f64, part, p: *f64): i64 {
     memset(p, 0, 32);
     if (part == AYATSURI_TURN) { p[3] = 1.0; }
     if (part == AYATSURI_SIZE) { p[0] = 1.0; p[1] = 1.0; p[2] = 1.0; }
-    var b: *AyatsuriBuf = _ayatsuri_tracks(c);
-    for (var i = 0; i < b.len; i = i + 1) {
-        var t: *AyatsuriTrack = _ayatsuri_track_at(c, i);
-        if (t.bone != id || t.part != part) { continue; }
-        var keys: *AyatsuriBuf = _ayatsuri_keys(t);
-        for (var j = 0; j < keys.len; j = j + 1) {
-            var k: *AyatsuriKey = _ayatsuri_key_at(t, j);
-            if (k.time == (f32_from(seconds + 0.0) & 0xFFFFFFFF)) { memcpy(p, _ayatsuri_key_numbers(k), 32); }
-        }
-    }
+    var i = _ayatsuri_track_of(c, id, part);
+    if (i < 0) { return 0; }
+    var t: *AyatsuriTrack = _ayatsuri_track_at(c, i);
+    var k = _ayatsuri_key_of(t, seconds);
+    if (k >= 0) { memcpy(p, _ayatsuri_key_numbers(_ayatsuri_key_at(t, k)), 32); }
     return 0;
 }
 

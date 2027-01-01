@@ -417,27 +417,6 @@ fn ayatsuri_mark_remove(c: *AyatsuriClip, name: cstring, seconds: f64): i64 {
 
 # ── keys ────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-# The track of bone `id` for `part`, from 0, or -1 when it has no key there.
-fn _ayatsuri_track_of(c: *AyatsuriClip, id, part): i64 {
-    var b: *AyatsuriBuf = _ayatsuri_tracks(c);
-    for (var i = 0; i < b.len; i = i + 1) {
-        var t: *AyatsuriTrack = _ayatsuri_track_at(c, i);
-        if (t.bone == id && t.part == part) { return i; }
-    }
-    return -1;
-}
-
-# The key of the track at `seconds`, from 0, or -1.
-fn _ayatsuri_key_of(t: *AyatsuriTrack, seconds: f64): i64 {
-    var time = f32_from(seconds + 0.0) & 0xFFFFFFFF;
-    var b: *AyatsuriBuf = _ayatsuri_keys(t);
-    for (var i = 0; i < b.len; i = i + 1) {
-        var k: *AyatsuriKey = _ayatsuri_key_at(t, i);
-        if (k.time == time) { return i; }
-    }
-    return -1;
-}
-
 # Takes track `i` of the movement, from 0 and there, out of its list. Its record, with its keys, goes to `out`.
 fn _ayatsuri_track_out(c: *AyatsuriClip, i, out: *AyatsuriTrack): i64 {
     var b: *AyatsuriBuf = _ayatsuri_tracks(c);
@@ -463,9 +442,7 @@ fn _ayatsuri_track_in(c: *AyatsuriClip, i, from: *AyatsuriTrack): i64 {
 # Takes key `i` of the track, from 0 and there, out of its list.
 fn _ayatsuri_key_out(t: *AyatsuriTrack, i): i64 {
     var b: *AyatsuriBuf = _ayatsuri_keys(t);
-    for (var k = i + 1; k < b.len; k = k + 1) {
-        memcpy(_ayatsuri_key_at(t, k - 1), _ayatsuri_key_at(t, k), sizeof(AyatsuriKey));
-    }
+    memmove(_ayatsuri_key_at(t, i), _ayatsuri_key_at(t, i + 1), (b.len - i - 1) * sizeof(AyatsuriKey));
     b.len = b.len - 1;
     return 0;
 }
@@ -473,13 +450,8 @@ fn _ayatsuri_key_out(t: *AyatsuriTrack, i): i64 {
 # Puts a key into the track where its time belongs. There is room, as there were as many before.
 fn _ayatsuri_key_in(t: *AyatsuriTrack, from: *AyatsuriKey): i64 {
     var b: *AyatsuriBuf = _ayatsuri_keys(t);
-    var i = b.len;
-    while (i > 0) {
-        var k: *AyatsuriKey = _ayatsuri_key_at(t, i - 1);
-        if (k.time < from.time) { break; }
-        memcpy(_ayatsuri_key_at(t, i), k, sizeof(AyatsuriKey));
-        i = i - 1;
-    }
+    var i = _ayatsuri_key_place(t, from.time);
+    memmove(_ayatsuri_key_at(t, i + 1), _ayatsuri_key_at(t, i), (b.len - i) * sizeof(AyatsuriKey));
     memcpy(_ayatsuri_key_at(t, i), from, sizeof(AyatsuriKey));
     b.len = b.len + 1;
     return 0;
