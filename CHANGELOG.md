@@ -14,6 +14,7 @@ Hardening: what is there is made sound. No name and no call has changed.
 - A hair block that claims more heads than it can hold no longer takes memory for them: 1.3 GB for a file of 60 MB.
 - A list that names a face of hair again and again no longer takes memory for each time.
 - Keys of a movement are found by halving. 100,000 keys in one row took time by the square of their number.
+- Hair whose strands end farther away than a place may be (a billion metres) is refused when it is combed. It was written, and then nobody could read it.
 
 ## [0.7.0] - 2026-12-31
 

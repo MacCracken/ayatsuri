@@ -101,6 +101,16 @@ part_hygiene() {
     cyrius build programs/smoke.cyr "$OUT/smoke" > "$OUT/smoke.log" 2>&1 || { tail -5 "$OUT/smoke.log"; bad "the smoke program"; }
     ! grep 'warning:' "$OUT/smoke.log" || bad "warnings in the smoke program"
     "$OUT/smoke" > /dev/null || bad "running the smoke program"
+    # No public call escapes the fuzzers. ayatsuri_main reads a command line, and `files` tries it with wrong ones.
+    python3 - <<'PY' || bad "a public call that no fuzzer makes"
+import pathlib, re, sys
+calls = set(re.findall(r"^fn (ayatsuri_\w+)\(", "\n".join(p.read_text() for p in pathlib.Path("src").glob("*.cyr")), re.M))
+with_it = [*pathlib.Path("tests").glob("*.fcyr"), pathlib.Path("tests/state.cyr"), pathlib.Path("tests/loaded.cyr")]
+made = set(re.findall(r"\b(ayatsuri_\w+)\(", "\n".join(re.sub(r"^\s*#.*$", "", p.read_text(), flags=re.M) for p in with_it)))
+left = sorted(calls - made - {"ayatsuri_main"})
+print(*left, sep="\n", end="\n" if left else "")
+sys.exit(len(left) > 0)
+PY
     # Every link from one of our documents to another file leads somewhere.
     python3 - <<'PY' || bad "a link in a document leads nowhere"
 import pathlib, re, sys

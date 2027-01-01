@@ -61,6 +61,7 @@ fn head(): i64 {
     fl_fail_after(-1);
     codes[code] = codes[code] + 1;
     if (code != 0 && ayatsuri_hairs(&h) != 0) { return broken("hair that couldn't be combed, and is there"); }
+    if (code == AYATSURI_ERR_BLOCK) { return broken("hair is combed that nobody can read"); }
     if (ayatsuri_skin_error(&s) != 0) { return broken("a preview that leaves an error"); }
     if (hair_is_sound(&h, &r) != 0) { return broken("combed hair that is nowhere"); }
     for (var i = 1; i <= ayatsuri_hairs(&h); i = i + 1) {

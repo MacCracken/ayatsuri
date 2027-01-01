@@ -1,0 +1,388 @@
+# calls.fcyr — every call that the other fuzzers don't reach, and any other beside it, on a small model in any order and
+# with anything: numbers that are none, bones, parts and faces that aren't there, names that are missing, empty, broken
+# or long, files that can't be written, and memory that is refused. No call stops, what is refused says why, and what is
+# there afterwards makes sense.
+
+include "tests/model.cyr"
+include "tests/state.cyr"
+
+# Says what went wrong, and in which call: 1.
+fn broken(what: cstring, k): i64 {
+    print("fuzz: call ", 11);
+    fmt_int(k);
+    print(": ", 2);
+    println(what);
+    return 1;
+}
+
+# All that the calls are about.
+struct World {
+    r: AyatsuriRig; m: KatachiMesh; s: AyatsuriSkin; e: AyatsuriEdits; p: AyatsuriPose; g: AyatsuriPlay;
+    c: AyatsuriCapsules; h: AyatsuriRoots; t: AyatsuriReport;
+}
+var world = 0;                                       # its address
+
+# Its rig.
+fn its_rig(): *AyatsuriRig { return world + offsetof(World, r); }
+# Its mesh.
+fn its_mesh(): *KatachiMesh { return world + offsetof(World, m); }
+# Its skin.
+fn its_skin(): *AyatsuriSkin { return world + offsetof(World, s); }
+# Its list.
+fn its_list(): *AyatsuriEdits { return world + offsetof(World, e); }
+# Its pose.
+fn its_pose(): *AyatsuriPose { return world + offsetof(World, p); }
+# Its play.
+fn its_play(): *AyatsuriPlay { return world + offsetof(World, g); }
+# Its capsules.
+fn its_capsules(): *AyatsuriCapsules { return world + offsetof(World, c); }
+# Its roots.
+fn its_roots(): *AyatsuriRoots { return world + offsetof(World, h); }
+# Its report.
+fn its_report(): *AyatsuriReport { return world + offsetof(World, t); }
+
+var long_name = 0;
+var refused: i64[64];
+
+# A number of something of which there are n, from 1: mostly one that is there.
+fn any(n): i64 {
+    var k = below(40);
+    if (k == 0) { return 0; }
+    if (k == 1) { return -1; }
+    if (k == 2) { return n + 1; }
+    if (k == 3) { return 0x7FFFFFFFFFFFFFFF; }
+    if (k == 4) { return -0x7FFFFFFFFFFFFFFF; }
+    if (k == 5) { return 0x100000000 + 1; }
+    return 1 + below(n + (n == 0));
+}
+
+# A name, mostly of something that is there or could be.
+fn name_any(r: *AyatsuriRig): cstring {
+    var k = below(16);
+    if (k == 0) { return 0; }
+    if (k == 1) { return ""; }
+    if (k == 2) { return "\xFF\xFE broken"; }
+    if (k == 3) { return long_name; }
+    if (k == 4) { return "two\nlines \"and\" \\more"; }
+    if (k < 8) { return "new"; }
+    if (k < 10) { return "hair"; }
+    if (k < 12 && ayatsuri_clips(r) > 0) {
+        return ayatsuri_clip_name(ayatsuri_clip_at(r, 1 + below(ayatsuri_clips(r))));
+    }
+    if (ayatsuri_bones(r) > 0) { return ayatsuri_bone_name(r, 1 + below(ayatsuri_bones(r))); }
+    return "other";
+}
+
+# 1 now and then: a file that is saved waits for the disk.
+fn may_save(): i64 { return below(15) == 0; }
+
+# Builds the small model anew.
+fn build() {
+    var r: *AyatsuriRig = its_rig();
+    ayatsuri_init(r);
+    chain(r, 3 + below(3));
+    var c: *AyatsuriClip = ayatsuri_clip(r, "nod", 1.0);
+    ayatsuri_key_turn(c, 2, 0.5, AYATSURI_X, 30.0);
+    ayatsuri_key_move(c, 1, 0.25, 0.1, 0.0, 0.0);
+    ayatsuri_mark(c, "left", 0.5);
+    ayatsuri_clip(r, "stand", 0.5);
+    katachi_init(its_mesh());
+    tube(its_mesh(), 4, 5);
+    katachi_box(its_mesh(), "box", 1.0, 2.0, 0.5);
+    ayatsuri_skin(its_skin(), r, its_mesh());
+    ayatsuri_bind(its_skin(), AYATSURI_ALL, 1);
+    ayatsuri_edits(its_list(), r, its_skin());
+    ayatsuri_pose(its_pose(), r);
+    ayatsuri_play(its_play(), r);
+    ayatsuri_go(its_play(), c, 0.0);
+    ayatsuri_capsules(its_capsules(), r);
+    ayatsuri_roots(its_roots(), r);
+    memset(its_report(), 0, sizeof(AyatsuriReport));
+    return 0;
+}
+
+# Frees what follows the bones and movements, and makes it anew unless `gone` is 1: as src/edit.cyr wants it.
+fn anew(gone) {
+    ayatsuri_pose_drop(its_pose());
+    ayatsuri_play_drop(its_play());
+    ayatsuri_capsules_drop(its_capsules());
+    ayatsuri_roots_drop(its_roots());
+    if (gone == 1) { return 0; }
+    ayatsuri_pose(its_pose(), its_rig());
+    ayatsuri_play(its_play(), its_rig());
+    ayatsuri_capsules(its_capsules(), its_rig());
+    return ayatsuri_roots(its_roots(), its_rig());
+}
+
+# Frees all of it.
+fn wreck() {
+    anew(1);
+    ayatsuri_report_drop(its_report());
+    ayatsuri_edits_drop(its_list());
+    ayatsuri_skin_drop(its_skin());
+    katachi_drop(its_mesh());
+    ayatsuri_drop(its_rig());
+    return 0;
+}
+
+# Calls about the rig and its movements that no list stands between: number `k`.
+fn plain(k): i64 {
+    var r: *AyatsuriRig = its_rig();
+    var s: *AyatsuriSkin = its_skin();
+    var c: *AyatsuriClip = ayatsuri_clip_at(r, any(ayatsuri_clips(r)));
+    var id = any(ayatsuri_bones(r));
+    var x: f64[3];
+    var key: AyatsuriKeyed;
+    var at: f64 = f64_from(below(9)) / 8.0;
+    if (below(6) == 0) { at = odd(); }
+    if (k == 0) { return ayatsuri_bone_rename(r, id, name_any(r)); }
+    if (k == 1) { return ayatsuri_bone_place(r, id, &x); }
+    if (k == 2) { return ayatsuri_bone_to(r, id, odd(), odd(), within(2.0)); }
+    if (k == 3) {
+        var code = ayatsuri_bone_hang(r, s, id, any(ayatsuri_bones(r)) * (below(4) > 0));
+        anew(0);
+        return code;
+    }
+    if (k == 4 && ayatsuri_bones(r) > 2) { var code = ayatsuri_bone_remove(r, s, id); anew(0); return code; }
+    if (k == 5) { return ayatsuri_clip_find(r, name_any(r)) == 0; }
+    if (k == 6) {                                    # what a window has saved in another round, or nothing
+        if (ayatsuri_error_name(r) != 0) { return 1; }
+        var code = ayatsuri_edits_load(r, s, "build/fuzz-calls.toml");
+        anew(0);
+        return code;
+    }
+    if (k == 7) { if (below(3) == 0) { ayatsuri_clip(r, name_any(r), odd()); } return 0; }
+    if (c == 0) { return 0; }
+    if (k == 8) { var code = ayatsuri_clip_remove(c); anew(0); return code; }
+    if (k == 9) { return ayatsuri_clip_rename(c, name_any(r)); }
+    if (k == 10) { return ayatsuri_clip_lasts(c, odd() + 1.0); }
+    if (k == 11) { return ayatsuri_mark(c, name_any(r), at); }
+    if (k == 12) { return ayatsuri_mark_remove(c, name_any(r), at); }
+    if (k < 16) { return ayatsuri_key_set(c, id, at, below(4), odd(), within(1.0), 0.5, odd(), below(7) - 1); }
+    if (k == 16) { return ayatsuri_key_remove(c, id, at, below(4)); }
+    if (k == 17) { return ayatsuri_key_when(c, id, at, below(4), f64_from(below(9)) / 8.0); }
+    if (k == 18) { return ayatsuri_key_ease(c, id, at, below(4), below(7) - 1); }
+    if (k == 19) { return ayatsuri_key_get(c, id, below(4), any(ayatsuri_keys(c, id, below(4))), &key) < 0; }
+    return ayatsuri_key_pose(c, at, its_pose());
+}
+
+# Calls about the surface, with its hair: number `k`.
+fn surface(k): i64 {
+    var s: *AyatsuriSkin = its_skin();
+    var r: *AyatsuriRig = its_rig();
+    var part = any(2);
+    var faces: i64[40];
+    var points: f64[30];
+    var bones: i64[4];
+    var weights: f64[4];
+    var hair = any(ayatsuri_skin_hairs(s));
+    for (var i = 0; i < 40; i = i + 1) { faces[i] = any(6) - 1; }
+    for (var i = 0; i < 30; i = i + 1) { points[i] = odd(); }
+    if (k == 0) { return ayatsuri_follows(s, part, any(30), &bones, &weights) > 4; }
+    if (k == 1) { return ayatsuri_bind_weight(s, part, any(30), any(ayatsuri_bones(r)), f64_abs(odd()) * 0.5); }
+    if (k == 2) { return ayatsuri_root_on(its_roots(), s, part, faces[0], f64_abs(odd()) * 0.4, f64_abs(odd()) * 0.4); }
+    if (k < 5) { return ayatsuri_hair(s, name_any(r), part, &faces, below(41), any(30), any(8)) == 0; }
+    if (k == 5) { return ayatsuri_hair_name(s, hair) == 0; }
+    if (k == 6) { return ayatsuri_hair_find(s, name_any(r)) == 0; }
+    if (k == 7) { return ayatsuri_faces_within(s, part, &points, odd(), &faces, below(41)) > 40; }
+    if (k == 8) { return ayatsuri_face_at(s, part, &points, &weights) < 0; }
+    if (k < 12) {
+        var u: f64 = f64_abs(odd()) * 0.4;
+        return ayatsuri_lock(s, hair, faces[1], u, f64_abs(odd()) * 0.4, &points, below(11)) == 0;
+    }
+    if (k == 12) { return ayatsuri_lock_to(s, hair, any(ayatsuri_hair_locks(s, hair)), &points, below(11)); }
+    if (k == 13) { return ayatsuri_lock_remove(s, hair, any(ayatsuri_hair_locks(s, hair))); }
+    if (k == 14) { return ayatsuri_hair_length(s, hair, f64_abs(odd())); }
+    if (k == 15) { return ayatsuri_hair_parting(s, hair, &points, &points + 24); }
+    if (k == 16) { return ayatsuri_hair_waves(s, hair, f64_abs(odd()) * 0.1, f64_abs(odd())); }
+    if (k == 17) { return ayatsuri_bind_warm(s, part); }
+    return ayatsuri_bind_like(s, part, any(2));
+}
+
+# Calls about a list and its files: number `k`.
+fn listed(k): i64 {
+    var e: *AyatsuriEdits = its_list();
+    var r: *AyatsuriRig = its_rig();
+    var handle: AyatsuriHandle;
+    var i = any(ayatsuri_edits_kept(e));
+    var path = "build/fuzz-calls.toml";
+    if (below(2) == 0) { path = "build/fuzz-calls.cyml"; }
+    if (below(8) == 0) { path = "build/no/such/folder/list.cyml"; }
+    if ((k == 0 || k == 12) && may_save() == 0) { return 0; }
+    if (k == 0) { return ayatsuri_edits_save(e, path); }
+    if (k == 1) { var code = ayatsuri_edits_read(e, path); anew(0); return code; }
+    if (k == 2) { return ayatsuri_edits_line(e) < 0 || ayatsuri_edits_entry(e) < 0; }
+    if (k == 3) { return ayatsuri_edits_kind(e, i) < 0 || ayatsuri_edits_name(e, i) != 0; }
+    if (k == 4) { return ayatsuri_edits_note(e, i, name_any(r)); }
+    if (k == 5) { return ayatsuri_edits_noted(e, i) != 0; }
+    if (k == 6) { return ayatsuri_edits_begin(e); }
+    if (k == 7) { return ayatsuri_edits_end(e); }
+    if (k == 8) { return ayatsuri_edit_warm(e, any(2)); }
+    if (k == 9) { return ayatsuri_edit_like(e, any(2), any(2)); }
+    if (k == 10) { return ayatsuri_handle(e, name_any(r), &handle) == 0; }
+    if (k == 11) { return ayatsuri_handle_name(e, i) != 0; }
+    if (k == 12) { return ayatsuri_edits_program(e, "build/fuzz-calls.cyr", name_any(r)); }
+    if (k == 13) { return ayatsuri_edits_about(e) != 0 || ayatsuri_edits_error(e) < 0; }
+    if (k < 20) { var code = change(e, its_mesh()); anew(0); return code; }
+    if (k == 20) { var code = ayatsuri_edit_back(e); anew(0); return code; }
+    return ayatsuri_edit_limb(e, "arm", any(3), any(5), 0.0, 0.0, 1.0, 0.0, 170.0, below(2));
+}
+
+# Calls about a pose, what plays, capsules, and files of the model: number `k`.
+fn shown(k): i64 {
+    var s: *AyatsuriSkin = its_skin();
+    var p: *AyatsuriPose = its_pose();
+    var l: AyatsuriLimb;
+    var m: f64[12];
+    for (var i = 0; i < 12; i = i + 1) { m[i] = odd(); }
+    var id = any(ayatsuri_bones(its_rig()));
+    var out: AyatsuriBuf;
+    memset(&out, 0, sizeof(AyatsuriBuf));
+    if (k == 0) { return ayatsuri_matrix(p, id, &m); }
+    if (k == 1) { return ayatsuri_pose_error_bone(p) < 0; }
+    if (k == 2) { return ayatsuri_level(p, id); }
+    if (k == 3) { return ayatsuri_capsules_tick_in(its_capsules(), p, &m, odd()); }
+    if (k == 4) { return ayatsuri_stand(its_play(), odd(), odd(), odd(), odd()); }
+    if (k == 5) { return ayatsuri_done(its_play()) + ayatsuri_fading(its_play()) > 2; }
+    if (k == 6) { return ayatsuri_ticks(its_play(), below(5), 60) + ayatsuri_show(its_play(), p); }
+    if (k == 7) { return ayatsuri_turn_about(p, id, odd(), odd(), odd(), odd()); }
+    if (k == 8) {
+        if (ayatsuri_limb(&l, its_rig(), id, any(5), odd(), odd(), 1.0) != 0) { return 1; }
+        return f64_is_finite(ayatsuri_limb_high(&l)) == 0;
+    }
+    if (k == 9) {
+        ayatsuri_report_drop(its_report());
+        return ayatsuri_check_pose(s, p, its_report());
+    }
+    if (k == 10) {
+        var code = ayatsuri_glb_sampled(s, &out, any(60));
+        if (code == 0) {
+            var h: AyatsuriHair;
+            code = ayatsuri_hair_read(&h, its_rig(), out.ptr, out.len);
+            if (code != 0 && code != AYATSURI_ERR_MEMORY) { code = -1; }
+            ayatsuri_hair_drop(&h);
+        }
+        _ayatsuri_buf_drop(&out);
+        return code;
+    }
+    if (k > 10 && k < 13 && may_save() == 0) { return 0; }
+    if (k == 11) { return ayatsuri_save(s, "build/fuzz-calls.glb"); }
+    if (k == 12) { return ayatsuri_save_sampled(s, "build/no/such/folder/a.glb", any(60)); }
+    return ayatsuri_skin_error_part(s) < 0 || ayatsuri_skin_error_bone(s) < 0;
+}
+
+# What has to be true whatever was called: 0, or what isn't.
+fn senseless(): cstring {
+    var r: *AyatsuriRig = its_rig();
+    var s: *AyatsuriSkin = its_skin();
+    for (var id = 1; id <= ayatsuri_bones(r); id = id + 1) {
+        var x: *f64 = _ayatsuri_given(r, id);
+        if (f64_is_finite(x[0] + x[1] + x[2]) == 0) { return "a bone is nowhere"; }
+        if (ayatsuri_bone_parent(r, id) >= id) { return "a bone hangs on one that comes later"; }
+    }
+    for (var i = 1; i <= ayatsuri_clips(r); i = i + 1) {
+        var c: *AyatsuriClip = ayatsuri_clip_at(r, i);
+        var tracks: *AyatsuriBuf = _ayatsuri_tracks(c);
+        for (var t = 0; t < tracks.len; t = t + 1) {
+            var track: *AyatsuriTrack = _ayatsuri_track_at(c, t);
+            var keys: *AyatsuriBuf = _ayatsuri_keys(track);
+            if (keys.len < 1) { return "a row without keys"; }
+            if (track.bone < 1 || track.bone > ayatsuri_bones(r)) { return "a row of a bone that isn't there"; }
+            var last = -1;
+            for (var j = 0; j < keys.len; j = j + 1) {
+                var k: *AyatsuriKey = _ayatsuri_key_at(track, j);
+                if (k.time <= last) { return "keys out of order"; }
+                if (!(f32_to(k.time) <= c.length)) { return "a key behind the end"; }
+                if (f64_is_finite(k.x + k.y + k.z + k.w) == 0) { return "a key that says nothing"; }
+                last = k.time;
+            }
+        }
+    }
+    var b: *AyatsuriBuf = _ayatsuri_holds(s);
+    for (var v = 0; v < b.len; v = v + 1) {
+        var h: *AyatsuriHold = _ayatsuri_hold_at(s, v);
+        var sum: f64 = 0.0;
+        for (var i = 0; i < h.many; i = i + 1) {
+            if (h.bone[i] < 1 || h.bone[i] > ayatsuri_bones(r)) { return "a vertex follows a bone that isn't there"; }
+            sum = sum + h.weight[i];
+        }
+        if (h.many > 0 && !(f64_abs(sum - 1.0) < 0.000000001)) { return "weights that aren't 1 together"; }
+    }
+    return 0;
+}
+
+# One model and sixty calls: 0, or 1 when something was wrong. Either all changes go by the list or none does, as nothing
+# else may change a rig while there is a list on it.
+fn round_of(): i64 {
+    var by_list = below(2);
+    build();
+    for (var i = 0; i < 60; i = i + 1) {
+        var kind = below(2);
+        var k = below(21);
+        if (by_list == 1) { kind = 2; }
+        if (below(4) == 0) { kind = 3; }
+        if (kind == 1) { k = below(19); }
+        if (kind == 2) { k = below(22); }
+        if (kind == 3) { k = below(14); }
+        var held = below(6) == 0;
+        if (held == 1) { fl_fail_after(below(12)); }
+        var code = 0;
+        if (kind == 0) { code = plain(k); }
+        if (kind == 1) { code = surface(k); }
+        if (kind == 2) { code = listed(k); }
+        if (kind == 3) { code = shown(k); }
+        fl_fail_after(-1);
+        if (code < 0 || code > AYATSURI_ERR_LOCKS) { return broken("gives no code", 100 * kind + k); }
+        refused[code] = refused[code] + 1;
+        var r: *AyatsuriRig = its_rig();
+        var s: *AyatsuriSkin = its_skin();
+        if (strlen(ayatsuri_error_text(r.error)) < 8 || strlen(ayatsuri_error_text(s.error)) < 8) {
+            return broken("leaves an error without a text", 100 * kind + k);
+        }
+        var why = senseless();
+        if (why != 0) { return broken(why, 100 * kind + k); }
+        if (fl_poison_violations() != 0) { return broken("wrote outside of a block", 100 * kind + k); }
+        if (katachi_error(its_mesh()) != 0) { break; }                     # the mesh keeps an error of its own
+        if (r.error != 0 || s.error != 0) { _ayatsuri_edits_fail(its_list(), 1); }             # which forgives both
+        if (held == 1) { anew(0); }
+        var p: *AyatsuriPose = its_pose();
+        p.error = 0;
+    }
+    wreck();
+    return 0;
+}
+
+# Runs it.
+fn main() {
+    alloc_init();
+    fl_poison_enable();
+    world = alloc(sizeof(World));
+    long_name = alloc(300);
+    memset(long_name, 120, 299);
+    store8(long_name + 299, 0);
+    memset(&refused, 0, 512);
+    var live = fl_live_count();
+    for (var i = 0; i < 1500; i = i + 1) {
+        if (round_of() != 0) { return 1; }
+        if (fl_live_count() != live) { return broken("something is still allocated", i); }
+    }
+    for (var i = -2; i < 100; i = i + 1) {
+        if (strlen(ayatsuri_problem_name(i)) < 2) { return broken("a problem without a name", i); }
+        if (strlen(ayatsuri_problem_text(i)) < 8) { return broken("a problem without a text", i); }
+    }
+    for (var i = 1; ayatsuri_step_word(i) != 0; i = i + 1) { if (i > 100) { return broken("too many words", i); } }
+    var kinds = 0;
+    for (var i = 1; i < 64; i = i + 1) { kinds = kinds + (refused[i] > 0); }
+    xunlink("build/fuzz-calls.toml");
+    xunlink("build/fuzz-calls.cyml");
+    xunlink("build/fuzz-calls.cyr");
+    xunlink("build/fuzz-calls.glb");
+    if (kinds < 20 || refused[0] < 20000) { return broken("the numbers aren't what they should be", kinds); }
+    print("fuzz: 90,000 calls in any order, refused for ", 45);
+    fmt_int(kinds);
+    println(" reasons");
+    return 0;
+}
+
+var r = main();
+sys_exit_group(r);

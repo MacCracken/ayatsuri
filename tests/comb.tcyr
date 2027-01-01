@@ -540,6 +540,16 @@ fn refused() {
     while (ayatsuri_hair_locks(s, 1) > 0) { ayatsuri_lock_remove(s, 1, 1); }
     var h: AyatsuriHair;
     assert_eq(ayatsuri_hair_grow(&h, s), AYATSURI_ERR_BALD, "nobody has said what this hair is like");
+    # Two locks to the edge of what a place may be: between them strands are as long as the one and go as the other.
+    var far: f64[3];
+    put(&far, 999999000.0, 999999000.0, 999999000.0);
+    ayatsuri_lock(s, 1, face_at(-0.4, -0.4, &points), 0.5, 0.5, &far, 1);
+    put(&far, 999999000.0, 1.0, 0.0);
+    ayatsuri_lock(s, 1, face_at(0.4, 0.4, &points), 0.5, 0.5, &far, 1);
+    assert_eq(ayatsuri_hair_grow(&h, s), AYATSURI_ERR_PLACE, "strands that end farther away than a place may be");
+    ayatsuri_hair_drop(&h);
+    ayatsuri_lock_remove(s, 1, 2);
+    ayatsuri_lock_remove(s, 1, 1);
     assert_eq(ayatsuri_skin_error(s), 0, "for a window that is no error");
     var out: KatachiBuf;
     katachi_buf_init(&out);

@@ -780,7 +780,8 @@ fn _ayatsuri_put_root(w: *AyatsuriCombing, seed: *AyatsuriSeed, g: *AyatsuriGlb,
     return _ayatsuri_put_f32(g, b, seed.v);
 }
 
-# Adds the places of strand `i`. of: room for the shares of the locks.
+# Adds the places of strand `i`. of: room for the shares of the locks. An error code: AYATSURI_ERR_PLACE when it goes
+# farther away than a place may be, which nobody could read again.
 fn _ayatsuri_put_strand(w: *AyatsuriCombing, i, of: *AyatsuriShares, g: *AyatsuriGlb, b: *AyatsuriBuf): i64 {
     var c: *AyatsuriComb = w.comb;
     var q: *AyatsuriSeed = _ayatsuri_seed_at(w, i);
@@ -804,6 +805,7 @@ fn _ayatsuri_put_strand(w: *AyatsuriCombing, i, of: *AyatsuriShares, g: *Ayatsur
             high = _ayatsuri_lift(w, &x, step, j, to.off[j], high, &to + offsetof(AyatsuriWays, ways) + 24 * j);
         }
         for (var k = 0; k < 3; k = k + 1) {
+            if (_ayatsuri_near(x[k]) == 0) { return AYATSURI_ERR_PLACE; }
             _ayatsuri_put_f32(g, b, x[k]);
             if (j < c.links) { x[k] = x[k] + step * to.ways[3 * j + k]; }
         }
@@ -869,8 +871,11 @@ fn _ayatsuri_comb(w: *AyatsuriCombing, g: *AyatsuriGlb, b: *AyatsuriBuf): i64 {
     var of: AyatsuriShares;
     of.n = locks.len;
     of.share = w.knots;                              # which no lock needs any more
-    for (var i = 0; i < c.strands; i = i + 1) { _ayatsuri_put_strand(w, i, &of, g, b); }
-    return AYATSURI_ERR_NONE;
+    var bad = AYATSURI_ERR_NONE;
+    for (var i = 0; i < c.strands && bad == AYATSURI_ERR_NONE; i = i + 1) {
+        bad = _ayatsuri_put_strand(w, i, &of, g, b);
+    }
+    return bad;
 }
 
 # Divides the memory for combing head `hair` of the skin: how many bytes that takes, for w.memory = 0 and the same with
