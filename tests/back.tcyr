@@ -1,0 +1,236 @@
+# back.tcyr — movements that go backwards, that begin somewhere in the middle, and that are put to another second. What
+# has to come of it is counted in whole numbers, of 2^-40 s, or is what the same movement does forwards.
+
+include "src/lib.cyr"
+include "tests/tell.cyr"
+
+# How many steps of f64 lie from a to b, both 0 or more.
+fn steps64(a: f64, b: f64): i64 {
+    var x = load64(&a);
+    var y = load64(&b);
+    if (x > y) { return x - y; }
+    return y - x;
+}
+
+# x units of 2^-40 s in seconds, and how many there are in so many seconds.
+fn seconds_of(x): f64 { return f64_from(x) / 1099511627776.0; }
+
+# See above.
+fn units(x: f64): i64 { return f64_to(x * 1099511627776.0); }
+
+# x modulo n, from 0 up to but without n.
+fn modulo(x, n): i64 {
+    var r = x % n;
+    if (r < 0) { return r + n; }
+    return r;
+}
+
+# A rig of one bone that turns, with a movement of `long` seconds: three marks, one of them at its beginning, one at its
+# end, and it leads 1.5 m ahead.
+fn single(r: *AyatsuriRig, long: f64): *AyatsuriClip {
+    ayatsuri_drop(r);
+    var id = ayatsuri_bone(r, "bone", 0, 0.0, 0.0, 0.0);
+    var c: *AyatsuriClip = ayatsuri_clip(r, "one", long);
+    ayatsuri_key_turn(c, id, 0.0, AYATSURI_X, 0.0);
+    ayatsuri_key_turn(c, id, ayatsuri_clip_length(c), AYATSURI_X, 100.0);
+    ayatsuri_mark(c, "begin", 0.0);
+    ayatsuri_mark(c, "middle", ayatsuri_clip_length(c) * 0.25);
+    ayatsuri_mark(c, "end", ayatsuri_clip_length(c));
+    ayatsuri_lead(c, 0.0, 0.0, 1.5, 0.0);
+    return c;
+}
+
+# The turn of the only bone about X in degrees.
+fn turned(f: *AyatsuriPlay, p: *AyatsuriPose): f64 {
+    ayatsuri_show(f, p);
+    var c: *AyatsuriChange = _ayatsuri_change_at(p, 1);
+    return 2.0 * ganita_f64_atan2_cr(c.qx, c.qw) / 0.017453292519943295;
+}
+
+# 300,000 ticks of random length, there and back, at speeds from -2 to 2 in quarters: the time is the exact sum, and so
+# is the way.
+fn random_ticks(r: *AyatsuriRig) {
+    var c: *AyatsuriClip = single(r, 0.8);
+    var f: AyatsuriPlay;
+    ayatsuri_play(&f, r);
+    ayatsuri_go(&f, c, 0.0);
+    var long = units(ayatsuri_clip_length(c));
+    var sum = 0;                                     # quarters of units since the beginning
+    var worst = 0;
+    var wrong = 0;
+    var times = 4;
+    var far: f64 = 0.0;
+    var least = 0;
+    for (var i = 1; i <= 300000; i = i + 1) {
+        if (below(20) == 0) {
+            times = below(17) - 8;
+            ayatsuri_speed(&f, f64_from(times) / 4.0);
+        }
+        var by = below(34359738368);                 # 2^35: 0.031 s
+        if (below(100) == 0) { by = by * 200; }
+        sum = sum + times * by;
+        if (sum < least) { least = sum; }
+        ayatsuri_tick(&f, seconds_of(by));
+        if (i % 100 != 0) { continue; }
+        var due: f64 = f64_from(modulo(sum, 4 * long)) / 4398046511104.0;
+        var off = steps64(ayatsuri_seconds(&f), due);
+        if (off > worst) { worst = off; }
+        if (ayatsuri_cycles(&f) != (sum - modulo(sum, 4 * long)) / (4 * long)) { wrong = wrong + 1; }
+        var at: f64[4];
+        ayatsuri_led(&f, &at);
+        far = worse(far, at[2] - 1.5 * (f64_from(sum) / f64_from(4 * long)));
+    }
+    told("how far back of its beginning it was, in cycles", f64_from(least) / f64_from(4 * long));
+    told("the time is off by, in steps of f64", f64_from(worst));
+    told("and the way in metres by", far);
+    assert(worst <= 4, "the time is the exact sum of what went on and back, to the last digits");
+    assert_eq(wrong, 0, "and so are the cycles");
+    assert(far < 0.000000000001, "it is led back the same way");
+    ayatsuri_play_drop(&f);
+    return 0;
+}
+
+# What a movement says from tick to tick, the letters of its marks one after the other: into `said`, and "." for a tick.
+fn listen(f: *AyatsuriPlay, ticks, said) {
+    var n = 0;
+    for (var i = 0; i < ticks; i = i + 1) {
+        ayatsuri_ticks(f, 1, 10);
+        var name = ayatsuri_passed(f);
+        while (name != 0) {
+            store8(said + n, load8(name));
+            n = n + 1;
+            name = ayatsuri_passed(f);
+        }
+        store8(said + n, 46);
+        n = n + 1;
+    }
+    store8(said + n, 0);
+    return 0;
+}
+
+# Marks that come by on the way back, and at the turn.
+fn marks(r: *AyatsuriRig) {
+    var c: *AyatsuriClip = single(r, 0.4);
+    var f: AyatsuriPlay;
+    var said: u8[256];
+    ayatsuri_play(&f, r);
+    test_group("marks on the way back");
+    ayatsuri_go(&f, c, 0.0);
+    listen(&f, 9, &said);
+    assert(streq(&said, "bm...eb.m...eb.m.") == 1, "forwards: each once in a cycle");
+    ayatsuri_go_from(&f, c, 0.0, ayatsuri_clip_length(c), -1.0, 0);
+    listen(&f, 9, &said);
+    assert(streq(&said, "e..m.be...m.be..") == 1, "backwards: in the other order, each once in a cycle");
+    ayatsuri_go_from(&f, c, 0.0, ayatsuri_clip_length(c), -1.0, 1);
+    listen(&f, 7, &said);
+    assert(streq(&said, "e..m.b....") == 1 && ayatsuri_done(&f) == 1, "once: and at the beginning it is done");
+    ayatsuri_speed(&f, 1.0);
+    assert_eq(ayatsuri_done(&f), 0, "turned around it goes on");
+    listen(&f, 6, &said);
+    assert(streq(&said, "bm...e...") == 1 && ayatsuri_done(&f) == 1, "from there, to its end");
+    ayatsuri_go(&f, c, 0.0);
+    listen(&f, 2, &said);
+    ayatsuri_speed(&f, -1.0);
+    listen(&f, 1, &said);
+    assert(streq(&said, "m.") == 1, "a mark that was just told comes by again when it turns around");
+    ayatsuri_go_from(&f, c, 0.0, ayatsuri_clip_length(c), -25.0, 0);
+    listen(&f, 1, &said);                            # two and a half seconds: six cycles and a quarter
+    assert(streq(&said, "embembembembembembe.") == 1, "a tick of several cycles comes by all of them");
+    ayatsuri_play_drop(&f);
+    return 0;
+}
+
+# Beginning somewhere, backwards, and being put to another second.
+fn places(r: *AyatsuriRig) {
+    var c: *AyatsuriClip = single(r, 1.0);
+    var f: AyatsuriPlay;
+    var g: AyatsuriPlay;
+    var p: AyatsuriPose;
+    var q: AyatsuriPose;
+    var bad = ayatsuri_play(&f, r) + ayatsuri_play(&g, r) + ayatsuri_pose(&p, r) + ayatsuri_pose(&q, r);
+    test_group("from any second, and back");
+    ayatsuri_go_from(&f, c, 0.0, 0.25, 1.0, 0);
+    assert(f64_abs(turned(&f, &p) - 25.0) < 0.00001, "it begins where it is told to");
+    ayatsuri_go_from(&f, c, 0.0, 1.0, -1.0, 1);
+    assert(f64_abs(turned(&f, &p) - 100.0) < 0.00001, "also at its end");
+    ayatsuri_go_once(&g, c, 0.0);
+    var apart = 0;
+    for (var i = 0; i <= 60; i = i + 1) {            # so far from the end as the other from the beginning
+        ayatsuri_show(&f, &p);
+        ayatsuri_at(c, 1.0 - ayatsuri_seconds(&g), &q);
+        apart = apart + (f64_abs(ayatsuri_seconds(&f) + ayatsuri_seconds(&g) - 1.0) > 0.0000000000000003);
+        apart = apart + (memeq(_ayatsuri_change_at(&p, 1), _ayatsuri_change_at(&q, 1), 80) == 0);
+        ayatsuri_ticks(&f, 1, 60);
+        ayatsuri_ticks(&g, 1, 60);
+    }
+    assert_eq(apart, 0, "backwards it shows the poses that it has on its way, bit for bit");
+    assert(ayatsuri_done(&f) == 1 && ayatsuri_done(&g) == 1, "both end in the same tick");
+    assert(ayatsuri_seconds(&f) == 0.0 && ayatsuri_seconds(&g) == 1.0, "one at its beginning and one at its end");
+
+    # A door that opens, and is closed while it does: nothing jumps, and the fade ends at the movement that goes back.
+    ayatsuri_go_once(&f, c, 0.0);
+    ayatsuri_ticks(&f, 30, 60);
+    var before: f64 = turned(&f, &p);
+    ayatsuri_go_from(&f, c, 0.2, 0.5, -1.0, 1);
+    assert(turned(&f, &p) == before, "a fade into the way back begins with what was shown");
+    ayatsuri_ticks(&f, 1, 60);
+    assert(f64_abs(turned(&f, &p) - before) < 1.7, "goes on without a jump,");
+    ayatsuri_ticks(&f, 11, 60);
+    ayatsuri_at(c, ayatsuri_seconds(&f), &q);
+    ayatsuri_show(&f, &p);
+    assert(ayatsuri_fading(&f) == 0 && memeq(_ayatsuri_change_at(&p, 1), _ayatsuri_change_at(&q, 1), 80) == 1,
+      "and ends with the movement alone, bit for bit");
+    assert(f64_abs(ayatsuri_seconds(&f) - 0.3) < 0.0000000000000003, "that has gone back meanwhile");
+
+    test_group("put to a second");
+    var here: f64[4];
+    var there: f64[4];
+    ayatsuri_go(&f, c, 0.0);
+    ayatsuri_ticks(&f, 20, 60);
+    ayatsuri_led(&f, &here);
+    bad = bad + ayatsuri_seek(&f, 0.75);
+    ayatsuri_led(&f, &there);
+    assert(ayatsuri_seconds(&f) == 0.75 && f64_abs(turned(&f, &p) - 75.0) < 0.00001, "it is there at once");
+    assert(memeq(&here, &there, 32) == 1, "and the figure is where it was");
+    ayatsuri_ticks(&f, 15, 60);
+    ayatsuri_led(&f, &there);
+    assert(f64_abs(there[2] - here[2] - 0.375) < 0.000000000000001, "from there it is led on");
+    ayatsuri_go(&f, c, 0.5);
+    ayatsuri_ticks(&f, 6, 60);
+    bad = bad + ayatsuri_seek(&f, 1.0);
+    assert(ayatsuri_fading(&f) == 1 && ayatsuri_seconds(&f) == 0.0, "a fade goes on, and the end is the beginning,");
+    ayatsuri_go_once(&f, c, 0.0);
+    bad = bad + ayatsuri_seek(&f, 1.0);
+    assert(ayatsuri_seconds(&f) == 1.0 && ayatsuri_done(&f) == 0, "but not of one that plays once");
+    ayatsuri_ticks(&f, 1, 60);
+    assert(ayatsuri_seconds(&f) == 1.0 && ayatsuri_done(&f) == 1, "which is over with the next tick");
+    assert_eq(bad, 0, "all of these can be done");
+    assert_eq(ayatsuri_seek(&f, 1.1), AYATSURI_ERR_TIME, "beyond the end there is none,");
+    assert_eq(ayatsuri_go_from(&f, c, 0.0, -0.1, 1.0, 0), AYATSURI_ERR_TIME, "nor before the beginning");
+    assert_eq(ayatsuri_go_from(&f, c, 0.0, 0.0, 2000.0, 0), AYATSURI_ERR_TIME, "and nobody is as fast as that");
+    assert_eq(ayatsuri_speed(&f, -2000.0), AYATSURI_ERR_TIME, "also not backwards");
+    assert(ayatsuri_seconds(&f) == 1.0 && f.speed == 1.0, "what is refused changes nothing");
+    ayatsuri_go(&f, 0, 0.0);
+    assert_eq(ayatsuri_seek(&f, 0.0), AYATSURI_ERR_CLIP, "at rest there is no second");
+    ayatsuri_play_drop(&f);
+    ayatsuri_play_drop(&g);
+    ayatsuri_pose_drop(&p);
+    ayatsuri_pose_drop(&q);
+    return 0;
+}
+
+# Runs the suite.
+fn main() {
+    begin();
+    var r: AyatsuriRig;
+    ayatsuri_init(&r);
+    test_group("there and back for 300,000 ticks");
+    random_ticks(&r);
+    marks(&r);
+    places(&r);
+    ayatsuri_drop(&r);
+    return verdict();
+}
+
+var r = main();
+sys_exit_group(r);

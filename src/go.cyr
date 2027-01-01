@@ -23,19 +23,23 @@
 # first as it was changing, and comes to rest at the end. So a fade may begin within another, and costs no second
 # movement (ADR 0024, after Bollo, "Inertialization", 2018).
 #
+# **Backwards** a movement goes at a speed below 0. Then it comes by its marks in the other order, leads back the way
+# that it leads, and one that plays once ends at its beginning.
+#
 # Nothing here asks for memory once a play is made.
 
 const AYATSURI_MOST_TOGETHER = 4;                    # movements in step
 const _AYATSURI_MOST_STEPS = 16;                     # marks that they share
 const _AYATSURI_SOON = 0.000001;                     # seconds: what is so near is there
 const _AYATSURI_MOMENT = 0.016666666666666666;       # seconds: how far ahead a fade looks for where things are going
+const _AYATSURI_FASTEST = 1000.0;                    # times as fast as a movement is
 const _AYATSURI_SWAY = 2.5;                          # the most that a difference may go on, by its own size: see below
 
 # What plays: `n` movements in step, by their weights. once: 1 when it stops at its end. steps: into how many steps
 # their marks divide a cycle, 1 when they share none, and names: the mark at the beginning of each, or 0. times: for
 # each movement 17 numbers, when each step begins in it, going on beyond its end, and when the first one begins again.
-# step and part: in which step it is, from 0, and how far in it, twice as long as f64. turns: whole cycles so far.
-# done: 1 at the end of a movement that plays once.
+# step and part: in which step it is, from 0, and how far in it, twice as long as f64. turns: whole cycles so far, less
+# those that it went back. done: 1 at the end of a movement that plays once.
 struct AyatsuriSource {
     n;
     clips: i64[4];
@@ -50,13 +54,13 @@ struct AyatsuriSource {
     done;
 }
 
-# A figure's movements. bones: how many its rig had. speed: how many times as fast. fading: 1 while a fade lasts, which
-# takes `fade` seconds, `gone` of them by now. offsets: 15 f64 for every bone, by how much it differed when the fade
-# began and how that went on. room: eight poses: the one that the fade began with, and seven to work in. from, to and
-# turns: between which steps the last tick went, counted from the cycle in which it began, and how many ended; told_*:
-# the mark in it that was told last. place: where the figure was when `base`, x, y, z and a turn about Y, was how far
-# it had been led. since: how many seconds of the movement have passed since that was 0. slip: by how much more it was
-# led each second when the fade began.
+# A figure's movements. bones: how many its rig had. speed: how many times as fast, below 0 backwards. fading: 1 while a
+# fade lasts, which takes `fade` seconds, `gone` of them by now. offsets: 15 f64 for every bone, by how much it differed
+# when the fade began and how that went on. room: eight poses: the one that the fade began with, and seven to work in.
+# from, to and turns: between which steps the last tick went, counted from the cycle in which it began, and how many
+# ended; told_*: the mark in it that was told last, a number from 1, or 0 for none. place: where the figure was when
+# `base`, x, y, z and a turn about Y, was how far it had been led. since: how many seconds of the movement have passed
+# since that was 0. slip: by how much more it was led each second when the fade began.
 struct AyatsuriPlay {
     rig: *AyatsuriRig;
     bones;
@@ -127,24 +131,83 @@ fn _ayatsuri_span(s: *AyatsuriSource, k, out: *f64): i64 {
     return 0;
 }
 
-# Lets `by` seconds pass in what plays, twice as long as f64 and not below 0. What a movement that plays once has no
-# more use for stays in `by`, and when it ended a little early, what it lacks.
-fn _ayatsuri_pass(s: *AyatsuriSource, by: *f64): i64 {
-    if (s.n == 0 || s.done == 1) { return 0; }
-    var part: *f64 = _ayatsuri_part_at(s);
+# Takes the whole cycles out of `by`, seconds that are not below 0, unless it plays once: how many.
+fn _ayatsuri_take_cycles(s: *AyatsuriSource, by: *f64): i64 {
     var span: f64[2];
     var x: f64[2];
     _ayatsuri_span(s, -1, &span);
-    if (s.once == 0 && by[0] >= span[0]) {           # whole cycles
-        var h, l = _ayatsuri_quotient2(by, &span);
-        var many: f64 = f64_floor(h);
-        if (many == h && l < 0.0) { many = many - 1.0; }
-        x[0] = -many;
-        x[1] = 0.0;
-        _ayatsuri_product22(&span, &x, &x);
+    if (s.once == 1 || by[0] < span[0]) { return 0; }
+    var h, l = _ayatsuri_quotient2(by, &span);
+    var many: f64 = f64_floor(h);
+    if (many == h && l < 0.0) { many = many - 1.0; }
+    x[0] = -many;
+    x[1] = 0.0;
+    _ayatsuri_product22(&span, &x, &x);
+    _ayatsuri_sum22(by, &x, by);
+    return f64_to(many);
+}
+
+# Lets `by` seconds pass in what plays, twice as long as f64, and for a number below 0 goes back by as many. What a
+# movement that plays once has no more use for stays in `by`, and when it ended a little early, what it lacks.
+fn _ayatsuri_pass(s: *AyatsuriSource, by: *f64): i64 {
+    if (s.n == 0 || s.done == 1) { return 0; }
+    if (by[0] >= 0.0) { return _ayatsuri_pass_on(s, by); }
+    by[0] = -by[0];
+    by[1] = -by[1];
+    _ayatsuri_pass_back(s, by);
+    by[0] = -by[0];
+    by[1] = -by[1];
+    return 0;
+}
+
+# The same backwards, for `by` above 0.
+fn _ayatsuri_pass_back(s: *AyatsuriSource, by: *f64): i64 {
+    var part: *f64 = _ayatsuri_part_at(s);
+    var span: f64[2];
+    var x: f64[2];
+    s.turns = s.turns - _ayatsuri_take_cycles(s, by);
+    while (1 == 1) {
+        _ayatsuri_span(s, s.step, &span);
+        _ayatsuri_product22(part, &span, &x);        # what has passed of this step
+        if (s.once == 1 && x[0] - by[0] <= _AYATSURI_SOON) {
+            part[0] = 0.0;
+            part[1] = 0.0;
+            x[0] = -x[0];
+            x[1] = -x[1];
+            _ayatsuri_sum22(by, &x, by);
+            s.done = 1;
+            return 0;
+        }
+        if (_ayatsuri_less2(&x, by) == 0) {
+            var h, l = _ayatsuri_quotient2(by, &span);
+            x[0] = -h;
+            x[1] = -l;
+            _ayatsuri_sum22(part, &x, part);
+            if (part[0] < 0.0) { part[0] = 0.0; part[1] = 0.0; }         # by the last of 32 digits
+            by[0] = 0.0;
+            by[1] = 0.0;
+            return 0;
+        }
+        x[0] = -x[0];
+        x[1] = -x[1];
         _ayatsuri_sum22(by, &x, by);
-        s.turns = s.turns + f64_to(many);
+        part[0] = 1.0;
+        part[1] = 0.0;
+        s.step = s.step - 1;
+        if (s.step < 0) {
+            s.step = s.steps - 1;
+            s.turns = s.turns - 1;
+        }
     }
+    return 0;
+}
+
+# The same forwards, for `by` from 0.
+fn _ayatsuri_pass_on(s: *AyatsuriSource, by: *f64): i64 {
+    var part: *f64 = _ayatsuri_part_at(s);
+    var span: f64[2];
+    var x: f64[2];
+    s.turns = s.turns + _ayatsuri_take_cycles(s, by);
     while (1 == 1) {
         _ayatsuri_span(s, s.step, &span);
         x[0] = 1.0;                                  # what is left of this step
@@ -544,9 +607,9 @@ fn _ayatsuri_differ(f: *AyatsuriPlay, fade: f64): i64 {
 # The square of the length of three numbers.
 fn _ayatsuri_square(v: *f64): f64 { return v[0] * v[0] + v[1] * v[1] + v[2] * v[2]; }
 
-# Works out what a fade of `fade` seconds from what is shown now to `next` needs. An error code, and nothing of the play
-# has changed then that anybody sees.
-fn _ayatsuri_fade(f: *AyatsuriPlay, next: *AyatsuriSource, fade: f64): i64 {
+# Works out what a fade of `fade` seconds from what is shown now to `next`, which goes `speed` times as fast, needs. An
+# error code, and nothing of the play has changed then that anybody sees.
+fn _ayatsuri_fade(f: *AyatsuriPlay, next: *AyatsuriSource, speed: f64, fade: f64): i64 {
     var now: *AyatsuriSource = _ayatsuri_playing(f);
     var gone: *f64 = _ayatsuri_gone(f);
     var kept: AyatsuriSource;
@@ -571,7 +634,7 @@ fn _ayatsuri_fade(f: *AyatsuriPlay, next: *AyatsuriSource, fade: f64): i64 {
     memcpy(old.ptr, is.ptr, f.bones * sizeof(AyatsuriChange));
     bad = _ayatsuri_source_pose(f, next, _ayatsuri_spare(f, 1));
     memcpy(&kept, next, sizeof(AyatsuriSource));
-    moment[0] = _AYATSURI_MOMENT;
+    moment[0] = _AYATSURI_MOMENT * speed;
     moment[1] = 0.0;
     _ayatsuri_pass(&kept, &moment);
     if (bad == AYATSURI_ERR_NONE) { bad = _ayatsuri_source_pose(f, &kept, _ayatsuri_spare(f, 3)); }
@@ -581,21 +644,21 @@ fn _ayatsuri_fade(f: *AyatsuriPlay, next: *AyatsuriSource, fade: f64): i64 {
 
 fn _ayatsuri_gone(f: *AyatsuriPlay): *f64 { var a = f; return a + offsetof(AyatsuriPlay, gone); }
 
-# Lets the figure go over to `next` within `fade` seconds. told: 1 when the marks where it begins are told already. An
-# error code, and then all goes on as before.
-fn _ayatsuri_over_to(f: *AyatsuriPlay, next: *AyatsuriSource, fade: f64, told): i64 {
+# Lets the figure go over to `next`, which goes `speed` times as fast, within `fade` seconds. told: 1 when the marks
+# where it begins are told already. An error code, and then all goes on as before.
+fn _ayatsuri_over_to(f: *AyatsuriPlay, next: *AyatsuriSource, speed: f64, fade: f64, told): i64 {
     if (!(fade >= 0.0 && fade <= _AYATSURI_LONGEST)) { return AYATSURI_ERR_TIME; }
     var fades = fade > _AYATSURI_SOON;
     var was: f64[4];
     var is: f64[4];
     _ayatsuri_rate(f, &was);
     if (fades == 1) {
-        var bad = _ayatsuri_fade(f, next, fade);
+        var bad = _ayatsuri_fade(f, next, speed, fade);
         if (bad != AYATSURI_ERR_NONE) { return bad; }
     }
     ayatsuri_led(f, _ayatsuri_place(f));             # from here on it is led by the new one
     memcpy(_ayatsuri_playing(f), next, sizeof(AyatsuriSource));
-    f.speed = 1.0;
+    f.speed = speed;
     f.fading = 0;
     f.fade = 0.0;
     memset(_ayatsuri_gone(f), 0, 16);
@@ -606,17 +669,24 @@ fn _ayatsuri_over_to(f: *AyatsuriPlay, next: *AyatsuriSource, fade: f64, told): 
         for (var k = 0; k < 4; k = k + 1) { f.slip[k] = was[k] - is[k]; }
     }
     _ayatsuri_from_here(f);
-    # Marks count from here, or from just before.
+    return _ayatsuri_marks_from(f, told);
+}
+
+# Lets the marks that come by count from where the movement is now: that which is just here is told next, or for told =
+# 1 isn't any more.
+fn _ayatsuri_marks_from(f: *AyatsuriPlay, told): i64 {
+    var s: *AyatsuriSource = _ayatsuri_playing(f);
     var span: f64[2];
-    f.to = f64_from(next.step) + next.part[0] - 0.000000000001;
-    if (told == 1 && next.n > 0) {
-        _ayatsuri_span(next, next.step, &span);
-        if (span[0] > 0.0) { f.to = f.to + _AYATSURI_SOON / span[0]; }
+    var by: f64 = -0.000000000001;
+    if (told == 1 && s.n > 0) {
+        _ayatsuri_span(s, s.step, &span);
+        if (span[0] > 0.0) { by = by + _AYATSURI_SOON / span[0]; }
     }
+    if (f.speed < 0.0) { by = -by; }
+    f.to = f64_from(s.step) + s.part[0] + by;
     f.from = f.to;
     f.turns = 0;
     f.told_turn = 0;
-    f.told_at = -1.0;
     f.told_mark = 0;
     return AYATSURI_ERR_NONE;
 }
@@ -632,20 +702,62 @@ fn ayatsuri_go_once(f: *AyatsuriPlay, c: *AyatsuriClip, fade: f64): i64 { return
 
 # Both of them.
 fn _ayatsuri_go_to(f: *AyatsuriPlay, c: *AyatsuriClip, fade: f64, once): i64 {
+    var begin: f64 = 0.0;
+    return ayatsuri_go_from(f, c, fade, begin, 1.0, once);
+}
+
+# Lets the figure go over to the movement `c` within `fade` seconds, not from its beginning but from its second
+# `seconds`, and `times` as fast: below 0 backwards. once: 1 when it stops at its end, which backwards is its beginning.
+# A door that closes is one that opens, from its last second and at -1. For c = 0 it goes back to rest. An error code,
+# and then all goes on as before.
+fn ayatsuri_go_from(f: *AyatsuriPlay, c: *AyatsuriClip, fade: f64, seconds: f64, times: f64, once): i64 {
     var next: AyatsuriSource;
     var clips: i64[1];
     var one: f64[1];
     if (_ayatsuri_plays(f) == 0) { return AYATSURI_ERR_RIG; }
+    if (!(f64_abs(times) <= _AYATSURI_FASTEST)) { return AYATSURI_ERR_TIME; }
     if (c == 0) {
         memset(&next, 0, sizeof(AyatsuriSource));
         next.steps = 1;
-        return _ayatsuri_over_to(f, &next, fade, 0);
+        return _ayatsuri_over_to(f, &next, times, fade, 0);
     }
+    if (!(seconds >= 0.0 && seconds <= c.length)) { return AYATSURI_ERR_TIME; }
     clips[0] = c;
     one[0] = 1.0;
-    var bad = _ayatsuri_source(&next, f.rig, &clips, &one, 1, once);
+    var bad = _ayatsuri_source(&next, f.rig, &clips, &one, 1, once != 0);
     if (bad != AYATSURI_ERR_NONE) { return bad; }
-    return _ayatsuri_over_to(f, &next, fade, 0);
+    _ayatsuri_put_to(&next, seconds);
+    return _ayatsuri_over_to(f, &next, times, fade, 0);
+}
+
+# Puts what plays to where its first movement is at its second `seconds`, from 0 to its length.
+fn _ayatsuri_put_to(s: *AyatsuriSource, seconds: f64): i64 {
+    _ayatsuri_put_at(s, _ayatsuri_steps_at(s, 0, seconds));
+    var c: *AyatsuriClip = _ayatsuri_clip_of(s, 0);
+    if (seconds < c.length || s.n > 1) { return 0; }
+    s.step = 0;                                      # the end of a movement alone, and not its beginning once more
+    s.part[0] = 1.0;
+    s.part[1] = 0.0;
+    return 0;
+}
+
+# Puts the movement that plays to its second `seconds`, from 0 to its length: at once, without a fade, and a fade that
+# there is goes on. Of several in step it is the one with the largest weight, and the others go along. Where the figure
+# is doesn't change by that. A mark that is just there comes by in the next tick. An error code, and then all goes on as
+# before.
+fn ayatsuri_seek(f: *AyatsuriPlay, seconds: f64): i64 {
+    if (_ayatsuri_plays(f) == 0) { return AYATSURI_ERR_RIG; }
+    var s: *AyatsuriSource = _ayatsuri_playing(f);
+    if (s.n == 0) { return AYATSURI_ERR_CLIP; }
+    var i = _ayatsuri_heaviest(s);
+    var c: *AyatsuriClip = _ayatsuri_clip_of(s, i);
+    if (!(seconds >= 0.0 && seconds <= c.length)) { return AYATSURI_ERR_TIME; }
+    ayatsuri_led(f, _ayatsuri_place(f));
+    if (s.n == 1) { _ayatsuri_put_to(s, seconds); }
+    else { _ayatsuri_put_at(s, _ayatsuri_steps_at(s, i, seconds)); }
+    s.done = 0;
+    _ayatsuri_from_here(f);
+    return _ayatsuri_marks_from(f, 0);
 }
 
 # Puts `next` to where it is as far between two steps as what plays now, by the marks that both have, or without any to
@@ -687,8 +799,8 @@ fn ayatsuri_go_together(f: *AyatsuriPlay, clips: *i64, weights: *f64, n, fade: f
         memcpy(&beside, &next, sizeof(AyatsuriSource));
         if (_ayatsuri_keep_step(f, &beside, &common) != AYATSURI_ERR_NONE) { common[0] = 0; }
     }
-    if (common[0] == 1) { return _ayatsuri_over_to(f, &beside, fade, 1); }
-    return _ayatsuri_over_to(f, &next, fade, 0);
+    if (common[0] == 1) { return _ayatsuri_over_to(f, &beside, 1.0, fade, 1); }
+    return _ayatsuri_over_to(f, &next, 1.0, fade, 0);
 }
 
 # Lets the figure go over to the movement `c`, but not from its beginning: from where it is as far between two steps as
@@ -706,7 +818,7 @@ fn ayatsuri_go_in_step(f: *AyatsuriPlay, c: *AyatsuriClip, fade: f64): i64 {
     var bad = _ayatsuri_source(&next, f.rig, &clips, &one, 1, 0);
     if (bad == AYATSURI_ERR_NONE) { bad = _ayatsuri_keep_step(f, &next, &common); }
     if (bad != AYATSURI_ERR_NONE) { return bad; }
-    return _ayatsuri_over_to(f, &next, fade, 1);
+    return _ayatsuri_over_to(f, &next, 1.0, fade, 1);
 }
 
 # Gives the movements that go together other weights, from now on. An error code, and then they have those they had.
@@ -719,11 +831,17 @@ fn ayatsuri_weigh(f: *AyatsuriPlay, weights: *f64): i64 {
     return AYATSURI_ERR_NONE;
 }
 
-# Lets the movement that plays go `times` as fast, from now on and until the next one: 0 stops it. A fade isn't changed
-# by that. An error code.
+# Lets the movement that plays go `times` as fast, from now on and until the next one: 0 stops it, and below 0 it goes
+# backwards. One that plays once and is at its end goes on from there when it is turned around. A fade isn't changed by
+# that. An error code.
 fn ayatsuri_speed(f: *AyatsuriPlay, times: f64): i64 {
     if (_ayatsuri_plays(f) == 0) { return AYATSURI_ERR_RIG; }
-    if (!(times >= 0.0 && times <= 1000.0)) { return AYATSURI_ERR_TIME; }
+    if (!(f64_abs(times) <= _AYATSURI_FASTEST)) { return AYATSURI_ERR_TIME; }
+    var s: *AyatsuriSource = _ayatsuri_playing(f);
+    if (s.done == 1) {
+        if (times < 0.0 && s.part[0] == 1.0) { s.done = 0; }
+        if (times > 0.0 && s.part[0] == 0.0) { s.done = 0; }
+    }
     f.speed = times;
     return AYATSURI_ERR_NONE;
 }
@@ -752,15 +870,20 @@ fn _ayatsuri_ticked(f: *AyatsuriPlay, seconds: *f64): i64 {
     _ayatsuri_sum22(since, &by, since);
     f.turns = s.turns - before;
     f.told_turn = 0;
-    f.told_at = -1.0;
     f.told_mark = 0;
     if (s.n > 0) {
         var span: f64[2];
+        var soon: f64 = 0.0;
         _ayatsuri_span(s, s.step, &span);
-        var to: f64 = f64_from(s.step) + s.part[0];
-        if (span[0] > 0.0) { to = to + _AYATSURI_SOON / span[0]; }
-        f.to = f64_from(f.turns * s.steps) + to;
-        if (f.to < f.from) { f.to = f.from; }
+        if (span[0] > 0.0) { soon = _AYATSURI_SOON / span[0]; }
+        var is: f64 = f64_from(f.turns * s.steps) + (f64_from(s.step) + s.part[0]);
+        if (f.speed < 0.0) {
+            f.to = is - soon;
+            if (f.to > f.from) { f.to = f.from; }
+        } else {
+            f.to = is + soon;
+            if (f.to < f.from) { f.to = f.from; }
+        }
     }
     if (f.fading == 0) { return AYATSURI_ERR_NONE; }
     _ayatsuri_sum22(gone, seconds, gone);
@@ -829,7 +952,7 @@ fn ayatsuri_seconds(f: *AyatsuriPlay): f64 {
     return _ayatsuri_source_time(s, _ayatsuri_heaviest(s));
 }
 
-# How many whole cycles of it have passed.
+# How many whole cycles of it have passed, less those that it went back.
 #must_use
 fn ayatsuri_cycles(f: *AyatsuriPlay): i64 { return f.now.turns; }
 
@@ -846,38 +969,58 @@ fn _ayatsuri_mark_step(s: *AyatsuriSource, i, m: *AyatsuriMark): f64 {
 # The name of the next mark that was passed in the last tick, in the order in which they came by, or 0 when all of them
 # have been told. Every mark is passed once in every cycle, also when a tick takes several cycles, and one at the
 # beginning at once. Of several movements in step it is the marks of the one with the largest weight, and those that all
-# share come only once.
+# share come only once. A movement that goes backwards comes by its marks in the other order.
 fn ayatsuri_passed(f: *AyatsuriPlay): cstring {
     var s: *AyatsuriSource = _ayatsuri_playing(f);
     if (s.n == 0) { return 0; }
     var i = _ayatsuri_heaviest(s);
     var c: *AyatsuriClip = _ayatsuri_clip_of(s, i);
     if (ayatsuri_marks(c) == 0) { return 0; }
-    while (f64_from(f.told_turn * s.steps) <= f.to) {
-        var from: f64 = f.from - f64_from(f.told_turn * s.steps);
-        var to: f64 = f.to - f64_from(f.told_turn * s.steps);
-        var best = -1;
-        var at: f64 = 0.0;
-        for (var k = 0; k < ayatsuri_marks(c); k = k + 1) {
-            var x: f64 = _ayatsuri_mark_step(s, i, _ayatsuri_mark_at(c, k));
-            if (!(x > from && x <= to)) { continue; }
-            if (x < f.told_at || (x == f.told_at && k < f.told_mark)) { continue; }              # told already
-            if (best < 0 || x < at) {
-                best = k;
-                at = x;
-            }
-        }
-        if (best >= 0) {
-            f.told_at = at;
-            f.told_mark = best + 1;
-            var m: *AyatsuriMark = _ayatsuri_mark_at(c, best);
+    var back = f.to < f.from;
+    while (1 == 1) {
+        var cycle: f64 = f64_from(f.told_turn * s.steps);                # where the one begins that is looked at
+        if (back == 0 && cycle > f.to) { return 0; }
+        if (back == 1 && cycle + f64_from(s.steps) < f.to) { return 0; }
+        if (s.once == 1 && f.told_turn != 0) { return 0; }               # behind its end nothing begins again
+        var next = _ayatsuri_next_mark(f, s, i, cycle, back);
+        if (next > 0) {
+            var m: *AyatsuriMark = _ayatsuri_mark_at(c, next - 1);
+            f.told_at = _ayatsuri_mark_step(s, i, m);
+            f.told_mark = next;
             return m.name;
         }
-        f.told_turn = f.told_turn + 1;
-        f.told_at = -1.0;
+        f.told_turn = f.told_turn + 1 - 2 * back;
         f.told_mark = 0;
     }
     return 0;
+}
+
+# The mark of movement `i` that the last tick came by next after the one that was told last, in the cycle that begins at
+# `cycle`: a number from 1, or 0 when there is no more. Marks at the same time come in their order, and backwards in the
+# other.
+fn _ayatsuri_next_mark(f: *AyatsuriPlay, s: *AyatsuriSource, i, cycle: f64, back): i64 {
+    var c: *AyatsuriClip = _ayatsuri_clip_of(s, i);
+    var from: f64 = f.from - cycle;
+    var to: f64 = f.to - cycle;
+    var best = 0;
+    var at: f64 = 0.0;
+    for (var n = 1; n <= ayatsuri_marks(c); n = n + 1) {
+        var k = n;
+        if (back == 1) { k = ayatsuri_marks(c) + 1 - n; }
+        var x: f64 = _ayatsuri_mark_step(s, i, _ayatsuri_mark_at(c, k - 1));
+        if (back == 0) {
+            if (!(x > from && x <= to)) { continue; }
+            if (f.told_mark > 0 && (x < f.told_at || (x == f.told_at && k <= f.told_mark))) { continue; }
+            if (best > 0 && x >= at) { continue; }
+        } else {
+            if (!(x < from && x >= to)) { continue; }
+            if (f.told_mark > 0 && (x > f.told_at || (x == f.told_at && k >= f.told_mark))) { continue; }
+            if (best > 0 && x <= at) { continue; }
+        }
+        best = k;
+        at = x;
+    }
+    return best;
 }
 
 # ── where it leads ──────────────────────────────────────────────────────────────────────────────────────────────────

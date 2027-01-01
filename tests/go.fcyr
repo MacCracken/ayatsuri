@@ -72,7 +72,9 @@ fn some_time(): f64 {
 # count may be one more or less at both ends, where a microsecond decides.
 fn told_right(f: *AyatsuriPlay, before, cycles): i64 {
     var many = 0;
-    if (cycles - before > 1000) { return 1; }        # they would all be told, but that takes its time
+    var many_cycles = cycles - before;               # there or back
+    if (many_cycles < 0) { many_cycles = 0 - many_cycles; }
+    if (many_cycles > 1000) { return 1; }            # they would all be told, but that takes its time
     while (ayatsuri_passed(f) != 0) {
         many = many + 1;
         if (many > 10000000) { return 0; }
@@ -80,7 +82,7 @@ fn told_right(f: *AyatsuriPlay, before, cycles): i64 {
     var c: *AyatsuriClip = ayatsuri_playing(f);
     if (c == 0) { return many == 0; }
     var marks = ayatsuri_marks(c);
-    return many >= (cycles - before - 1) * marks && many <= (cycles - before + 1) * marks + marks;
+    return many >= (many_cycles - 1) * marks && many <= (many_cycles + 1) * marks + marks;
 }
 
 # One figure in a game of 200 ticks: 0 when all is well.
@@ -93,7 +95,7 @@ fn game(r: *AyatsuriRig, clips: *i64, done: *i64): i64 {
     for (var i = 0; i < 200 && wrong == 0; i = i + 1) {
         if (below(6) == 0) {
             var was: *AyatsuriClip = ayatsuri_playing(&f);
-            var k = below(9);
+            var k = below(11);
             var c = clips[below(CLIPS)];
             var fade: f64 = some_time();
             var ok = 0;
@@ -113,18 +115,23 @@ fn game(r: *AyatsuriRig, clips: *i64, done: *i64): i64 {
             if (k == 4) { ok = ayatsuri_go_in_step(&f, c, fade); }
             if (k == 5 || k == 6) { ok = ayatsuri_go_together(&f, &some, &w, 1 + below(4), fade); }
             if (k == 7) {
-                var times: f64 = f64_abs(within(3.0));
+                var times: f64 = within(3.0);
                 if (below(10) == 0) { times = odd(); }
                 ok = ayatsuri_speed(&f, times);
             }
             if (k == 8) { ok = ayatsuri_go(&f, 0, fade); }
+            var long: f64 = 0.0;
+            if (was != 0) { long = was.length * f64_abs(within(1.0)); }
+            if (below(30) == 0) { long = odd(); }
+            if (k == 9) { ok = ayatsuri_go_from(&f, was, fade, long, within(3.0), below(2)); }
+            if (k == 10) { ok = ayatsuri_seek(&f, long); }
             ayatsuri_show(&f, &q);
             ayatsuri_led(&f, &there);
             var bones = ayatsuri_bones(r) * sizeof(AyatsuriChange);
             var a: *AyatsuriBuf = _ayatsuri_changes(&p);
             var b: *AyatsuriBuf = _ayatsuri_changes(&q);
             # What is refused changes nothing, and neither does a fade that has just begun.
-            if (ok != 0 || (k != 7 && fade > 0.000001)) {
+            if (ok != 0 || (k != 7 && k != 10 && fade > 0.000001)) {
                 if (memeq(a.ptr, b.ptr, bones) == 0) { wrong = broken("a pose that jumps"); }
             }
             if (ok != 0 && ayatsuri_playing(&f) != was) { wrong = broken("a refused movement that plays"); }

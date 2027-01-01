@@ -1,0 +1,73 @@
+[package]
+name = "ayatsuri-in-kiran"
+version = "0.0.0"
+description = "Figures of kiran that go over from one movement into the next with ayatsuri, as a game has them"
+license = "GPL-3.0-only"
+language = "cyrius"
+cyrius = "6.7.24"
+
+[build]
+entry = "src/scene.cyr"
+output = "build/scene"
+
+# What kiran 2.0.0 and ayatsuri need of the stdlib.
+[deps]
+stdlib = ["string", "fmt", "alloc", "vec", "str", "syscalls", "fnptr", "result", "tagged", "math", "ganita", "freelist",
+    "float_text", "bayan", "hashmap", "thread", "io", "fs", "args", "flags", "sakshi", "assert"]
+
+# A game of kiran, by its released bundles, with the versions that kiran 2.0.0 is tried with. soorat's bundle has the core
+# in it that ayatsuri's bundle stands on: a game has it once. So this has a manifest of its own, and the library's pins
+# stay as they are.
+[deps.hisab]
+git = "https://github.com/MacCracken/hisab.git"
+tag = "3.6.2"
+modules = ["dist/hisab.cyr"]
+
+[deps.raasta]
+git = "https://github.com/MacCracken/raasta.git"
+tag = "2.1.1"
+modules = ["dist/raasta.cyr"]
+
+[deps.soorat]
+git = "https://github.com/MacCracken/soorat.git"
+tag = "2.4.1"
+modules = ["dist/soorat-gltf.cyr"]
+
+[deps.sankoch]
+git = "https://github.com/MacCracken/sankoch.git"
+tag = "2.10.2"
+modules = ["dist/sankoch-zlib.cyr"]
+
+[deps.chitra]
+git = "https://github.com/MacCracken/chitra.git"
+tag = "1.5.0"
+modules = ["dist/chitra.cyr"]
+
+# Behind what its parts stand on.
+[deps.kiran]
+git = "https://github.com/MacCracken/kiran.git"
+tag = "2.0.0"
+modules = ["dist/kiran.cyr", "dist/kiran-models.cyr", "dist/kiran-navigation.cyr"]
+
+# What draws on a graphics card, on Linux: `cyrius deps --features card` (tests/kiran/graphics.sh).
+[features]
+default = []
+card = ["soorat-gpu", "mabda", "kiran-card"]
+
+[deps.soorat-gpu]
+git = "https://github.com/MacCracken/soorat.git"
+tag = "2.4.1"
+modules = ["dist/soorat-gpu-gltf.cyr"]
+optional = true
+
+[deps.mabda]
+git = "https://github.com/MacCracken/mabda.git"
+tag = "4.5.4"
+modules = ["dist/mabda.cyr", "dist/mabda-wlclient.cyr"]
+optional = true
+
+[deps.kiran-card]
+git = "https://github.com/MacCracken/kiran.git"
+tag = "2.0.0"
+modules = ["dist/kiran-rendering.cyr"]
+optional = true

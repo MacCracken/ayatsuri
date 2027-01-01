@@ -1,0 +1,132 @@
+# screen.cyr — a figure as the graphics card draws it, its shape bent there by its bones, against the same figure that
+# ayatsuri has bent here and katachi has written as a plain model: how many pixels differ.
+#
+#     screen arm.glb bend 1.5 bent.glb [both.ppm]      # the movement `bend` of arm.glb at 1.5 s, and a plain model
+#
+# Both are in a world of kiran, in its daylight, seen by the same camera. It prints how many of 10,000 pixels differ by
+# more than 24 of 255 in a colour, as katachi counts for its approved pictures, and how many of 10,000 the figure
+# covers. With a fifth word it writes both pictures side by side. It is built by tests/kiran/graphics.sh.
+
+include "src/movement.cyr"
+include "src/shim.cyr"
+
+const WIDE = 512;
+const HIGH = 512;
+
+var err: *KiranError = 0;
+
+# Says what went wrong, and ends with 1.
+fn wrong(why: cstring): i64 {
+    println(why);
+    return 1;
+}
+
+# A world with one thing in it, a model from this file, and what it is.
+fn world_with(path: cstring, who: *i64): *KiranWorld {
+    var t, v = kiran_world_new(err);
+    var w: *KiranWorld = _kiran_as<KiranWorld>(v);
+    t, v = kiran_stage_start(w, err);
+    t, v = kiran_movement_start(w, err);
+    t, v = kiran_spawn(w, err);
+    who[0] = v;
+    var m: KiranModel;
+    if (kiran_model_init(&m, str_from(path)) == 0) { return _kiran_as<KiranWorld>(0); }
+    t, v = kiran_set(w, who[0], &m, err);
+    var place: KiranTransform;
+    kiran_transform_init(&place);
+    t, v = kiran_set(w, who[0], &place, err);
+    if (t == Err) { return _kiran_as<KiranWorld>(0); }
+    return w;
+}
+
+# Draws a world, as the camera sees it, into the pixels at `out`: 1, or 0 when that can't be.
+fn drawn(ctx, w: *KiranWorld, camera: *KiranCamera, out): i64 {
+    var r: KiranSooratRenderer;
+    var how: KiranRenderConfig;
+    var t, v = kiran_set_resource(w, camera, err);
+    kiran_render_config_init(&how);
+    if (t == Err || kiran_soorat_init(&r) == 0) { return 0; }
+    t, v = kiran_soorat_open(&r, ctx, kiran_resource_mut<KiranShelf>(w), WIDE, HIGH, err);
+    if (t == Ok) { t, v = r.renderer_start(&how, err); }
+    if (t == Ok) { t, v = movement_draw(w, &r, WIDE, HIGH, err); }
+    if (t == Ok && gpu_render_target_read(ctx, r.card.target, out, 4 * WIDE * HIGH) != 0) { t = Err; }
+    kiran_soorat_drop(&r);
+    return t == Ok;
+}
+
+# How many pixels of the two differ by more than `most` in a colour.
+fn differ(p, q, most): i64 {
+    var many = 0;
+    for (var i = 0; i < WIDE * HIGH; i += 1) {
+        var far = 0;
+        for (var k = 0; k < 3; k += 1) {
+            var d = load8(p + 4 * i + k) - load8(q + 4 * i + k);
+            if (d > most || d < 0 - most) { far = 1; }
+        }
+        many += far;
+    }
+    return many;
+}
+
+# Writes both side by side as a PPM file.
+fn kept(path: cstring, p, q) {
+    var head = "P6 1024 512 255\n";
+    var n = strlen(head);
+    var all = alloc(n + 6 * WIDE * HIGH);
+    memcpy(all, head, n);
+    for (var y = 0; y < HIGH; y += 1) {
+        for (var x = 0; x < 2 * WIDE; x += 1) {
+            var from = p + 4 * (y * WIDE + x);
+            if (x >= WIDE) { from = q + 4 * (y * WIDE + x - WIDE); }
+            for (var k = 0; k < 3; k += 1) { store8(all + n + 3 * (2 * y * WIDE + x) + k, load8(from + k)); }
+        }
+    }
+    return file_write_all(path, all, n + 6 * WIDE * HIGH);
+}
+
+# Draws both and counts.
+fn mabda_main(table, card): i64 {
+    args_init();
+    wgpu_ffi_init_table(table);
+    if (card == 0) { return 77; }
+    var u, ctx = gpu_context_from_preinit(card);
+    if (ctx == 0) { return 77; }
+    if (argc() < 5) { return wrong("screen <file with bones> <movement> <seconds> <plain file> [both.ppm]"); }
+    err = _kiran_as<KiranError>(alloc(sizeof(KiranError)));
+    var who: i64[1];
+    var what: i64[1];
+    var bent = world_with(argv(1), &who);
+    var plain = world_with(argv(4), &what);
+    if (bent == 0 || plain == 0) { return wrong(kiran_error_text(err)); }
+    var t, v = kiran_movement_rig(bent, str_from(argv(1)), err);
+    if (t == Err) { return wrong(kiran_error_text(err)); }
+    var rig = _kiran_rig(v);
+    var clip = 1;
+    while (clip <= ayatsuri_clips(rig) && streq(ayatsuri_clip_name(ayatsuri_clip_at(rig, clip)), argv(2)) == 0) {
+        clip += 1;
+    }
+    if (clip > ayatsuri_clips(rig)) { return wrong("there is no such movement"); }
+    var a: KiranAnimState;
+    kiran_anim_init(&a);
+    kiran_anim_add(&a, argv(2), clip - 1, err);
+    a.time = f32_parse(argv(3));
+    t, v = kiran_set(bent, who[0], &a, err);
+    if (t == Ok) { t, v = kiran_movement_run(bent, 0.0, err); }
+    if (t == Err || kiran_movement_pose(bent, who[0]) == 0) { return wrong("it doesn't move"); }         # by ayatsuri
+    var camera: KiranCamera;
+    t, v = kiran_propagate_transforms(plain, err);
+    t, v = kiran_stage_see_all(plain, WIDE, HIGH, &camera, err);
+    if (t == Err) { return wrong(kiran_error_text(err)); }
+    var p = alloc(4 * WIDE * HIGH);
+    var q = alloc(4 * WIDE * HIGH);
+    var nothing = alloc(4 * WIDE * HIGH);
+    if (drawn(ctx, bent, &camera, p) == 0) { return wrong(kiran_error_text(err)); }
+    if (drawn(ctx, plain, &camera, q) == 0) { return wrong(kiran_error_text(err)); }
+    for (var i = 0; i < WIDE * HIGH; i += 1) { store32(nothing + 4 * i, load32(q)); }
+    if (argc() > 5) { kept(argv(5), p, q); }
+    fmt_int((differ(p, q, 24) * 10000 + WIDE * HIGH - 1) / (WIDE * HIGH));
+    print(" of 10,000 pixels differ, and the figure covers ", 48);
+    fmt_int(differ(q, nothing, 8) * 10000 / (WIDE * HIGH));
+    println("");
+    return 0;
+}

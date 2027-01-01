@@ -23,7 +23,7 @@ while (name != 0) {                                              # and these mar
 ayatsuri_go_in_step(&f, run, 0.4);
 ```
 
-[stroll.cyr](../examples/stroll.cyr) is a whole program, and [person.cyr](../examples/models/person.cyr) the one that made the pictures. From tick to tick nothing is allocated, and `ayatsuri_play_drop(&f)` gives back what a play holds.
+[stroll.cyr](../examples/stroll.cyr) is a whole program, and [person.cyr](../examples/models/person.cyr) the one that made the pictures. In a game of kiran's, kiran says which movement comes when, and one call does the rest ([figures in kiran](in-kiran.md)). From tick to tick nothing is allocated, and `ayatsuri_play_drop(&f)` gives back what a play holds.
 
 ## From one movement to the next
 
@@ -34,10 +34,14 @@ ayatsuri_go_in_step(&f, run, 0.4);
 | `ayatsuri_go_in_step(f, c, fade)` | begins it where the present movement is, by the marks of both: the foot that comes next is the one that would have come |
 | `ayatsuri_go_together(f, clips, weights, n, fade)` | does up to four at the same time, in step: half walking and half running |
 | `ayatsuri_weigh(f, weights)` | changes how much of each it does, at any time and without a jump |
-| `ayatsuri_speed(f, times)` | goes so many times as fast until the next movement |
+| `ayatsuri_speed(f, times)` | goes so many times as fast until the next movement, and below 0 backwards |
+| `ayatsuri_go_from(f, c, fade, seconds, times, once)` | goes over to `c` from its second `seconds`, `times` as fast, and with `once` = 1 until its end |
+| `ayatsuri_seek(f, seconds)` | is at that second of its movement at once. A fade goes on, and the figure stays where it is |
 
 **A fade takes as many seconds as you say**: 0.1 to 0.4 look right for most. It plays only the new movement, and what the old pose was away from it dies out, as it was moving ([ADR 0024](../adr/0024-a-fade-plays-one-movement.md)). So a fade can begin at any time, also within another. Its first picture is what was shown last,
 and at its end the new movement plays alone, bit for bit.
+
+**Backwards** is a door that closes: one that opens, from its last second on and at -1, `ayatsuri_go_from(f, open, 0.2, ayatsuri_clip_length(open), -1.0, 1)`. Marks come by in the other order, and a movement that leads ahead leads back. One that plays once is done at its beginning.
 
 In a fade from a walk into standing the feet slide. Keep it short. For a slow change from walking to running take both together and change their weights.
 

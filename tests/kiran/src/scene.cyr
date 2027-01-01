@@ -1,0 +1,613 @@
+# scene.cyr — figures in a world of kiran that go over from one movement into the next with ayatsuri: what is shown is
+# what ayatsuri gives by itself, bit for bit; one movement alone is shown as kiran does it; and feet stay where they are
+# put down while the game moves a figure along.
+#
+#     scene alone|fades|steps|strolls|walks|hurries|leads|others         # in the folder with person.glb
+
+include "build/ayatsuri.cyr"
+include "src/movement.cyr"
+include "src/shim.cyr"
+include "build/tell.cyr"
+
+const FILE = "person.glb";
+const DT = 0.01666666753590107;                      # a sixtieth of a second, as the nearest f32
+
+var err: *KiranError = 0;
+
+# Says what went wrong with a call, when it did. Its value.
+fn fine(t, v): i64 {
+    if (t == Err) { assert(0, kiran_error_text(err)); }
+    return v;
+}
+
+# A world with the person in it, who walks, runs (after "run", within `fade` seconds) and waves, once. ours: 1 when they
+# move by ayatsuri.
+fn world_of(ours, fade: f64, who: *i64): *KiranWorld {
+    var t, v = kiran_world_new(err);
+    var w: *KiranWorld = _kiran_as<KiranWorld>(fine(t, v));
+    t, v = kiran_stage_start(w, err);
+    fine(t, v);
+    if (ours == 1) {
+        t, v = kiran_movement_start(w, err);
+        fine(t, v);
+    }
+    t, v = kiran_spawn(w, err);
+    who[0] = fine(t, v);
+    var m: KiranModel;
+    assert(kiran_model_init(&m, str_from(FILE)) == 1, "a model");
+    t, v = kiran_set(w, who[0], &m, err);
+    fine(t, v);
+    var place: KiranTransform;
+    kiran_transform_init(&place);
+    t, v = kiran_set(w, who[0], &place, err);
+    fine(t, v);
+    var a: KiranAnimState;
+    kiran_anim_init(&a);
+    kiran_anim_add(&a, "walk", 0, err);
+    kiran_anim_add(&a, "run", 1, err);
+    kiran_anim_add_once(&a, "wave", 2, 0.0, err);
+    kiran_anim_connect(&a, 0, 1, f32_from(fade), "run", err);
+    kiran_anim_connect(&a, 1, 0, f32_from(fade), "walk", err);
+    kiran_anim_connect(&a, 0, 2, f32_from(fade), "wave", err);
+    kiran_anim_connect(&a, 2, 0, f32_from(fade), "walk", err);
+    t, v = kiran_set(w, who[0], &a, err);
+    fine(t, v);
+    return w;
+}
+
+# What somebody plays.
+fn state_of(w: *KiranWorld, who): *KiranAnimState { return kiran_get<KiranAnimState>(w, who); }
+
+# The matrices of the only figure on the stage, and how many bones they are of.
+fn places_of(w: *KiranWorld): (i64, i64) {
+    var stage: *KiranStage = kiran_resource_mut<KiranStage>(w);
+    var a: *KiranStaged = _kiran_staged(vec_get(stage.figures, 0));
+    return (a.figure.places, a.model.file.bones);
+}
+
+# That figure.
+fn figure_of(w: *KiranWorld): *KiranFigure {
+    var stage: *KiranStage = kiran_resource_mut<KiranStage>(w);
+    return _kiran_staged(vec_get(stage.figures, 0)).figure;
+}
+
+# A frame of either world.
+fn frame(w: *KiranWorld, ours, who, r: *KiranNullRenderer) {
+    var t = Ok;
+    var v = 0;
+    if (ours == 1) {
+        t, v = kiran_movement_run(w, DT, err);
+        fine(t, v);
+        t, v = movement_draw(w, r, 320, 200, err);
+    } else {
+        kiran_anim_tick(state_of(w, who), DT);
+        t, v = kiran_stage_draw(w, r, 320, 200, err);
+    }
+    return fine(t, v);
+}
+
+# The largest difference between two lists of `n` matrices of f32.
+fn apart(a, b, n): f64 {
+    var most: f64 = 0.0;
+    for (var k = 0; k < 64 * n; k += 4) { most = worse(most, f32_to(load32(a + k)) - f32_to(load32(b + k))); }
+    return most;
+}
+
+# One movement alone: in both worlds the same bones, for a minute, and when it goes faster or backwards.
+fn alone() {
+    test_group("one movement alone, in a world of kiran");
+    var who: i64[1];
+    var r: KiranNullRenderer;
+    var how: KiranRenderConfig;
+    kiran_null_renderer_init(&r);
+    kiran_render_config_init(&how);
+    r.renderer_start(&how, err);
+    var a = world_of(0, 0.3, &who);
+    var b = world_of(1, 0.3, &who);
+    var differ = 0;
+    var looks = 0;
+    for (var i = 0; i < 1800; i += 1) {
+        if (i == 600) { kiran_anim_node(state_of(a, who[0]), 0).speed = 1.75; }
+        if (i == 600) { kiran_anim_node(state_of(b, who[0]), 0).speed = 1.75; }
+        if (i == 1200) { kiran_anim_node(state_of(a, who[0]), 0).speed = -0.5; }
+        if (i == 1200) { kiran_anim_node(state_of(b, who[0]), 0).speed = -0.5; }
+        if (i % 9 != 0) {                            # time goes on, and nobody looks
+            kiran_anim_tick(state_of(a, who[0]), DT);
+            kiran_movement_run(b, DT, err);
+            continue;
+        }
+        frame(a, 0, who[0], &r);
+        frame(b, 1, who[0], &r);
+        looks += 1;
+        var p, n = places_of(a);
+        var q, m = places_of(b);
+        if (n != 21 || m != n || memeq(p, q, 64 * n) == 0) { differ += 1; }
+    }
+    assert_eq(looks, 200, "half a minute, looked at 200 times");
+    assert_eq(differ, 0, "the pictures have the same bones as before, bit for bit");
+    kiran_null_renderer_drop(&r);
+    kiran_world_free(a);
+    kiran_world_free(b);
+    return 0;
+}
+
+# The person's rig, a play and a pose of it, beside kiran: what a program without an engine would do.
+struct Beside { rig: *AyatsuriRig; play: AyatsuriPlay; pose: AyatsuriPose; file: *KiranModelFile; places; joints; }
+
+# What it does.
+fn beside_play(b: *Beside): *AyatsuriPlay { var a = b; return a + offsetof(Beside, play); }
+# The pose of that.
+fn beside_pose(b: *Beside): *AyatsuriPose { var a = b; return a + offsetof(Beside, pose); }
+
+# Makes it, with the rig that the world has.
+fn beside(b: *Beside, w: *KiranWorld) {
+    var t, v = kiran_movement_rig(w, str_from(FILE), err);
+    b.rig = _kiran_rig(fine(t, v));
+    ayatsuri_play(beside_play(b), b.rig);
+    ayatsuri_pose(beside_pose(b), b.rig);
+    var shelf: *KiranShelf = kiran_resource_mut<KiranShelf>(w);
+    t, v = kiran_shelf_model(shelf, str_from(FILE), err);
+    b.file = _kiran_shelf_model(fine(t, v)).file;
+    b.places = alloc(64 * 128);
+    b.joints = alloc(sizeof(SrJoint) * 128);
+    return 0;
+}
+
+# Its matrices now.
+fn beside_places(b: *Beside) {
+    var s: SrSkeleton;
+    ayatsuri_show(beside_play(b), beside_pose(b));
+    ayatsuri_joints(beside_pose(b), b.joints);
+    s.joints = b.joints;
+    s.joint_count = ayatsuri_bones(b.rig);
+    return SrSkeleton_compute_joint_matrices_above(&s, load64(b.file.above), b.places);
+}
+
+# Gives it back.
+fn beside_drop(b: *Beside) {
+    ayatsuri_play_drop(beside_play(b));
+    return ayatsuri_pose_drop(beside_pose(b));
+}
+
+# Fades in a world, and the same calls of ayatsuri without one. marks: 1 when walk and run say when feet come down.
+fn fades(marks) {
+    var who: i64[1];
+    var r: KiranNullRenderer;
+    var how: KiranRenderConfig;
+    var b: Beside;
+    kiran_null_renderer_init(&r);
+    kiran_render_config_init(&how);
+    r.renderer_start(&how, err);
+    var w = world_of(1, 0.3, &who);
+    beside(&b, w);
+    var walk = ayatsuri_clip_find(b.rig, "walk");
+    var run = ayatsuri_clip_find(b.rig, "run");
+    if (marks == 1) {
+        ayatsuri_mark(walk, "left foot", 0.0);
+        ayatsuri_mark(walk, "right foot", ayatsuri_clip_length(walk) * 0.5);
+        ayatsuri_mark(run, "left foot", 0.0);
+        ayatsuri_mark(run, "right foot", ayatsuri_clip_length(run) * 0.5);
+    }
+    var differ = 0;
+    var faded = 0;
+    var ended = 0;
+    var heard = 0;
+    var by_kiran = 0;
+    var far: f64 = 0.0;
+    var f = beside_play(&b);
+    ayatsuri_go(f, walk, 0.0);
+    for (var i = 1; i <= 900; i += 1) {
+        var a = state_of(w, who[0]);
+        if (i == 100) { kiran_anim_set(a, "run", 1, err); }
+        if (i == 400) { kiran_anim_set(a, "walk", 1, err); }
+        if (i == 600) { kiran_anim_set(a, "wave", 1, err); }
+        if (i == 800) { kiran_anim_set(a, "walk", 1, err); }
+        if (i == 100 && marks == 0) { ayatsuri_go(f, run, f32_to(f32_from(0.3))); }
+        if (i == 100 && marks == 1) { ayatsuri_go_in_step(f, run, f32_to(f32_from(0.3))); }
+        if (i == 400 && marks == 0) { ayatsuri_go(f, walk, f32_to(f32_from(0.3))); }
+        if (i == 400 && marks == 1) { ayatsuri_go_in_step(f, walk, f32_to(f32_from(0.3))); }
+        if (i == 600) { ayatsuri_go_once(f, ayatsuri_clip_find(b.rig, "wave"), f32_to(f32_from(0.3))); }
+        if (i == 800) { ayatsuri_go(f, walk, f32_to(f32_from(0.3))); }
+        ayatsuri_tick(f, f32_to(DT));
+        beside_places(&b);
+        if (i % 10 == 1 || i < 10) { frame(w, 1, who[0], &r); }
+        else {                                       # what a frame asks for, without all else that is in one
+            kiran_movement_run(w, DT, err);
+            by_kiran += kiran_movement_show(w, who[0], figure_of(w)) == 0;
+        }
+        faded += ayatsuri_fading(f);
+        ended += kiran_anim_is_over(state_of(w, who[0]));
+        while (ayatsuri_passed(kiran_movement(w, who[0])) != 0) { heard += 1; }
+        var p, n = places_of(w);
+        if (i >= 100 && memeq(p, b.places, 64 * n) == 0) { differ += 1; }
+        if (i < 100 && i % 10 == 1) { far = worse(far, apart(p, b.places, n)); }
+    }
+    if (marks == 0) { test_group("fades in a world of kiran"); } else { test_group("fades from foot to foot"); }
+    assert_eq(differ, 0, "800 pictures have the bones that ayatsuri gives by itself, bit for bit");
+    assert_eq(faded, 4 * 17, "four fades of 0.3 s are there");
+    assert_eq(by_kiran, 81, "before the first of them kiran shows its own");
+    told("before the first of them, where kiran shows its own, both are apart by", far);
+    assert(far < 0.00001, "kiran's own pictures are as good as the same");
+    assert(ended > 100, "kiran knows when somebody has waved, without being told how long that takes");
+    told("marks that came by", f64_from(heard));
+    assert(heard >= 20 * marks && heard <= 100 * marks, "and feet are heard when they come down");
+    beside_drop(&b);
+    kiran_null_renderer_drop(&r);
+    kiran_world_free(w);
+    return 0;
+}
+
+# ── walking where it is told ────────────────────────────────────────────────────────────────────────────────────────
+
+const LEFT = "joint 11";                             # the left foot and the right one, by their places in the file
+const RIGHT = "joint 14";
+
+# Where a bone of the figure is in the world.
+fn bone_at(w: *KiranWorld, who, name: cstring, out: *f64) {
+    var pose: *AyatsuriPose = kiran_movement_pose(w, who);
+    var here: f64[3];
+    var m: *f32 = _kiran_floats_of(kiran_get<KiranGlobalTransform>(w, who));
+    ayatsuri_where(pose, ayatsuri_find(pose.rig, name), &here);
+    for (var k = 0; k < 3; k += 1) {
+        out[k] = f32_to(m[12 + k]);
+        for (var c = 0; c < 3; c += 1) { out[k] = out[k] + f32_to(m[4 * c + k]) * here[c]; }
+    }
+    return 0;
+}
+
+# How many metres a cycle of this movement is: as fast as its feet go back while they are down.
+fn stride_of(rig: *AyatsuriRig, c: *AyatsuriClip): f64 {
+    var p: AyatsuriPose;
+    var low: f64 = 1000.0;
+    var at: f64[3];
+    var fast: f64 = 0.0;
+    var many = 0;
+    ayatsuri_pose(&p, rig);
+    var foot = ayatsuri_find(rig, LEFT);
+    for (var turn = 0; turn < 2; turn += 1) {
+        var before: f64 = 0.0;
+        var down = 0;
+        for (var i = 0; i < 400; i += 1) {
+            ayatsuri_at(c, ayatsuri_clip_length(c) * f64_from(i) / 400.0, &p);
+            ayatsuri_where(&p, foot, &at);
+            if (turn == 0) { low = f64_min(low, at[1]); continue; }
+            if (at[1] < low + 0.0001) {
+                if (down == 1) { fast = fast + before - at[2]; many += 1; }
+                down = 1;
+                before = at[2];
+            } else { down = 0; }
+        }
+    }
+    ayatsuri_pose_drop(&p);
+    return fast / f64_from(many) * 400.0;
+}
+
+# Turns somebody towards where they go, 6 degrees in a frame at most, and says by how many degrees they are off.
+fn face(w: *KiranWorld, who, yaw: *f64): f64 {
+    var agent: *KiranNavAgent = kiran_get<KiranNavAgent>(w, who);
+    var x: f64 = f32_to(agent.velocity.x);
+    var z: f64 = f32_to(agent.velocity.y);
+    if (x * x + z * z < 0.0001) { return 0.0; }
+    var off: f64 = ganita_f64_atan2_cr(x, z);
+    off = off * 57.29577951308232 - yaw[0];
+    var around: f64 = f64_round_ties_away(off / 360.0);
+    off = off - 360.0 * around;
+    var by: f64 = f64_max(f64_min(off, 6.0), -6.0);
+    yaw[0] = yaw[0] + by;
+    var t: *KiranTransform = kiran_get<KiranTransform>(w, who);
+    var s, c = ganita_f64_sincos_cr(yaw[0] * 0.008726646259971648);
+    t.rotation.y = f32_from(s);
+    t.rotation.w = f32_from(c);
+    return off;
+}
+
+# Somebody who is sent along a path at `fast` metres a second, by kiran's own walkers: how far a foot that is down
+# slips at most while they go straight on, and how far from the end they stand still.
+fn sent(w: *KiranWorld, who, fast: f64, slip: *f64, left: *f64) {
+    var agent: KiranNavAgent;
+    var path: f32[6];
+    kiran_nav_agent_init(&agent, f32_from(fast));
+    agent.arrival_radius = 0.05;
+    path[0] = 0.0;
+    path[1] = 3.0;
+    path[2] = 3.0;
+    path[3] = 3.0;
+    path[4] = 4.0;
+    path[5] = 0.5;
+    var t, v = kiran_nav_agent_set_path(&agent, _kiran_as<HVec2f>(&path), 3, err);
+    fine(t, v);
+    t, v = kiran_set(w, who, &agent, err);
+    fine(t, v);
+    var a: *KiranAnimState = state_of(w, who);
+    var yaw: f64[1];
+    var held: f64[6];                                # where each foot was put down
+    var down: i64[2];
+    var straight = 0;
+    yaw[0] = 0.0;
+    down[0] = 0;
+    down[1] = 0;
+    kiran_anim_set(a, "walk", 1, err);
+    kiran_movement_run(w, 0.0, err);
+    for (var still = 0; still < 30; still += a.current == 3) {
+        t, v = kiran_nav_walk(w, f32_to(DT), err);
+        fine(t, v);
+        var off: f64 = face(w, who, &yaw);
+        if (v == 0 && a.current == 0) { kiran_anim_set(a, "stand", 1, err); }
+        t, v = kiran_movement_run(w, DT, err);
+        fine(t, v);
+        t, v = kiran_propagate_transforms(w, err);
+        fine(t, v);
+        straight += 1;
+        if (f64_abs(off) > 0.01 || a.current != 0 || a.target != 0) { straight = 0; }                    # or fades
+        for (var side = 0; side < 2; side += 1) {
+            var at: f64[3];
+            var name = LEFT;
+            if (side == 1) { name = RIGHT; }
+            bone_at(w, who, name, &at);
+            var was = down[side];
+            down[side] = at[1] < 0.1352 && straight > 20;                # its bone is 13.5 cm above the ground then
+            if (down[side] == 0) { continue; }
+            if (was == 0) {
+                held[3 * side] = at[0];
+                held[3 * side + 2] = at[2];
+            }
+            var x: f64 = at[0] - held[3 * side];
+            var z: f64 = at[2] - held[3 * side + 2];
+            slip[0] = worse(slip[0], f64_sqrt(x * x + z * z));
+        }
+    }
+    var place: *KiranTransform = kiran_get<KiranTransform>(w, who);
+    left[0] = f64_abs(f32_to(place.position.x) - 4.0) + f64_abs(f32_to(place.position.z) - 0.5);
+    return a.current;
+}
+
+# The goal of ayatsuri's 0.6.0: a figure that walks where it is told, here at one of three speeds.
+fn walks(gait) {
+    var who: i64[1];
+    var w = world_of(1, 0.2, &who);
+    var t, v = kiran_nav_start(w, KIRAN_GROUND_XZ, err);
+    fine(t, v);
+    var a: *KiranAnimState = state_of(w, who[0]);
+    kiran_anim_add(a, "stand", 99, err);             # a clip that there isn't is rest
+    kiran_anim_connect(a, 0, 3, 0.2, "stand", err);
+    kiran_anim_connect(a, 3, 0, 0.2, "walk", err);
+    a.current = 3;
+    t, v = kiran_movement_rig(w, str_from(FILE), err);
+    var rig = _kiran_rig(fine(t, v));
+    var walk = ayatsuri_clip_find(rig, "walk");
+    var stride: f64 = stride_of(rig, walk);
+    ayatsuri_lead(walk, 0.0, 0.0, stride, 0.0);
+    test_group("somebody who walks where they are told");
+    told("a cycle of the walk leads by, in metres", stride);
+    var slip: f64[1];
+    var left: f64[1];
+    slip[0] = 0.0;
+    var fast: f64 = stride * (0.5 + 0.35 * f64_from(gait));
+    var stands = sent(w, who[0], fast, &slip, &left);
+    told("at so many metres a second", fast);
+    told("a foot that is down slips by, in metres", slip[0]);
+    told("and they stand so far from the end of their path", left[0]);
+    assert(slip[0] < 0.001 && slip[0] > 0.0, "feet stay where they are put down");
+    assert(left[0] < 0.08 && stands == 3, "and there they stand still");
+    kiran_world_free(w);
+    return 0;
+}
+
+# ── led by its steps, and all else ──────────────────────────────────────────────────────────────────────────────────
+
+# A null renderer that has begun.
+fn begun(r: *KiranNullRenderer) {
+    var how: KiranRenderConfig;
+    kiran_null_renderer_init(r);
+    kiran_render_config_init(&how);
+    return r.renderer_start(&how, err);
+}
+
+# How far the entity is from where it should be: x, y, z and a turn about Y by `degrees`.
+fn astray(w: *KiranWorld, who, x: f64, y: f64, z: f64, degrees: f64): f64 {
+    var at: *KiranTransform = kiran_get<KiranTransform>(w, who);
+    var s, c = ganita_f64_sincos_cr(degrees * 0.008726646259971648);
+    var off: f64 = f64_abs(f32_to(at.position.x) - x) + f64_abs(f32_to(at.position.y) - y);
+    off = off + f64_abs(f32_to(at.position.z) - z);
+    var a: f64 = f64_abs(f32_to(at.rotation.y) - s) + f64_abs(f32_to(at.rotation.w) - c);
+    var b: f64 = f64_abs(f32_to(at.rotation.y) + s) + f64_abs(f32_to(at.rotation.w) + c);
+    var turned: f64 = f64_min(a, b);
+    return off + turned;
+}
+
+# Somebody who goes where their steps lead them: straight on, around a curve, and on from where the game puts them.
+fn leads() {
+    var who: i64[1];
+    var w = world_of(1, 0.2, &who);
+    var t, v = kiran_movement_rig(w, str_from(FILE), err);
+    var rig = _kiran_rig(fine(t, v));
+    var at: *KiranTransform = kiran_get<KiranTransform>(w, who[0]);
+    test_group("somebody whom their steps lead");
+    ayatsuri_lead(ayatsuri_clip_find(rig, "walk"), 0.0, 0.0, 1.5, 0.0);
+    ayatsuri_lead(ayatsuri_clip_find(rig, "run"), 0.0, 0.0, 2.1, 30.0);
+    kiran_transform_move(at, 2.0, 0.5, -1.0);        # looking along x, and twice as large
+    var s, c = ganita_f64_sincos_cr(0.7853981633974483);
+    at.rotation.y = f32_from(s);
+    at.rotation.w = f32_from(c);
+    kiran_transform_size(at, 2.0, 2.0, 2.0);
+    t, v = kiran_movement_run(w, 0.0, err);
+    assert(fine(t, v) == 1 && kiran_movement_lead(w, who[0], 1) == 1, "one figure is told to");
+    for (var i = 0; i < 6000; i += 1) { kiran_movement_run(w, DT, err); }
+    told("after 300 m it is off by, in metres", astray(w, who[0], 302.0, 0.5, -1.0, 90.0));
+    assert(astray(w, who[0], 302.0, 0.5, -1.0, 90.0) < 0.0001, "100 seconds of 1.5 m for one twice as large");
+    kiran_transform_move(at, 0.0, 0.0, 0.0);         # the game puts it elsewhere
+    for (var i = 0; i < 60; i += 1) { kiran_movement_run(w, DT, err); }
+    told("put elsewhere it goes on from there, off by", astray(w, who[0], 3.0, 0.0, 0.0, 90.0));
+    assert(astray(w, who[0], 3.0, 0.0, 0.0, 90.0) < 0.00001, "from where the game has put it");
+    # Running it turns by 30 degrees in a cycle of 0.7 s, so it is back after twelve of them.
+    kiran_transform_size(at, 1.0, 1.0, 1.0);
+    kiran_anim_connect(state_of(w, who[0]), 0, 1, 0.0, "circle", err);
+    kiran_anim_set(state_of(w, who[0]), "circle", 1, err);
+    kiran_movement_run(w, DT, err);
+    for (var i = 1; i < 504; i += 1) { kiran_movement_run(w, DT, err); }
+    told("around a circle it comes back, off by", astray(w, who[0], 3.0, 0.0, 0.0, 90.0));
+    assert(astray(w, who[0], 3.0, 0.0, 0.0, 90.0) < 0.0001, "after twelve cycles around a curve it is back");
+    kiran_movement_lead(w, who[0], 0);
+    for (var i = 0; i < 60; i += 1) { kiran_movement_run(w, DT, err); }
+    assert(astray(w, who[0], 3.0, 0.0, 0.0, 90.0) < 0.0001, "and when the game leads again it stays");
+    kiran_world_free(w);
+    return 0;
+}
+
+# What a world shows and ours, after `n` frames of both, and how far these are apart.
+fn both(a: *KiranWorld, b: *KiranWorld, x, y, n, r: *KiranNullRenderer): f64 {
+    for (var i = 1; i < n; i += 1) {
+        kiran_anim_tick(state_of(a, x), DT);
+        kiran_movement_run(b, DT, err);
+    }
+    frame(a, 0, x, r);
+    frame(b, 1, y, r);
+    var p, many = places_of(a);
+    var q, more = places_of(b);
+    return apart(p, q, many);
+}
+
+# Animations that play once, that end before their clip does, that go back; what the game changes; what is loaded in the
+# middle of a blend; and who goes.
+fn others() {
+    var x: i64[1];
+    var y: i64[1];
+    var r: KiranNullRenderer;
+    begun(&r);
+    var a = world_of(0, 0.2, &x);
+    var b = world_of(1, 0.2, &y);
+    test_group("after a fade, both worlds show the same again");
+    for (var i = 0; i < 2; i += 1) {
+        var w = a;
+        var who = x[0];
+        if (i == 1) { w = b; who = y[0]; }
+        kiran_anim_node(state_of(w, who), 2).length = 0.35;                                       # of 0.6 s
+        kiran_anim_set(state_of(w, who), "wave", 1, err);
+    }
+    told("halfway they are apart by", both(a, b, x[0], y[0], 6, &r));
+    var end: f64 = both(a, b, x[0], y[0], 60, &r);
+    assert_eq(kiran_anim_is_over(state_of(b, y[0])), 1, "one that the game ends before its clip is over,");
+    told("at the end of a shorter wave by", end);
+    assert(end < 0.000001, "and stays where that was");
+    for (var i = 0; i < 2; i += 1) {
+        var w = a;
+        var who = x[0];
+        if (i == 1) { w = b; who = y[0]; }
+        kiran_anim_set(state_of(w, who), "walk", 1, err);
+        kiran_anim_node(state_of(w, who), 2).speed = -1.0;
+    }
+    end = both(a, b, x[0], y[0], 40, &r);
+    told("walking again by", end);
+    assert(end < 0.00001, "walking goes on from the beginning");
+    for (var i = 0; i < 2; i += 1) {
+        var w = a;
+        var who = x[0];
+        if (i == 1) { w = b; who = y[0]; }
+        kiran_anim_set(state_of(w, who), "wave", 1, err);
+    }
+    end = both(a, b, x[0], y[0], 16, &r);
+    told("on the way back of a wave by", end);
+    assert(end < 0.00001 && kiran_anim_is_over(state_of(b, y[0])) == 0, "a wave that goes backwards,");
+    both(a, b, x[0], y[0], 20, &r);
+    assert_eq(kiran_anim_is_over(state_of(b, y[0])), 1, "is over at its beginning");
+    for (var i = 0; i < 2; i += 1) {
+        var w = a;
+        var who = x[0];
+        if (i == 1) { w = b; who = y[0]; }
+        var state: *KiranAnimState = state_of(w, who);
+        state.current = 1;
+        state.time = 0.25;
+    }
+    end = both(a, b, x[0], y[0], 7, &r);
+    told("put into the middle of a run by the game by", end);
+    assert(end < 0.00001, "what the game sets itself is taken over");
+
+    test_group("loaded in the middle of a blend");
+    kiran_anim_set(state_of(b, y[0]), "walk", 1, err);
+    for (var i = 0; i < 6; i += 1) { kiran_movement_run(b, DT, err); }
+    var z: i64[1];
+    var c = world_of(1, 0.2, &z);
+    var t, text = kiran_anim_to_json(state_of(b, y[0]), default_alloc(), err);
+    fine(t, text);
+    var again: KiranAnimState;
+    var v = 0;
+    t, v = kiran_anim_from_json(&again, text, err);
+    fine(t, v);
+    t, v = kiran_set(c, z[0], &again, err);
+    fine(t, v);
+    var most: f64 = 0.0;
+    for (var i = 0; i < 30; i += 1) {
+        frame(b, 1, y[0], &r);
+        frame(c, 1, z[0], &r);
+        var p, n = places_of(b);
+        var q, m = places_of(c);
+        most = worse(most, apart(p, q, n));
+    }
+    told("a figure that is loaded and the one that was saved are apart by", most);
+    assert(most < 0.0001, "it goes on as the one that was saved");
+
+    test_group("a pose that the game changes, and who goes");
+    var head = kiran_movement_pose(c, z[0]);
+    t, v = kiran_movement_run(c, DT, err);
+    ayatsuri_turn(head, 9, AYATSURI_Y, 40.0);        # the head is the ninth bone
+    t, v = movement_draw(c, &r, 320, 200, err);
+    frame(b, 1, y[0], &r);
+    var p, n = places_of(b);
+    var q, m = places_of(c);
+    var others_differ: f64 = worse(apart(p, q, 8), apart(p + 64 * 9, q + 64 * 9, 12));
+    assert(apart(p + 64 * 8, q + 64 * 8, 1) > 0.3 && others_differ < 0.0001, "a head that is turned, and nothing else");
+    frame(b, 1, y[0], &r);
+    frame(c, 1, z[0], &r);
+    assert(apart(p + 64 * 8, q + 64 * 8, 1) < 0.0001, "only for that picture");
+    assert(kiran_movement(c, z[0]) != 0 && kiran_movement(c, KIRAN_ENTITY_NONE) == 0, "only who moves has a play");
+    t, v = kiran_despawn(c, z[0], err);
+    fine(t, v);
+    t, v = kiran_movement_run(c, DT, err);
+    assert(fine(t, v) == 0 && kiran_movement(c, z[0]) == 0, "who is gone moves no more");
+    t, v = kiran_movement_rig(c, str_from("nobody.glb"), err);
+    assert(t == Err && err.code == KIRAN_ERR_FILE, "a model that there isn't has no rig,");
+    t, v = kiran_movement_run(a, DT, err);
+    assert(t == Err && err.code == KIRAN_ERR_RESOURCE_NOT_FOUND, "and nothing moves before the start");
+    kiran_null_renderer_drop(&r);
+    kiran_world_free(a);
+    kiran_world_free(b);
+    kiran_world_free(c);
+    return 0;
+}
+
+# Runs it.
+fn main(): i64 {
+    alloc_init();
+    fl_poison_enable();
+    err = _kiran_as<KiranError>(alloc(sizeof(KiranError)));
+    args_init();
+    # What kiran and soorat take once and keep.
+    var who: i64[1];
+    var r: KiranNullRenderer;
+    begun(&r);
+    var w = world_of(0, 0.3, &who);
+    frame(w, 0, who[0], &r);
+    kiran_null_renderer_drop(&r);
+    kiran_world_free(w);
+    var held = fl_live_count();
+    var part: cstring = "";
+    if (argc() > 1) { part = argv(1); }
+    if (streq(part, "alone") == 1) { alone(); }
+    elif (streq(part, "fades") == 1) { fades(0); }
+    elif (streq(part, "steps") == 1) { fades(1); }
+    elif (streq(part, "strolls") == 1) { walks(0); }
+    elif (streq(part, "walks") == 1) { walks(1); }
+    elif (streq(part, "hurries") == 1) { walks(2); }
+    elif (streq(part, "leads") == 1) { leads(); }
+    elif (streq(part, "others") == 1) { others(); }
+    else {
+        println("scene alone|fades|steps|strolls|walks|hurries|leads|others, in the folder with person.glb");
+        return 2;
+    }
+    assert_eq(fl_live_count(), held, "nothing is still allocated");
+    assert_eq(fl_poison_violations(), 0, "no write outside a block or after its end");
+    return assert_summary() > 0;
+}
+
+var r = main();
+sys_exit_group(r);

@@ -9,6 +9,12 @@ In the engine.
 ### Added
 - **Figures from files** (`ayatsuri_from_soorat`): a rig with its movements from what soorat has loaded of a glTF file, for playing, fading and mixing in a game, also when its bones are turned at rest and in any order. One movement alone plays as soorat plays it, to the last bit ([guide](docs/guides/figures-from-files.md), [ADR 0029](docs/adr/0029-a-rig-from-a-file-keeps-its-numbers.md)).
 - `ayatsuri_bone_rename` is in the bundle for games as well.
+- **Backwards** (`ayatsuri_speed` below 0): a door that closes is one that opens. Marks come by in the other order, and the figure is led back.
+- **From any second** (`ayatsuri_go_from`), at any speed, and `ayatsuri_seek`, which puts what plays to a second at once ([guide](docs/guides/mixing.md)).
+- **Figures in kiran**: what kiran's `AnimState` says is played by this library, with its fades, its marks, and steps that keep up with where the game moves a figure. It is a bundle for kiran, [tried here](tests/kiran/src/movement.cyr) with kiran 2.0.0 and handed over to it ([guide](docs/guides/in-kiran.md), [ADR 0030](docs/adr/0030-in-kiran-one-call-moves-all-figures.md)). On a graphics card a figure that is bent by its bones looks like the one that is bent here: 0 of 10,000 pixels differ, for an arm, a horse and a cart.
+
+### Fixed
+- A movement that plays once told the mark at its beginning a second time when it came to its end.
 
 ## [0.5.0] - 2026-12-29
 

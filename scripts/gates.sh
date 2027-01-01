@@ -8,16 +8,21 @@
 # The sections, each of which stands alone:
 #
 #   sources    hygiene: format, comments, links, examples, dist/, and the tables of expected values
-#   x86_64     suites, files, probes
+#   x86_64     suites, files, probes, kiran
 #   checked    bounds, fuzz: x86_64 once more with checked arrays, and the fuzzers with poisoned memory
-#   aarch64    suites-aarch64, files-aarch64, probes-aarch64: as they are on a machine of that kind, by qemu elsewhere
-#   windows    suites-windows, files-windows, probes-windows: by wine
+#   aarch64    suites-aarch64, files-aarch64, probes-aarch64, kiran-aarch64: as they are on a machine of that kind, by
+#              qemu elsewhere
+#   windows    suites-windows, files-windows, probes-windows, kiran-windows: by wine
 #   same       every number that the suites measured, and every file that the models wrote, is the same on each target
 #              to the last digit (ADR 0008). On its own it compares what is in build/gates/same
 #
+# And one part by its name, as it needs a graphics card, gcc and mabda beside this repository:
+#
+#   screen     a figure that the card bends by its bones against the same one, bent here (tests/kiran/src/screen.cyr)
+#
 # The parts of all sections run at the same time. `files` is what the library writes: the models of tests/files.cyr and
 # of docs/examples/models, with Khronos's validator, soorat, and readers that know only the specification. `probes` find
-# again what M0 found (scripts/probes/run.sh). It needs qemu-aarch64 and wine for the other targets, python3 with numpy
+# again what M0 found (scripts/probes/run.sh), and `kiran` is a small game with kiran's released bundles (tests/kiran). It needs qemu-aarch64 and wine for the other targets, python3 with numpy
 # for the second calculations, and Khronos's gltf_validator, on the PATH or in $GLTF_VALIDATOR. At home what is missing
 # is skipped by name; with $CI set, as on GitHub, that is a failure. $CORES says how many programs of a part run at the
 # same time, when that is to be other than the number of processors.
@@ -57,6 +62,11 @@ clean() { # clean <file>: what `cyrius audit` asks for: its form, no line too lo
     ! cyrius lint "$1" 2>&1 | grep -E 'warn line|NOT run' || bad "lint of $1"
     ! cyrius doc --check "$1" 2>&1 | grep 'undocumented:' || bad "a function without a comment in $1"
 }
+formed() { # formed <file>: the same for a program of kiran's, which only compiles from its own folder
+    cyrius fmt --check "$1" > /dev/null 2>&1 || bad "format of $1"
+    ! LC_ALL=C.UTF-8 grep -nE '^.{121}' "$1" || bad "a line that is too long in $1"
+    ! cyrius doc --check "$1" 2>&1 | grep 'undocumented:' || bad "a function without a comment in $1"
+}
 example() { # example <file>: it prints what is written beside it
     local made
     made="$OUT/example-$(basename "$1" .cyr)"
@@ -75,6 +85,7 @@ part_hygiene() {
     cyrius deps --verify > "$OUT/deps.log" 2>&1 || { tail -5 "$OUT/deps.log"; bad "cyrius.lock"; }
     # The probes are looked at by scripts/probes/run.sh, as they only compile from their own folder.
     each clean src/*.cyr programs/*.cyr tests/*.*cyr tests/soorat/src/*.cyr docs/examples/models/*.cyr
+    each formed tests/kiran/src/*.cyr
     # src/lib.cyr and [lib] name the same modules in the same order, and so do src/rig.cyr and [lib.rig].
     listed() { sed -n "/^\[$1\]/,/^\]/s/^    \"\(.*\)\",\$/\1/p" cyrius.cyml; }
     included() { sed -n 's/^include "\(.*\)"$/\1/p' "$1"; }
@@ -347,6 +358,78 @@ part_files() {
     done
     echo "Khronos's validator: no errors, no warnings"
 }
+# ── in kiran ────────────────────────────────────────────────────────────────────────────────────────────────────────
+
+# A world of kiran on one target, with the sample person in it: scene <name> <how to run> [flags...]. Its parts run at
+# the same time, and what they say has to be the same on each target.
+SCENES=(alone fades steps strolls walks hurries leads others)
+scene() {
+    local dir="$OUT/kiran/$1" how=$2 one
+    shift 2
+    rm -rf "${dir:?}"
+    mkdir -p "$dir"
+    cyrius build --features rig docs/examples/models/person.cyr "$dir/person" > "$dir/person.log" 2>&1 || { tail -5 "$dir/person.log"; return 1; }
+    (cd "$dir" && ./person) > /dev/null || return 1
+    OUT="$PWD/$dir/scene.exe" tests/kiran/build.sh scene --dce "$@" > "$dir/scene.log" 2>&1 || { tail -5 "$dir/scene.log"; return 1; }
+    ! grep 'warning:' "$dir/scene.log" || return 1
+    part() {
+        # shellcheck disable=SC2086 # nothing, or a command
+        (cd "$dir" && $how ./scene.exe "$1") 2> /dev/null | tr -d '\r' > "$dir/$1.said"
+        grep -q 'passed, 0 failed (' "$dir/$1.said" || { grep -E 'FAIL|passed' "$dir/$1.said"; bad "the scene '$1'"; }
+    }
+    each part "${SCENES[@]}"
+    for one in "${SCENES[@]}"; do
+        echo "$one"
+        cat "$dir/$one.said"
+    done > "$SAME/$(basename "$dir").scene"
+    awk '/^[0-9]+ passed, [0-9]+ failed \([0-9]+ total\)/ { s += $1 } END { print s " checks in a world of kiran" }' "$SAME/$(basename "$dir").scene"
+}
+part_kiran() { scene elf "" || bad "figures in kiran"; }
+part_kiran-aarch64() {
+    arm_ready || { skip "$ARM"; return; }
+    scene aarch64 "$ARM" "${ARM_FLAGS[@]}" || bad "figures in kiran"
+}
+part_kiran-windows() {
+    have wine || { skip wine; return; }
+    wine_ready kiran
+    scene pe wine --win || bad "figures in kiran"
+}
+
+# Three sample figures on a graphics card: the bones and movements of a file against the plain model of that moment, in
+# all but 25 of 10,000 pixels, which is katachi's limit for its approved pictures. Another moment has to differ.
+part_screen() {
+    local dir="$OUT/screen" code one
+    rm -rf "${dir:?}"
+    mkdir -p "$dir"
+    bash tests/kiran/graphics.sh screen "$dir/screen" > "$dir/build.log" 2>&1
+    code=$?
+    [ $code -ne 77 ] || { tail -1 "$dir/build.log"; skip "library for a graphics card"; return; }
+    [ $code -eq 0 ] || { tail -5 "$dir/build.log"; bad "building what draws"; }
+    film() { # film <model> <its file> <what makes the plain one>
+        cyrius build --features rig "docs/examples/models/$1.cyr" "$dir/$1" > "$dir/$1.log" 2>&1 || { tail -5 "$dir/$1.log"; bad "building $1"; }
+        # shellcheck disable=SC2086 # the options are words
+        (cd "$dir" && "./$1" build "$1.glb" && "./$1" $2) > /dev/null || bad "the files of $1"
+    }
+    film arm "pose bend 1.5 arm.plain.glb" &
+    film horse "pose gallop 0.2 horse.plain.glb" &
+    film cart "pose duck 0.05 cart.plain.glb" &
+    wait
+    pixels() { # pixels <model> <movement> <seconds>: how many of 10,000 differ
+        (cd "$dir" && timeout -k 3 60 ./screen "$1.glb" "$2" "$3" "$1.plain.glb" "$1.ppm") > "$dir/$1.said" 2>&1
+        code=$?
+        [ $code -ne 77 ] || { echo 77 > "$dir/none"; echo 0; return; }
+        sed -n 's/^\([0-9]*\) of 10,000 pixels differ, and the figure covers [1-9][0-9]*$/\1/p' "$dir/$1.said"
+    }
+    for one in "arm bend 1.5" "horse gallop 0.2" "cart duck 0.05"; do
+        # shellcheck disable=SC2086 # three words
+        code=$(pixels $one)
+        [ ! -f "$dir/none" ] || { skip "graphics card"; return; }
+        [ "${code:-10000}" -le 25 ] || { tail -3 "$dir/${one%% *}.said"; bad "$one looks otherwise on the card"; }
+        echo "$one: $code of 10,000 pixels differ"
+    done
+    [ "$(pixels arm bend 1.4)" -gt 100 ] || bad "another moment of the arm looks the same"
+}
+
 # ── what M0 found ───────────────────────────────────────────────────────────────────────────────────────────────────
 
 part_probes() { bash scripts/probes/run.sh elf; }
@@ -355,13 +438,14 @@ part_probes-windows() { if have wine; then wine_ready probes; bash scripts/probe
 
 # ── the same everywhere ─────────────────────────────────────────────────────────────────────────────────────────────
 
-# What a target measured (.told) or wrote (.sums) is what x86_64 did. A list that isn't there is left out at home.
+# What a target measured (.told) or wrote (.sums), and what a world of kiran said there (.scene), is what x86_64 did. A
+# list that isn't there is left out at home.
 part_same() {
     local one kind what failed=0
-    for one in bounds.told aarch64.told pe.told aarch64.sums pe.sums; do
+    for one in bounds.told aarch64.told pe.told aarch64.sums pe.sums aarch64.scene pe.scene; do
         kind=${one#*.}
         what="numbers, to the last digit"
-        [ "$kind" = told ] || what="files, to the last byte"
+        [ "$kind" != sums ] || what="files, to the last byte"
         if [ ! -s "$SAME/elf.$kind" ] || [ ! -s "$SAME/$one" ]; then skip "$one or elf.$kind"; continue; fi
         if diff "$SAME/elf.$kind" "$SAME/$one" > "$OUT/$one.diff"; then
             echo "${one%.*}: $(grep -cE '^    |^[0-9a-f]{64} ' "$SAME/$one") $what"
@@ -391,9 +475,9 @@ SAME_TOO=0
 for p in "$@"; do
     case $p in
         sources) PARTS+=(hygiene) ;;
-        x86_64) PARTS+=(suites files probes) ;;
+        x86_64) PARTS+=(suites files probes kiran) ;;
         checked) PARTS+=(bounds fuzz) ;;
-        aarch64 | windows) PARTS+=("suites-$p" "files-$p" "probes-$p") ;;
+        aarch64 | windows) PARTS+=("suites-$p" "files-$p" "probes-$p" "kiran-$p") ;;
         same) SAME_TOO=1 ;;
         *) if declare -F "part_$p" > /dev/null; then PARTS+=("$p"); else echo "gates.sh: there is no section or part '$p'" >&2; exit 2; fi ;;
     esac
@@ -402,9 +486,13 @@ if [ ${#PARTS[@]} -gt 0 ]; then
     # So that nothing older is compared.
     rm -f build/gates/same/elf.told build/gates/same/bounds.told build/gates/same/aarch64.told build/gates/same/pe.told
     rm -f build/gates/same/elf.sums build/gates/same/aarch64.sums build/gates/same/pe.sums
+    rm -f build/gates/same/elf.scene build/gates/same/aarch64.scene build/gates/same/pe.scene
     cyrius deps --features rig > "$OUT/resolve.log" 2>&1 || { tail -5 "$OUT/resolve.log"; exit 1; }
     if [[ " ${PARTS[*]} " == *" probes"* ]]; then    # once for all of them, which share its lib/
         (cd scripts/probes && cyrius deps) > "$OUT/resolve-probes.log" 2>&1 || { tail -5 "$OUT/resolve-probes.log"; exit 1; }
+    fi
+    if [[ " ${PARTS[*]} " == *" kiran"* ]]; then     # and here as well
+        (cd tests/kiran && { cyrius deps --verify || cyrius deps; }) > "$OUT/resolve-kiran.log" 2>&1 || { tail -5 "$OUT/resolve-kiran.log"; exit 1; }
     fi
 fi
 PIDS=()

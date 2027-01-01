@@ -14,7 +14,7 @@ this, and nothing here blocks it.
 | **0.3.0** | Movement by rules | M4 | released 2026-12-29 |
 | **0.4.0** | Mixing | M5 | released 2026-12-29 |
 | **0.5.0** | Ready for the frontend | M6, ayatsuri's half | released 2026-12-29 |
-| **0.6.0** | In the engine | M7 | after kiran's port |
+| **0.6.0** | In the engine | M7 | begun 2026-12-31 |
 | **0.7.0** | Hair on a figure | M8 | asked for on 2026-12-30; 8.1 and 8.2 wait for nothing |
 | **0.9.0** | Hardening | | |
 | **1.0.0** | Stable | | |
@@ -31,13 +31,13 @@ What a phase waits for that isn't in our hands. None of it is worked on from her
 | **W4** Feet that don't slide in every gait (R6) | sharira, its 2.4 | nothing any more: 4.2 found out what to tell it | planned there |
 | **W5** ✅ Is a model from the window a program, a list of edits, or both? | katachi, its phase 7.2, and hada, its 7.4 | — | both, since 2026-12-29, for all three: what is written is a program, and what the window makes is a list of steps ([ADR 0026](../adr/0026-programs-and-lists.md)) |
 | **W6** The frontend's first window | a repository of its own | nothing here: a program without a window stands in for it | not begun |
-| **W7** kiran in Cyrius | kiran's port | 0.6.0 | begun on 2026-12-29 |
-| **W8** Draw a bent model (R4) | soorat | 7.2 | not planned there |
-| **W10** Strands that move | tawami, its 0.7.0 | 8.3 | planned there, since 2026-12-30 |
-| **W11** Draw strands (R13) | soorat | nothing here: 8.1 to 8.3 are tested by their numbers | not planned there |
+| **W7** ✅ kiran in Cyrius | kiran's port | — | open since 2026-12-31: kiran 2.0.0 |
+| **W8** ✅ Draw a bent model (R4) | soorat | — | open since 2.1.2, which has `SrModelPipeline` |
+| **W10** ✅ Strands that move | tawami | — | open since 2026-12-30: its 0.6.0 has them (`tawami_hair`) |
+| **W11** ✅ Draw strands (R13) | soorat | — | open since 2.3.0 (`SrHairPipeline`) |
 | **W9** ✅ A writer that carries numbers for each vertex (R3) | katachi 0.1.1 | — | open since 2026-12-29: katachi 0.1.2 has it, too |
 
-**What needs what here.** 0.5.0 waits for nothing, and 0.6.0 for kiran's port (W7).
+**What needs what here.** All gates are open that 0.6.0 waited for. What is still asked of others is in the plan, and nothing waits for it.
 
 ## 0.1.0 — A rig, and movements in a file
 
@@ -136,17 +136,17 @@ The window is the first step of the frontend, in a repository of its own. katach
 
 ## 0.6.0 — In the engine
 
-It waits for **W7**, kiran's port. When that is done earlier, this comes earlier: it needs 0.4.0 and not 0.5.0.
+It waited for **W7**, kiran's port. kiran 2.0.0 is out since 2026-12-31, and the maintainer gave the word the same day.
 
 *Done when* a scene in kiran shows a figure that walks where it is told.
 
-- [ ] **7.1 kiran's `AnimState` mixes through this library** ([ADR 0009](../adr/0009-kirans-animstate-is-ported-as-it-is.md)).
-  - *Done when* a scene with a fade shows the poses that 5.4 gives, bit for bit, and a scene that has only one movement plays as before.
-  - *Needs first* a rig and movements made from a file that soorat has loaded. Until then only what a program makes itself can be mixed (0.4.0), and a game that loads its figures plays one movement at a time with soorat.
-  - *Waits for* **W7**. If R7 is decided as a conflict in kiran's port plan, "once" ends there as well; if not, a scene that wants it takes it from here.
-- [ ] **7.2 On the screen.** soorat draws the bent model.
-  - *Done when* a picture from the graphics card agrees with one of 1.3's bent mesh, drawn as a plain model, in all but 25 of 10,000 pixels, katachi's limit for its approved pictures.
-  - *Waits for* **W8**, and 7.1.
+- [x] **7.0 A rig from a file that soorat has loaded** (2026-12-31, [ADR 0029](../adr/0029-a-rig-from-a-file-keeps-its-numbers.md), [guide](../guides/figures-from-files.md)), in the bundle for games. What soorat's own player makes of 250 random files comes out of it bit for bit. Files turn their bones as their modeler likes: the same figure with its bones turned in any way looks alike within
+      a millionth of a metre, in fades, in step, and with one movement over another. Broken files are refused, each with the bone or the movement it is about.
+- [x] **7.1 kiran's `AnimState` mixes through this library** (2026-12-31, [ADR 0030](../adr/0030-in-kiran-one-call-moves-all-figures.md), [guide](../guides/in-kiran.md)). In a world of kiran 2.0.0, by its released bundles, 800 pictures with four fades have the bones that 5.4 gives, bit for bit, and a figure with one movement has those that it had before, also faster and backwards. Movements go backwards here since this phase, as they
+      can there.
+      **The goal of this release**: sent along a path by kiran's walkers, at 0.6, 1.0 and 1.4 m/s, a figure walks there, its feet slip by less than 0.2 mm while they are down, and it stands still where it was told to go.
+  - The bundle for it belongs to kiran and is handed over as a file that is tried here (R15). Until a release of kiran has it, a game takes that file.
+- [x] **7.2 On the screen** (2026-12-31). kiran draws the figure, bent by its bones on the graphics card, and beside it the mesh that 1.3 has bent, as a plain model: an arm at 120°, a horse in its gallop and the cart's rider. 0 of 10,000 pixels differ, where 25 were allowed. The arm a tenth of a second earlier differs in 376. `scripts/gates.sh screen` draws them again, on a machine with a card.
 - [ ] **7.3 What a body is for others.** Where its bones are and how fast they move, as simple bodies: for clothes in tawami (its phase 7.3) and hits in impetus.
   - *Done when* a cloth of tawami hangs on a walking figure and stays outside of it, by tawami's own count.
   - *Waits for* tawami's 0.6.0.

@@ -3,7 +3,7 @@
 > **ACCEPTED, 2026-12-28**: the maintainer took D1 to D11 (§2) as proposed ("Accept all"), the name and cyrius-mine-cart as first user among them.
 > **M0 is done**: the repository exists, the decisions are [ADRs](../adr/README.md), and the four [probes](#probes-for-m0) are answered. They corrected this plan in five places, marked with **M0** below and
 > listed in [§4](#what-the-probes-changed). The [roadmap](roadmap.md) has the phases up to 1.0.0, and says how far they are.
-> R3 was decided the same day: katachi's writer carries numbers for every vertex, without knowing what they mean. Still open: whether R7 goes into kiran's port plan ([§5](#5-requests-to-other-projects)).
+> R3 was decided the same day: katachi's writer carries numbers for every vertex, without knowing what they mean. R7 was decided on 2026-12-29: an animation that plays once ends ([§5](#5-requests-to-other-projects)).
 > [katachi](https://github.com/MacCracken/katachi) and [hada](https://github.com/MacCracken/hada) are the library's models.
 
 **In one sentence:** a Cyrius library that gives a model bones, bends its surface with them, and makes, mixes and exports its movements.
@@ -61,6 +61,8 @@ Checked in the sources of the local repositories on 2026-12-28.
 
 So the bones exist, and the player exists. What lies between is missing, and so is the end: **soorat can't draw a figure that bends today**, and so
 neither can kiran.
+
+**Since then** all of it is there: this library has what was missing in the middle, and soorat draws figures that bend since 2.1.2 (R4).
 
 ### 1.3 It fits together
 
@@ -181,18 +183,35 @@ Nothing has been filed. Each is checked against the target's issues first.
 | R1 ✅ | katachi | **A public way to read a mesh**: its phase 4.1, written on 2026-12-29 (`katachi_part_vertices`, `katachi_vertex_place` and others) | 1.2, and all that follows it |
 | R2 ✅ | katachi | **Move one vertex.** `katachi_move` moves whole parts. Written with R1 as `katachi_vertex_to`; its tests read every vertex of a model and put it back, and the file has the same bytes. Making the mesh anew from what was read isn't enough: the points where faces keep their own normals (`peak`) can't be set from outside | 1.3 |
 | R3 ✅ | katachi | ~~Weights, bones and movements in its glTF writer~~ **Its writer carries numbers for every vertex, without knowing what they mean.** Decided and written on 2026-12-28, as `katachi_glb_with` in katachi 0.1.1. Animation stays out of its scope | 2.2 |
-| R4 | soorat | **Draw bent models**: hand out the weights (`JOINTS_0`, `WEIGHTS_0`) of a glTF, and a pipeline for `pbr_skinned.wgsl` | M7; also for a moving picture in `katachi-view` |
+| R4 ✅ | soorat | **Draw bent models**: hand out the weights (`JOINTS_0`, `WEIGHTS_0`) of a glTF, and a pipeline for them. It has both since 2.1.2, in December 2026 (`SrGltfModel.skinned`, `SrModelPipeline`) | 7.2, where a figure bent on the card looks like the one bent here |
 | R5 | soorat | **Movements for more than the first skeleton** of a file: on its roadmap already | nothing yet. Until then one skeleton for each file |
 | R6 | sharira | **Feet that don't slide** (its 2.4), **knees that bend one way**, limits by swing and twist, and **a turn for angles under 1.41 mrad** (its 2.3): planned already | nothing any more: M4 found ways to ask that keep clear of both ([note 010](../architecture/010-how-sharira-is-asked.md), [ADR 0021](../adr/0021-feet-stay-in-every-gait.md)). They stay on sharira's list for its other users |
-| R7 | kiran | **`AnimNode::once` plays for ever.** `tick` never reads `looping` and doesn't pass it on, and soorat repeats every movement. While it fades, it also doesn't say at which time the next movement is. Both are in Rust 1.1.0 and not in the [port plan](https://github.com/MacCracken/kiran/blob/main/docs/development/kiran-port-plan.md)'s list of conflicts | kiran's phase 5.3, with or without this library. Checked again in the sources on 2026-12-28: it is so. **The maintainer's decision** |
+| R7 ✅ | kiran | **Answered: it ends**, and the next animation begins with its blend, by the maintainer's word of 2026-12-29 (kiran's ADR 012). What was asked: **`AnimNode::once` plays for ever.** `tick` never reads `looping` and doesn't pass it on, and soorat repeats every movement. While it fades, it also doesn't say at which time the next movement is. Both are in Rust 1.1.0 and not in the [port plan](https://github.com/MacCracken/kiran/blob/main/docs/development/kiran-port-plan.md)'s list of conflicts | kiran's phase 5.3, with or without this library |
 | R8 | hisab | **A direct solver for sparse symmetric systems.** tawami asks for the same (its S6) and has one of its own by now, with blocks of three | nothing: 3.1 writes one of about 200 lines |
 | R9 ✅ | cyrius-mine-cart | **Five riders, and a new revision for recorded rides.** Its check of heights (`tall` in `mc_cart_model_ok`) has room for five as it is. The change is [a patch](mine-cart-duck.md), tried in a copy | 1.4 |
 | R10 | sharira | **Arms for the biped, legs on its pelvis, and a back that lies on four legs.** Its two-legged body has two limbs, in the middle of its back, and the back of a four-legged one goes straight up. Names, too: they are `limb_0` and on. Not on its roadmap | nothing: 4.3 puts it right and gives names. Arms, for figures that use them |
 | R11 ✅ | soorat | **A read beyond the end** in its glTF loader: 16-bit and 8-bit indices were first read as 32-bit ones. Found on 2026-12-28 by katachi's fuzzer, repaired in soorat 2.1.1, released on 2026-12-29. The pin here is 2.1.0; the core that this library takes has no loader in it | — |
 | R12 | soorat | **The exact part of the way between two keys for cubic tracks, too.** Its even tracks take it exactly, and give the nearest f32. For CUBICSPLINE it is rounded to an f32 first, which makes a result up to 1 ulp of the largest key wrong (`_sr_cubic_bracket`) | nothing: 1 ulp is what was promised |
-| R13 | soorat | **Draw strands**: rows of points with a thickness, as ribbons that face the viewer, with the light of hair. tawami asks for the same (its S7) | nothing here: a ponytail (8.2) is drawn as a figure is, and loose hair (8.3) is tested by its numbers |
+| R13 ✅ | soorat | **Draw strands**: rows of points with a thickness, as ribbons that face the viewer, with the light of hair. tawami asked for the same (its S7). There since 2.3.0 (`SrHairPipeline`) | nothing here: a ponytail (8.2) is drawn as a figure is, and loose hair (8.3) is tested by its numbers |
+| R14 | soorat | **The names of a skeleton's joints**: `SrSkeleton` has none, so bones of a file are "joint 7" here. Filed on 2026-12-31 in soorat as `docs/development/issues/2026-12-31-the-names-of-bones.md` | nothing: a game gives names itself (`ayatsuri_bone_rename`) |
+| R15 | kiran | **The bundle `kiran-movement`**, and one question of its stage. What exactly is [below](#r15-in-full) | 7.1 in a released game. Tried here with kiran 2.0.0 |
+| R16 | soorat | **Matrices in time for bones that turn about one axis.** A bone beside the middle that turns about X takes 34 µs in place of 2, and a person who walks 1.1 ms in each frame. Filed on 2026-12-31 in soorat as `docs/development/issues/2026-12-31-bones-beside-the-middle-take-20-times-as-long.md` | nothing: the numbers are right. A game with ten such figures feels it |
 
-Until R4, movements are checked as rows of plain models in `katachi-view`, which needs nothing new.
+Until R4, movements were checked as rows of plain models in `katachi-view`, which needs nothing new.
+
+### R15 in full
+
+Decided by the maintainer on 2026-12-31 ([ADR 0030](../adr/0030-in-kiran-one-call-moves-all-figures.md)): one call moves all figures, the game leads, and steps keep up.
+
+1. **A file, [`movement.cyr`](../../tests/kiran/src/movement.cyr)**, as `src/movement.cyr`, and a bundle for it, `[lib.movement]`, that goes behind `kiran-models.cyr` and ayatsuri's `dist/ayatsuri.cyr`, with `[deps.ayatsuri]`, tag 0.6.0, optional. It is written in kiran's way and calls what is inside of the bundle for models: `_kiran_stage_model`, `_kiran_shelf_model`, `_kiran_floats_of`, `_kiran_f32_bits`, `_kiran_as`, the `_kiran_fail` family, and `KiranFigure.one` and `.places`.
+2. **A field in `KiranStage`**, `mover`, 0 at first: the address of a function for whoever poses figures in kiran's place, as `KiranShelf.filter` is one for pictures. `kiran_movement_start` sets it to `&kiran_movement_show`.
+3. **A question in `_kiran_stage_move`** (`src/stage.cyr`): when `mover` isn't 0, `callptr(s.mover, w, a.entity, a.figure)` comes before `kiran_figure_pose`. For 1 the figure has its pose already, and only its boxes and the number of the pose are made anew, as after `kiran_figure_pose`. For 0 all goes on as before. The function takes the stage for that as well. Without this, a game draws by [`shim.cyr`](../../tests/kiran/src/shim.cyr), which does the same from outside and then isn't needed any more.
+4. **Tried**: [`scene.cyr`](../../tests/kiran/src/scene.cyr), 73 checks with kiran 2.0.0's bundles on x86_64, aarch64 and Windows, and [`screen.cyr`](../../tests/kiran/src/screen.cyr) on a graphics card. Both can go along as its tests.
+
+Two things that kiran may want to know, and that nobody waits for:
+
+- `kiran_anim_add_once` with a length of 0: the bundle fills in the length of the clip, so `kiran_anim_is_over` works without one.
+- "An animation that loops for days" (kiran's roadmap, 2.0.x) goes away for figures that move by the bundle, once they have changed over for the first time. Before that kiran shows them as it does now.
 
 ---
 

@@ -1,0 +1,502 @@
+# movement.cyr — lets figures go over from one animation into the next as a body does, with ayatsuri: only the new one
+# plays, and how the old pose was away from it dies out. And what an animation means for the world: when a foot comes
+# down, and how far a cycle goes, so that feet don't slide.
+#
+#     kiran_movement_start(world, &err)?;
+#     var rig: *AyatsuriRig = kiran_movement_rig(world, str_from("models/guard.glb"), &err)?;      # once for a model
+#     ayatsuri_lead(ayatsuri_clip_find(rig, "walk"), 0.0, 0.0, 1.4, 0.0);                         # metres in a cycle
+#     ...
+#     kiran_movement_run(world, seconds, &err)?;            # in each frame, in the place of kiran_anim_tick
+#     kiran_stage_draw(world, renderer, 1280, 720, &err)?;
+#
+# It goes behind kiran-models.cyr and ayatsuri.cyr. A KiranAnimState says as before which animation comes when, by the
+# numbers of the clips. This needs no graphics card.
+
+# The rig of a model, for all who look like it: which file, and its AyatsuriRig, or 0 when it can't have one.
+struct KiranMovementRig { file: *KiranModelFile; rig: *AyatsuriRig; }
+
+# The figures of a world. A resource. `rigs` has a KiranMovementRig for each model and `figures` a KiranMover for each
+# who moves, by their entities.
+struct KiranMovements { rigs; figures; seen; }
+
+# Somebody who moves. `play` is what ayatsuri has them do, and `pose` what of it is shown in this frame. `plain` is 1 as
+# long as kiran itself shows the same: one animation, from its beginning, and nobody has changed the pose. `leads` is 1
+# for somebody who goes where their movement leads them, and 0 for somebody whom the game moves, and whose steps keep
+# up with that.
+#
+# `now`, `next`, `time` and `next_time` are what the KiranAnimState said after the last frame, and `at` where they were
+# then. `base` is from where they are led, in f64s: the place, the turn and the size, and `led` what that gave.
+struct KiranMover {
+    entity; rig: *AyatsuriRig; file: *KiranModelFile; play: AyatsuriPlay; pose: AyatsuriPose; plain; leads; seen;
+    now; next; time: f32; next_time: f32; at: f32[3]; known; base: f64[10]; led: f32[7]; held;
+}
+
+# ── its records ────────────────────
+
+# An address as one of these.
+#inline
+fn _kiran_movement_rig_of(p): *KiranMovementRig { return p; }
+#inline
+fn _kiran_mover(p): *KiranMover { return p; }
+#inline
+fn _kiran_rig(p): *AyatsuriRig { return p; }
+
+# What somebody does, and the pose that is shown of it.
+#inline
+fn _kiran_mover_play(m: *KiranMover): *AyatsuriPlay { var a = m; return a + offsetof(KiranMover, play); }
+#inline
+fn _kiran_mover_pose(m: *KiranMover): *AyatsuriPose { var a = m; return a + offsetof(KiranMover, pose); }
+
+# Gives somebody back.
+fn _kiran_mover_free(m: *KiranMover): i64 {
+    ayatsuri_play_drop(_kiran_mover_play(m));
+    ayatsuri_pose_drop(_kiran_mover_pose(m));
+    return fl_free(m);
+}
+
+# Gives all of them back, and the rigs. The models are the shelf's.
+fn kiran_movements_drop(s: *KiranMovements): i64 {
+    for (var i = 0; s.figures != 0 && i < vec_len(s.figures); i += 1) { _kiran_mover_free(vec_get(s.figures, i)); }
+    for (var i = 0; s.rigs != 0 && i < vec_len(s.rigs); i += 1) {
+        var one: *KiranMovementRig = _kiran_movement_rig_of(vec_get(s.rigs, i));
+        if (one.rig != 0) { ayatsuri_drop(one.rig); }
+        fl_free(one.rig);
+        fl_free(one);
+    }
+    if (s.figures != 0) { vec_free_a(fl_allocator(), s.figures); }
+    if (s.rigs != 0) { vec_free_a(fl_allocator(), s.rigs); }
+    return memset(s, 0, sizeof(KiranMovements));
+}
+
+# A resource.
+impl KiranComponent for KiranMovements {
+    # Its name.
+    fn component_name(self): cstring { return "KiranMovements"; }
+    # What gives it back.
+    fn component_drop(self): i64 { return &kiran_movements_drop; }
+}
+
+# Lets the figures of a world move in this way from now on. kiran_stage_start comes before it. `Ok` with its
+# *KiranMovements, or `Err` without a stage or without memory.
+fn kiran_movement_start(w: *KiranWorld, err: *KiranError): Result {
+    var old: *KiranMovements = kiran_resource_mut<KiranMovements>(w);
+    if (old != 0) { return Ok(old); }
+    if (kiran_resource<KiranStage>(w) == 0) { return _kiran_fail_resource(err, "KiranStage"); }
+    var s: KiranMovements;
+    memset(&s, 0, sizeof(KiranMovements));
+    s.rigs = vec_with_capacity_a(fl_allocator(), 0);
+    s.figures = vec_with_capacity_a(fl_allocator(), 0);
+    if (s.rigs == 0 || s.figures == 0) {
+        kiran_movements_drop(&s);
+        return _kiran_fail_memory(err);
+    }
+    var t, v = kiran_set_resource(w, &s, err);
+    if (t == Ok) { return Ok(v); }
+    kiran_movements_drop(&s);
+    return Err(v);
+}
+
+# ── the rig of a model ────────────────────
+
+# The rig of a model that has been read: `Ok` with its *AyatsuriRig, or with 0 when it has no bones that bend it or
+# ayatsuri can't take them, or `Err` without memory. All who look like it have the same one.
+fn _kiran_movement_rig(s: *KiranMovements, file: *KiranModelFile, err: *KiranError): Result {
+    for (var i = 0; i < vec_len(s.rigs); i += 1) {
+        var one: *KiranMovementRig = _kiran_movement_rig_of(vec_get(s.rigs, i));
+        if (one.file == file) { return Ok(one.rig); }
+    }
+    var one: *KiranMovementRig = _kiran_movement_rig_of(fl_alloc(sizeof(KiranMovementRig)));
+    if (one == 0) { return _kiran_fail_memory(err); }
+    one.file = file;
+    one.rig = _kiran_rig(0);
+    # The clips of a file move its first skeleton.
+    if (file.posed_count > 0 && load64(file.posed) == 0) {
+        one.rig = _kiran_rig(fl_alloc(sizeof(AyatsuriRig)));
+        var bad = AYATSURI_ERR_MEMORY;
+        if (one.rig != 0) {
+            bad = ayatsuri_from_soorat(one.rig, file.skeletons, load64(file.above), file.clips, file.clip_count);
+        }
+        if (bad != AYATSURI_ERR_NONE) {
+            if (one.rig != 0) { ayatsuri_drop(one.rig); }
+            fl_free(one.rig);
+            one.rig = _kiran_rig(0);
+        }
+        if (bad == AYATSURI_ERR_MEMORY) {
+            fl_free(one);
+            return _kiran_fail_memory(err);
+        }
+    }
+    if (vec_push_a(fl_allocator(), s.rigs, one) < 0) {
+        if (one.rig != 0) { ayatsuri_drop(one.rig); }
+        fl_free(one.rig);
+        fl_free(one);
+        return _kiran_fail_memory(err);
+    }
+    return Ok(one.rig);
+}
+
+# The rig of the model in this file, to say what the file has no place for: marks, how far a movement leads, and names
+# for bones. `Ok` with its *AyatsuriRig, which stays as long as the world. `Err` when it can't be read, has no bones, or
+# more than 128 of them, or without kiran_movement_start, or without memory.
+fn kiran_movement_rig(w: *KiranWorld, path: Str, err: *KiranError): Result {
+    var s: *KiranMovements = kiran_resource_mut<KiranMovements>(w);
+    var shelf: *KiranShelf = kiran_resource_mut<KiranShelf>(w);
+    if (s == 0 || shelf == 0) { return _kiran_fail_resource(err, "KiranMovements"); }
+    var m: *KiranShelfModel = _kiran_shelf_model(kiran_shelf_model(shelf, path, err)?);
+    var rig = 0;
+    if (m.file != 0) { rig = _kiran_movement_rig(s, m.file, err)?; }
+    if (rig != 0) { return Ok(rig); }
+    return _kiran_fail_about(err, KIRAN_ERR_FILE, "this is no model with bones that can be moved: ", str_data(path),
+      str_len(path));
+}
+
+# ── somebody ────────────────────
+
+# Where somebody is in the list, or where they belong, and whether they are there. The list is in the order of the
+# entities.
+fn _kiran_movement_find(s: *KiranMovements, entity): (i64, i64) {
+    var low = 0;
+    var high = vec_len(s.figures);
+    while (low < high) {
+        var middle = (low + high) / 2;
+        var m: *KiranMover = _kiran_mover(vec_get(s.figures, middle));
+        if (m.entity == entity) { return (middle, 1); }
+        if (kiran_entity_index(m.entity) < kiran_entity_index(entity)) { low = middle + 1; } else { high = middle; }
+    }
+    return (low, 0);
+}
+
+# Somebody who moves, or 0: one without a model that bends, or whom kiran_movement_run hasn't met yet.
+fn _kiran_movement_of(w: *KiranWorld, entity): *KiranMover {
+    var s: *KiranMovements = kiran_resource_mut<KiranMovements>(w);
+    if (s == 0) { return _kiran_mover(0); }
+    var i, there = _kiran_movement_find(s, entity);
+    if (there == 0) { return _kiran_mover(0); }
+    return _kiran_mover(vec_get(s.figures, i));
+}
+
+# What somebody does, or 0 for one who has no bones or hasn't been in a kiran_movement_run: for ayatsuri_passed, which
+# tells the marks that came by in this frame, and all else of an AyatsuriPlay. Which animation plays is the
+# KiranAnimState's.
+#must_use
+fn kiran_movement(w: *KiranWorld, entity): *AyatsuriPlay {
+    var m: *KiranMover = _kiran_movement_of(w, entity);
+    if (m == 0) { return _kiran_as<AyatsuriPlay>(0); }
+    return _kiran_mover_play(m);
+}
+
+# The pose in which somebody will be seen in this frame, or 0. It can be changed after kiran_movement_run and before
+# the picture: an arm that waves over it, a head that turns to somebody. The next run begins from the movement again.
+#must_use
+fn kiran_movement_pose(w: *KiranWorld, entity): *AyatsuriPose {
+    var m: *KiranMover = _kiran_movement_of(w, entity);
+    if (m == 0) { return _kiran_as<AyatsuriPose>(0); }
+    m.plain = 0;
+    return _kiran_mover_pose(m);
+}
+
+# Lets somebody go where their movement leads them, for on = 1: a leap, a climb. With 0 the game moves them, as at the
+# beginning, and their steps keep up with that. Returns 1, or 0 when nobody moves here.
+fn kiran_movement_lead(w: *KiranWorld, entity, on): i64 {
+    var m: *KiranMover = _kiran_movement_of(w, entity);
+    if (m == 0) { return 0; }
+    m.leads = on != 0;
+    m.held = 0;
+    m.known = 0;
+    return 1;
+}
+
+# Makes somebody of a model, at rest: `Ok` with their *KiranMover, or `Err` without memory.
+fn _kiran_movement_new(entity, file: *KiranModelFile, rig: *AyatsuriRig, err: *KiranError): Result {
+    var m: *KiranMover = _kiran_mover(fl_alloc(sizeof(KiranMover)));
+    if (m == 0) { return _kiran_fail_memory(err); }
+    memset(m, 0, sizeof(KiranMover));
+    m.entity = entity;
+    m.file = file;
+    m.rig = rig;
+    m.now = -1;
+    if (ayatsuri_play(_kiran_mover_play(m), rig) + ayatsuri_pose(_kiran_mover_pose(m), rig) == 0) { return Ok(m); }
+    _kiran_mover_free(m);
+    return _kiran_fail_memory(err);
+}
+
+# ── which animation plays ────────────────────
+
+# The movement that an animation shows, or 0.
+fn _kiran_movement_clip(m: *KiranMover, one: *KiranAnimNode): *AyatsuriClip {
+    if (one == 0) { return _kiran_as<AyatsuriClip>(0); }
+    return ayatsuri_clip_at(m.rig, one.clip_index + 1);
+}
+# How long an animation that plays once is: as the game has said, or else as its clip.
+fn _kiran_movement_end(one: *KiranAnimNode, c: *AyatsuriClip): f64 {
+    var long: f64 = ayatsuri_clip_length(c);
+    if (one.length > 0.0 && f32_to(one.length) < long) { return f32_to(one.length); }
+    return long;
+}
+# How many times as fast an animation goes, as ayatsuri takes it.
+fn _kiran_movement_speed(one: *KiranAnimNode): f64 {
+    var times: f64 = f32_to(one.speed);
+    if (f64_abs(times) <= 1000.0) { return times; }
+    return 0.0;
+}
+
+# Whether two movements have a mark of the same name, so that one can go over into the other with the foot that is next.
+fn _kiran_movement_share(a: *AyatsuriClip, b: *AyatsuriClip): i64 {
+    for (var i = 1; i <= ayatsuri_marks(a); i += 1) {
+        for (var k = 1; k <= ayatsuri_marks(b); k += 1) {
+            if (streq(ayatsuri_mark_name(a, i), ayatsuri_mark_name(b, k)) == 1) { return 1; }
+        }
+    }
+    return 0;
+}
+
+# Lets somebody go over to animation k of `a` within `fade` seconds: for begins = 1 from where it begins, and else from
+# its second `time` on, which goes around in one that loops. What can't be played is rest.
+fn _kiran_movement_go(m: *KiranMover, a: *KiranAnimState, k, fade: f64, begins, time: f64): i64 {
+    var f: *AyatsuriPlay = _kiran_mover_play(m);
+    var one: *KiranAnimNode = kiran_anim_node(a, k);
+    var c: *AyatsuriClip = _kiran_movement_clip(m, one);
+    if (!(fade > 0.0)) { fade = 0.0; }
+    if (c == 0) { return ayatsuri_go(f, c, fade); }
+    var times: f64 = _kiran_movement_speed(one);
+    var long: f64 = ayatsuri_clip_length(c);
+    var once = one.looping == false;
+    if (once == 1) { long = _kiran_movement_end(one, c); }
+    if (begins == 1) {
+        # Two that loop and have the same marks change over in step.
+        var old: *AyatsuriClip = ayatsuri_playing(f);
+        if (once == 0 && old != 0 && times > 0.0 && _kiran_movement_share(old, c) == 1) {
+            if (ayatsuri_go_in_step(f, c, fade) == AYATSURI_ERR_NONE) { return ayatsuri_speed(f, times); }
+        }
+        time = 0.0;
+        if (once == 1 && times < 0.0) { time = long; }                   # backwards it begins at its end
+    }
+    if (once == 0) { time = time - long * f64_floor(time / long); }
+    time = f64_max(f64_min(time, long), 0.0);
+    return ayatsuri_go_from(f, c, fade, time, times, once);
+}
+
+# Brings somebody to where the KiranAnimState is that was met just now, loaded, or changed by the game: into the middle
+# of an animation, and of a blend.
+fn _kiran_movement_join(m: *KiranMover, a: *KiranAnimState): i64 {
+    var f: *AyatsuriPlay = _kiran_mover_play(m);
+    var time: f64 = f32_to(a.time);
+    m.plain = a.target == 0;
+    if (!(f64_abs(time) < 100000.0)) { time = 0.0; }
+    if (a.target == 0) { return _kiran_movement_go(m, a, a.current, 0.0, 0, time); }
+    var age: f64 = f32_to(a.alpha) * f32_to(a.duration);
+    var one: *KiranAnimNode = kiran_anim_node(a, a.current);
+    if (one != 0) { time = time - age * _kiran_movement_speed(one); }
+    _kiran_movement_go(m, a, a.current, 0.0, 0, time);
+    _kiran_movement_go(m, a, a.target - 1, f32_to(a.duration), 1, 0.0);
+    return ayatsuri_tick(f, age);
+}
+
+# An animation that plays once and whose length the game hasn't said is as long as its clip, so that
+# kiran_anim_is_over can tell when it is over.
+fn _kiran_movement_lengths(m: *KiranMover, a: *KiranAnimState): i64 {
+    for (var i = 0; i < kiran_anim_node_count(a); i += 1) {
+        var one: *KiranAnimNode = kiran_anim_node(a, i);
+        var c: *AyatsuriClip = _kiran_movement_clip(m, one);
+        if (c != 0 && one.looping == false && one.length == 0.0) { one.length = f32_from(ayatsuri_clip_length(c)); }
+    }
+    return 0;
+}
+
+# ── where somebody is ────────────────────
+
+# How fast somebody's steps have to go: so many times as fast as the animation is, that it leads as far as the game has
+# moved them in this frame. One that leads nowhere goes as its KiranAnimState says.
+fn _kiran_movement_keep_up(m: *KiranMover, t: *KiranTransform, seconds: f64, times: f64): f64 {
+    var c: *AyatsuriClip = ayatsuri_playing(_kiran_mover_play(m));
+    if (t == 0 || c == 0 || m.leads == 1) { return times; }
+    var at: *f32 = _kiran_floats_of(t);
+    var far: f64 = 0.0;
+    var lead: f64 = 0.0;
+    var way: *f64 = _ayatsuri_lead_at(c);
+    for (var k = 0; k < 3; k += 1) {
+        var x: f64 = f32_to(at[k]) - f32_to(m.at[k]);
+        if (k != 1) { far = far + x * x; lead = lead + way[k] * way[k]; }
+        m.at[k] = at[k];
+    }
+    var known = m.known;
+    m.known = 1;
+    if (lead == 0.0) { return times; }
+    m.plain = 0;
+    if (known == 0 || seconds <= 0.0) { return times; }
+    # How far a cycle leads somebody of their size, and how many cycles in a second that makes.
+    var large: f64 = (f64_abs(f32_to(t.scale.x)) + f64_abs(f32_to(t.scale.z))) * 0.5 * f64_sqrt(lead);
+    var fast: f64 = f64_sqrt(far) / seconds * ayatsuri_clip_length(c) / large;
+    if (!(fast <= 1000.0)) { return times; }
+    return fast;
+}
+
+# Puts somebody to where their movement has led them, from where they were when it began to or the game last put them.
+fn _kiran_movement_follow(m: *KiranMover, t: *KiranTransform): i64 {
+    var at: *f32 = _kiran_floats_of(t);
+    var way: f64[4];
+    if (m.held == 0 || memeq(at, _kiran_mover_led(m), 28) == 0) {        # somebody else has moved them
+        for (var k = 0; k < 10; k += 1) { m.base[k] = f32_to(at[k]); }
+        var long: f64 = 0.0;
+        for (var k = 3; k < 7; k += 1) { long = long + m.base[k] * m.base[k]; }
+        for (var k = 3; k < 7; k += 1) { m.base[k] = m.base[k] / f64_sqrt(long); }
+        m.held = 1;
+        memcpy(_kiran_mover_led(m), at, 28);
+        ayatsuri_stand(_kiran_mover_play(m), 0.0, 0.0, 0.0, 0.0);
+        return 0;
+    }
+    ayatsuri_led(_kiran_mover_play(m), &way);
+    var q: *f64 = _kiran_mover_base(m) + 3;
+    var v: f64[3];
+    for (var k = 0; k < 3; k += 1) { v[k] = way[k] * m.base[7 + k]; }
+    # v turned by q: v + 2 q × (q × v + w v).
+    var x: f64 = q[1] * v[2] - q[2] * v[1] + q[3] * v[0];
+    var y: f64 = q[2] * v[0] - q[0] * v[2] + q[3] * v[1];
+    var z: f64 = q[0] * v[1] - q[1] * v[0] + q[3] * v[2];
+    at[0] = f32_from(m.base[0] + v[0] + 2.0 * (q[1] * z - q[2] * y));
+    at[1] = f32_from(m.base[1] + v[1] + 2.0 * (q[2] * x - q[0] * z));
+    at[2] = f32_from(m.base[2] + v[2] + 2.0 * (q[0] * y - q[1] * x));
+    var s, c = ganita_f64_sincos_cr(way[3] * 0.008726646259971648);      # π / 360: half of it
+    at[3] = f32_from(q[0] * c - q[2] * s);
+    at[4] = f32_from(q[3] * s + q[1] * c);
+    at[5] = f32_from(q[2] * c + q[0] * s);
+    at[6] = f32_from(q[3] * c - q[1] * s);
+    memcpy(_kiran_mover_led(m), at, 28);
+    return 0;
+}
+#inline
+fn _kiran_mover_led(m: *KiranMover): i64 { var a = m; return a + offsetof(KiranMover, led); }
+#inline
+fn _kiran_mover_base(m: *KiranMover): *f64 { var a = m; return a + offsetof(KiranMover, base); }
+
+# ── a frame ────────────────────
+
+# Lets `seconds` pass for one of them.
+fn _kiran_movement_step(w: *KiranWorld, m: *KiranMover, a: *KiranAnimState, seconds: f32): i64 {
+    var f: *AyatsuriPlay = _kiran_mover_play(m);
+    var t: *KiranTransform = kiran_get<KiranTransform>(w, m.entity);
+    var same = m.now == a.current && m.next == a.target;
+    same = same & (_kiran_f32_bits(m.time) == _kiran_f32_bits(a.time));
+    same = same & (_kiran_f32_bits(m.next_time) == _kiran_f32_bits(a.target_time));
+    if (same == 0) {
+        _kiran_movement_lengths(m, a);
+        _kiran_movement_join(m, a);
+    }
+    if (m.leads == 1 && t != 0) { _kiran_movement_follow(m, t); }
+    var was = a.current;
+    var into = a.target;
+    var before: f32 = a.time;
+    kiran_anim_tick(a, seconds);
+    if (into == 0) {
+        var began = a.target > 0 || a.current != was;
+        # One that went over into itself at once has begun again.
+        var one: *KiranAnimNode = kiran_anim_node(a, a.current);
+        if (began == 0 && one != 0) {
+            if (one.speed > 0.0 && a.time < before) { began = 1; }
+            if (one.speed < 0.0 && a.time > before) { began = 1; }
+        }
+        if (began == 1) {
+            var k = a.current;
+            if (a.target > 0) { k = a.target - 1; }
+            _kiran_movement_go(m, a, k, f32_to(a.duration), 1, 0.0);
+            m.plain = 0;
+        }
+    }
+    # The one that came is what ayatsuri plays, from the beginning of its blend.
+    var playing = a.current;
+    var time: f32 = a.time;
+    if (a.target > 0) {
+        playing = a.target - 1;
+        time = a.target_time;
+    }
+    var one: *KiranAnimNode = kiran_anim_node(a, playing);
+    var by: f64 = f32_to(seconds);
+    if (!(by >= 0.0 && by <= 100000.0)) { by = 0.0; }
+    if (one != 0) { ayatsuri_speed(f, _kiran_movement_keep_up(m, t, by, _kiran_movement_speed(one))); }
+    ayatsuri_tick(f, by);
+    # The game can have said that it is shorter than its clip.
+    var c: *AyatsuriClip = _kiran_movement_clip(m, one);
+    if (c != 0 && one.looping == false && one.speed > 0.0 && one.length > 0.0 && time == one.length) {
+        if (f32_to(one.length) < ayatsuri_clip_length(c)) { ayatsuri_seek(f, f32_to(one.length)); }
+    }
+    if (m.leads == 1 && t != 0) { _kiran_movement_follow(m, t); }
+    m.now = a.current;
+    m.next = a.target;
+    m.time = a.time;
+    m.next_time = a.target_time;
+    return ayatsuri_show(f, _kiran_mover_pose(m));
+}
+
+# Lets `seconds` pass for everybody who has a KiranAnimState: once in each frame, in the place of kiran_anim_tick. Who
+# has a model with bones moves by ayatsuri; of all others only the time goes on. Somebody whose movement has been told
+# how far it leads goes as fast with it as the game has moved them since the last time, so move them first. `Ok` with
+# how many move by ayatsuri, or `Err` without kiran_movement_start, without memory, or when a model can't be read.
+fn kiran_movement_run(w: *KiranWorld, seconds: f32, err: *KiranError): Result {
+    var s: *KiranMovements = kiran_resource_mut<KiranMovements>(w);
+    var shelf: *KiranShelf = kiran_resource_mut<KiranShelf>(w);
+    if (s == 0 || shelf == 0) { return _kiran_fail_resource(err, "KiranMovements"); }
+    var q: KiranQuery;
+    s.seen = s.seen + 1;
+    var many = 0;
+    kiran_query<KiranAnimState>(w, &q);
+    while (kiran_query_next(&q) == 1) {
+        var a: *KiranAnimState = kiran_query_get<KiranAnimState>(&q);
+        var look: *KiranModel = kiran_get<KiranModel>(w, q.entity);
+        var model: *KiranShelfModel = _kiran_shelf_model(0);
+        if (look != 0) { model = _kiran_shelf_model(_kiran_stage_model(shelf, look, err)?); }
+        var rig = _kiran_rig(0);
+        if (model != 0 && kiran_model_bends(model.file) == 1) {
+            rig = _kiran_rig(_kiran_movement_rig(s, model.file, err)?);
+        }
+        if (rig == 0) {
+            kiran_anim_tick(a, seconds);
+            continue;
+        }
+        var i, there = _kiran_movement_find(s, q.entity);
+        var m: *KiranMover = _kiran_mover(0);
+        if (there == 1) {
+            m = _kiran_mover(vec_get(s.figures, i));
+            if (m.file != model.file) {                                  # they look like somebody else now
+                _kiran_mover_free(m);
+                vec_remove(s.figures, i);
+                there = 0;
+            }
+        }
+        if (there == 0) {
+            m = _kiran_mover(_kiran_movement_new(q.entity, model.file, rig, err)?);
+            if (vec_push_a(fl_allocator(), s.figures, m) < 0) {
+                _kiran_mover_free(m);
+                return _kiran_fail_memory(err);
+            }
+            for (var k = vec_len(s.figures) - 1; k > i; k = k - 1) { vec_set(s.figures, k, vec_get(s.figures, k - 1)); }
+            vec_set(s.figures, i, m);
+        }
+        m.seen = s.seen;
+        _kiran_movement_step(w, m, a, seconds);
+        many = many + 1;
+    }
+    for (var i = vec_len(s.figures) - 1; i >= 0; i = i - 1) {            # who is gone
+        var m: *KiranMover = _kiran_mover(vec_get(s.figures, i));
+        if (m.seen == s.seen) { continue; }
+        _kiran_mover_free(m);
+        vec_remove(s.figures, i);
+    }
+    return Ok(many);
+}
+
+# ── what is drawn ────────────────────
+
+# Puts a figure of the stage into the pose that its entity has here: 1, or 0 when it isn't from here or nothing differs
+# from what kiran shows by itself. Other skeletons of the file than the first are at rest and stay so. That is what
+# src/stage.cyr asks before it calls kiran_figure_pose.
+fn kiran_movement_show(w: *KiranWorld, entity, f: *KiranFigure): i64 {
+    var m: *KiranMover = _kiran_movement_of(w, entity);
+    if (m == 0 || m.file != f.model || m.plain == 1) { return 0; }
+    var file: *KiranModelFile = m.file;
+    if (ayatsuri_joints(_kiran_mover_pose(m), f.one) != AYATSURI_ERR_NONE) { return 0; }
+    var who: SrSkeleton;
+    who.joints = f.one;
+    who.joint_count = load64(file.skeletons + 8);
+    var places = f.places + 64 * load64(file.posed + 8);
+    return SrSkeleton_compute_joint_matrices_above(&who, load64(file.above), places) > 0;
+}

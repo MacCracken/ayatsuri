@@ -242,7 +242,7 @@ fn main() {
     ayatsuri_tick(&f, 0.25);
     assert_eq(ayatsuri_tick(&f, none) + ayatsuri_tick(&f, -0.1), 2 * AYATSURI_ERR_TIME, "no time, or back");
     assert_eq(ayatsuri_ticks(&f, -1, 60) + ayatsuri_ticks(&f, 1, 0), 2 * AYATSURI_ERR_TIME, "or not in ticks");
-    assert_eq(ayatsuri_speed(&f, -1.0) + ayatsuri_speed(&f, none), 2 * AYATSURI_ERR_TIME, "no speed, or back");
+    assert_eq(ayatsuri_speed(&f, 1001.0) + ayatsuri_speed(&f, none), 2 * AYATSURI_ERR_TIME, "no speed, or too much");
     assert_eq(ayatsuri_go(&f, c, none) + ayatsuri_go(&f, c, -1.0), 2 * AYATSURI_ERR_TIME, "no length of a fade");
     assert(ayatsuri_seconds(&f) == 0.25 && ayatsuri_playing(&f) == even, "and all goes on as before");
     var second: AyatsuriRig;

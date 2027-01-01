@@ -1,0 +1,24 @@
+# shim.cyr — draws a world whose figures move by kiran-movement with kiran 2.0.0, which doesn't ask that bundle yet.
+# Between the two halves of a frame it does what src/stage.cyr would do by itself, if it asked kiran_movement_show
+# before it calls kiran_figure_pose. A renderer looks at the bones when the frame ends, so that is early enough.
+
+# The same as kiran_stage_draw.
+fn movement_draw(w: *KiranWorld, r: dyn KiranRenderer, width, height, err: *KiranError): Result {
+    kiran_stage_begin(w, r, width, height, err)?;
+    var stage: *KiranStage = kiran_resource_mut<KiranStage>(w);
+    var shelf: *KiranShelf = kiran_resource_mut<KiranShelf>(w);
+    for (var i = 0; i < vec_len(stage.figures); i += 1) {
+        var a: *KiranStaged = _kiran_staged(vec_get(stage.figures, i));
+        if (kiran_movement_show(w, a.entity, a.figure) == 0) { continue; }
+        var pose = kiran_shelf_pose(shelf);
+        for (var k = 0; k < a.model.file.piece_count; k += 1) {
+            var mesh: *KiranShelfMesh = kiran_shelf_mesh(shelf, load64(a.ids + 8 * k));
+            if (mesh == 0) { continue; }
+            var at = mesh;
+            kiran_figure_box(a.figure, k, _kiran_floats_of(at + offsetof(KiranShelfMesh, low)),
+              _kiran_floats_of(at + offsetof(KiranShelfMesh, high)));
+            mesh.pose = pose;
+        }
+    }
+    return r.renderer_end(err);
+}
