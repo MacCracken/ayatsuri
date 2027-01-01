@@ -240,7 +240,12 @@ fn main() {
         AYATSURI_ERR_PLACE + AYATSURI_ERR_TURN, "no place, and no turn");
     ayatsuri_led(&f, &x);
     assert(x[2] == y[2], "and the figure stays where it is");
+    ayatsuri_clip_lead(curve, &x);
+    assert(x[0] == 0.0 && x[1] == 0.01 && x[2] == 1.4 && x[3] == 10.0, "a game can ask where a movement leads");
+    assert_eq(ayatsuri_clip_lead(0, &x), AYATSURI_ERR_CLIP, "no movement");
+    assert(x[0] == 0.0 && x[1] == 0.0 && x[2] == 0.0 && x[3] == 0.0, "leads nowhere");
     assert_eq(ayatsuri_lead(walk, 0.0, 0.0, none, 0.0), AYATSURI_ERR_PLACE, "a lead to nowhere");
+    assert(ayatsuri_clip_lead(walk, &x) == 0 && x[2] == 1.4, "is refused, and the one before stays");
     fl_free(r.within);
     r.within = 0;
     r.error = AYATSURI_ERR_NONE;

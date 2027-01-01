@@ -42,8 +42,9 @@ fn main() {
     assert_eq(ayatsuri_error(&r), AYATSURI_ERR_NONE, "made");
     assert_eq(ayatsuri_bone(&r, "\xe9\xa0\xad", 2, 0.25, 2.0, -0.125), 3, "numbers count up, and names are UTF-8");
     assert_eq(ayatsuri_bones(&r), 3, "three bones");
-    assert_eq(ayatsuri_find(&r, "chest") * 10 + ayatsuri_find(&r, "\xe9\xa0\xad"), 23, "found by their names");
-    assert_eq(ayatsuri_find(&r, "Chest") + ayatsuri_find(&r, "") + ayatsuri_find(&r, 0), 0, "others are not");
+    assert(ayatsuri_bone_find(&r, "chest") == 2 && ayatsuri_bone_find(&r, "\xe9\xa0\xad") == 3, "found by their names");
+    var others = ayatsuri_bone_find(&r, "Chest") + ayatsuri_bone_find(&r, "") + ayatsuri_bone_find(&r, 0);
+    assert_eq(others, 0, "others are not");
     assert_eq(ayatsuri_bone_parent(&r, 1) * 100 + ayatsuri_bone_parent(&r, 2) * 10 + ayatsuri_bone_parent(&r, 3), 12,
       "their parents");
     assert_eq(is(ayatsuri_bone_name(&r, 2), "chest"), 1, "a name");

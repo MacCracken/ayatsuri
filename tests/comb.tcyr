@@ -48,7 +48,7 @@ fn scalp(c: *Scalp, what, strands, links) {
 # Combs it: its head of hair, or 0.
 fn grown(c: *Scalp): *AyatsuriTress {
     ayatsuri_hair_drop(hair_of(c));
-    if (ayatsuri_hair_grow(hair_of(c), skin_of(c)) != 0) { return 0; }
+    if (ayatsuri_hair_comb(hair_of(c), skin_of(c)) != 0) { return 0; }
     return ayatsuri_hair_at(hair_of(c), 1);
 }
 
@@ -478,7 +478,7 @@ fn repeated() {
     ayatsuri_hair_length(skin_of(&c), 1, 0.1);
     ayatsuri_hair_length(skin_of(&c), 2, 0.1);
     ayatsuri_hair_length(skin_of(&c), 3, 0.1);
-    assert_eq(ayatsuri_hair_grow(&h, skin_of(&c)), 0, "and can be combed");
+    assert_eq(ayatsuri_hair_comb(&h, skin_of(&c)), 0, "and can be combed");
     var a: *AyatsuriTress = ayatsuri_hair_at(&h, 2);
     var b: *AyatsuriTress = ayatsuri_hair_at(&h, 3);
     assert_eq(memeq(a.places, b.places, 24 * 10 * 5), 1, "into the same hair");
@@ -539,14 +539,14 @@ fn refused() {
     s.error = 0;
     while (ayatsuri_hair_locks(s, 1) > 0) { ayatsuri_lock_remove(s, 1, 1); }
     var h: AyatsuriHair;
-    assert_eq(ayatsuri_hair_grow(&h, s), AYATSURI_ERR_BALD, "nobody has said what this hair is like");
+    assert_eq(ayatsuri_hair_comb(&h, s), AYATSURI_ERR_BALD, "nobody has said what this hair is like");
     # Two locks to the edge of what a place may be: between them strands are as long as the one and go as the other.
     var far: f64[3];
     put(&far, 999999000.0, 999999000.0, 999999000.0);
     ayatsuri_lock(s, 1, face_at(-0.4, -0.4, &points), 0.5, 0.5, &far, 1);
     put(&far, 999999000.0, 1.0, 0.0);
     ayatsuri_lock(s, 1, face_at(0.4, 0.4, &points), 0.5, 0.5, &far, 1);
-    assert_eq(ayatsuri_hair_grow(&h, s), AYATSURI_ERR_PLACE, "strands that end farther away than a place may be");
+    assert_eq(ayatsuri_hair_comb(&h, s), AYATSURI_ERR_PLACE, "strands that end farther away than a place may be");
     ayatsuri_hair_drop(&h);
     ayatsuri_lock_remove(s, 1, 2);
     ayatsuri_lock_remove(s, 1, 1);

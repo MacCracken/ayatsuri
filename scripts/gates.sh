@@ -222,6 +222,7 @@ samples() {
     window "$dir" "$how" "$@" || return 1
     lists "$dir" "$how" "$@" || return 1
     hair "$dir" "$how" "$@" || return 1
+    loads "$dir" "$how" "$@" || return 1
     mkdir -p "$dir/play"
     # shellcheck disable=SC2086 # nothing, or a command
     (cd "$dir/play" && $how "../../$(basename "$dir").play.exe") > "$dir.said" 2>&1 || { cat "$dir.said"; echo "the person who walks"; return 1; }
@@ -303,6 +304,34 @@ hair() { # hair <dir> <how to run> [flags...]
     OUT="$PWD/$dir.hair.exe" tests/others/build.sh hair --dce "$@" > "$dir.hair.log" 2>&1 || { tail -5 "$dir.hair.log"; return 1; }
     ! grep 'warning:' "$dir.hair.log" || return 1
     hairy loose hair game loose.glb loose.roots
+}
+# What the bones of two files are called, by way of soorat, into "$dir/names.out"; and eight threads that move figures of
+# one rig, each to the same bits as alone, into "$dir/threads.out".
+loads() { # loads <dir> <how to run> [flags...]
+    local dir=$1 how=$2 one
+    shift 2
+    for one in names threads; do
+        OUT="$PWD/$dir.$one.exe" tests/others/build.sh $one --dce "$@" > "$dir.$one.log" 2>&1 || { tail -5 "$dir.$one.log"; return 1; }
+        ! grep 'warning:' "$dir.$one.log" || return 1
+        # shellcheck disable=SC2086 # nothing, or a command
+        (cd "$dir" && $how "../$(basename "$dir").$one.exe" horse/horse.glb person/person.glb) 2> /dev/null | tr -d '\r' > "$dir/$one.out"
+        grep -q 'passed, 0 failed (' "$dir/$one.out" || { grep -E 'FAIL|passed' "$dir/$one.out"; echo "$one"; return 1; }
+    done
+}
+# The same names, read from the files themselves.
+names_right() { # names_right <dir>
+    python3 - "$1" <<'PY'
+import json, pathlib, struct, sys
+here, want = pathlib.Path(sys.argv[1]), []
+for one in ("horse", "person"):
+    data = (here / one / f"{one}.glb").read_bytes()
+    doc = json.loads(data[20:20 + struct.unpack_from("<I", data, 12)[0]])
+    want += [doc["nodes"][j]["name"] for j in doc["skins"][0]["joints"]]
+got = [line[6:] for line in (here / "names.out").read_text().splitlines() if line.startswith("name: ")]
+if got != want:
+    sys.exit(f"the names of bones: {got}, and the files say {want}")
+print(f"{len(got)} bones of two files have the names that the files give them")
+PY
 }
 # The loose hair swings while its figure looks around, and while it walks: on this machine only, as it takes a while.
 swings() { # swings <dir>
@@ -391,6 +420,7 @@ part_files() {
     for t in ponytail loose; do python3 tests/reference/judge.py "$OUT/files/elf/$t" 2>> "$OUT/files/judge.log" || bad "what the file $t says"; done
     python3 tests/reference/hair.py "$OUT/files/elf/loose/loose" 2> "$OUT/files/hair.log" || { cat "$OUT/files/hair.log"; bad "the hair, combed a second time"; }
     swings "$OUT/files/elf" || bad "loose hair"
+    names_right "$OUT/files/elf" || bad "the names of bones"
     OPENBLAS_NUM_THREADS=${OPENBLAS_NUM_THREADS:-4} python3 tests/reference/warm.py "$OUT/files/elf" 2> "$OUT/files/warm.log" \
         || { cat "$OUT/files/warm.log"; bad "the weights from the shape"; }
     python3 tests/reference/steps.py "$OUT/files/elf/horse/horse.glb" 2> "$OUT/files/steps.log" || { cat "$OUT/files/steps.log"; bad "the feet of the horse"; }
@@ -416,7 +446,7 @@ part_files() {
 
 # A world of kiran on one target, with the sample person in it: scene <name> <how to run> [flags...]. Its parts run at
 # the same time, and what they say has to be the same on each target.
-SCENES=(alone fades steps strolls walks hurries leads others)
+SCENES=(alone fades steps strolls walks hurries leads others levels)
 scene() {
     local dir="$OUT/kiran/$1" how=$2 one
     shift 2
@@ -424,6 +454,8 @@ scene() {
     mkdir -p "$dir"
     cyrius build --features rig docs/examples/models/person.cyr "$dir/person" > "$dir/person.log" 2>&1 || { tail -5 "$dir/person.log"; return 1; }
     (cd "$dir" && ./person) > /dev/null || return 1
+    cyrius build --features rig docs/examples/models/arm.cyr "$dir/arm" > "$dir/person.log" 2>&1 || { tail -5 "$dir/person.log"; return 1; }
+    (cd "$dir" && ./arm build arm.glb) > /dev/null || return 1
     OUT="$PWD/$dir/scene.exe" tests/kiran/build.sh scene --dce "$@" > "$dir/scene.log" 2>&1 || { tail -5 "$dir/scene.log"; return 1; }
     ! grep 'warning:' "$dir/scene.log" || return 1
     part() {

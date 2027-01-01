@@ -219,7 +219,7 @@ fn change(e: *AyatsuriEdits, m: *KatachiMesh): i64 {
         var y: f64 = within(1.0);
         var z: f64 = odd();
         if (of == AYATSURI_SIZE) { x = 0.5 + f64_abs(x); y = 0.5 + f64_abs(y); z = 0.5 + f64_abs(z); }
-        return ayatsuri_edit_key(e, c, id, time, of, x, y, z, within(360.0), below(5));
+        return ayatsuri_edit_key_set(e, c, id, time, of, x, y, z, within(360.0), below(5));
     }
     if (k < 68) {                                    # at a key that is there, when there is one
         var tracks: *AyatsuriBuf = _ayatsuri_tracks(c);
@@ -255,7 +255,7 @@ fn change(e: *AyatsuriEdits, m: *KatachiMesh): i64 {
     var to: f64[3];
     put(&from, within(1.0), within(1.0), within(1.0));
     put(&to, within(1.0), within(1.0), within(1.0));
-    if (k < 88) { return ayatsuri_edit_run(e, part, id, next, &from, &to); }
+    if (k < 88) { return ayatsuri_edit_bind_run(e, part, id, next, &from, &to); }
     var vertices: i64[8];
     var weights: f64[8];
     var many = katachi_part_vertices(m, part);
@@ -266,11 +266,11 @@ fn change(e: *AyatsuriEdits, m: *KatachiMesh): i64 {
         if (below(8) == 0) { weights[i] = f64_from(below(2)); }
         if (below(200) == 0) { weights[i] = odd(); }
     }
-    if (k < 95) { return ayatsuri_edit_weights(e, part, id, 1 + below(8), &vertices, &weights); }
+    if (k < 95) { return ayatsuri_edit_bind_weights(e, part, id, 1 + below(8), &vertices, &weights); }
     if (k < 98) {
         var ids: i64[8];
         for (var i = 0; i < 8; i = i + 1) { ids[i] = 1 + (id + i) % bones; }
-        return ayatsuri_edit_vertex(e, part, vertices[0], 1 + below(4), &ids, &weights);
+        return ayatsuri_edit_bind_vertex(e, part, vertices[0], 1 + below(4), &ids, &weights);
     }
     if (k < 99) { return ayatsuri_edit_bone_end(e, id, within(2.0), within(2.0), within(2.0)); }
     return ayatsuri_edit_bone_cold(e, id);

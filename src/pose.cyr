@@ -124,7 +124,7 @@ fn ayatsuri_pose(p: *AyatsuriPose, r: *AyatsuriRig): i64 {
     return ayatsuri_rest(p);
 }
 
-# Frees what the pose holds. The rig stays.
+# Frees what the pose holds. The rig stays. It may also be gone already: this asks nothing of it.
 fn ayatsuri_pose_drop(p: *AyatsuriPose): i64 { return _ayatsuri_buf_drop(_ayatsuri_changes(p)); }
 
 # The first thing that went wrong with `p` since it was at rest, or AYATSURI_ERR_NONE.

@@ -112,8 +112,8 @@ fn main() {
         ayatsuri_key_turn(ayatsuri_clip_at(&r, 1), 1 + below(n), 0.5, below(3), within(180.0));
         ayatsuri_skin(&s, &r, &m);
         for (var i = 1; i <= n; i = i + 1) {
-            if (below(12) == 0) { ayatsuri_cold(&s, i); }
-            elif (below(30) > 0) { ayatsuri_end(&s, i, within(1.0), within(1.0), within(1.0)); }
+            if (below(12) == 0) { ayatsuri_bone_cold(&s, i); }
+            elif (below(30) > 0) { ayatsuri_bone_end(&s, i, within(1.0), within(1.0), within(1.0)); }
         }
         if (katachi_error(&m) != 0 || ayatsuri_error(&r) != 0 || ayatsuri_skin_error(&s) != 0) {
             return broken("the model isn't right");

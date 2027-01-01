@@ -35,7 +35,7 @@ fn measure(name: cstring, what, e: *AyatsuriEdits, c: *AyatsuriClip, p: *Ayatsur
             ayatsuri_bend(e.skin, 1, p);
         }
         if (what == 2) { ayatsuri_edit_back(e); }
-        if (what == 3) { ayatsuri_edit_weights(e, 1, 4, 200, vertices, weights); }
+        if (what == 3) { ayatsuri_edit_bind_weights(e, 1, 4, 200, vertices, weights); }
         if (what == 4) {
             ayatsuri_edit_bone_remove(e, 9);
             ayatsuri_edit_back(e);
@@ -70,13 +70,13 @@ fn main() {
         ayatsuri_bone(&r, &text, i, 0.0, f64_from(i) / 15.0, 0.0);
     }
     ayatsuri_skin(&s, &r, &m);
-    ayatsuri_end(&s, 15, 0.0, 1.0, 0.0);
+    ayatsuri_bone_end(&s, 15, 0.0, 1.0, 0.0);
     ayatsuri_bind_warm(&s, 1);
     ayatsuri_edits(&e, &r, &s);
     ayatsuri_edit_clip(&e, "wave", 1.0);
     var c: *AyatsuriClip = ayatsuri_clip_find(&r, "wave");
     for (var id = 1; id <= 15; id = id + 1) {
-        ayatsuri_edit_key(&e, c, id, 0.25, AYATSURI_TURN, 0.0, 0.0, 1.0, 5.0, AYATSURI_SOFT);
+        ayatsuri_edit_key_set(&e, c, id, 0.25, AYATSURI_TURN, 0.0, 0.0, 1.0, 5.0, AYATSURI_SOFT);
     }
     ayatsuri_pose(&p, &r);
     measure("mouse_move_10k", 0, &e, c, &p);
@@ -88,7 +88,7 @@ fn main() {
     ayatsuri_edits_drop(&e);
     ayatsuri_edits(&e, &r, &s);
     for (var i = 0; i < 1000; i = i + 1) {
-        ayatsuri_edit_key(&e, c, 1 + i % 15, 0.001 * f64_from(i), AYATSURI_TURN, 0.0, 0.0, 1.0, 5.0, 1);
+        ayatsuri_edit_key_set(&e, c, 1 + i % 15, 0.001 * f64_from(i), AYATSURI_TURN, 0.0, 0.0, 1.0, 5.0, 1);
     }
     measure("read_1000_keys", 6, &e, c, &p);
     return 0;

@@ -83,7 +83,7 @@ fn figure_ends(s: *AyatsuriSkin, all) {
             way = -1.0;
         }
         var b: *f64 = _ayatsuri_f64s(&figure_bones + 56 * from);
-        if (all == 1 || from == 2 || from == 5 || from == 8) { ayatsuri_end(s, i + 1, way * b[3], b[4], b[5]); }
+        if (all == 1 || from == 2 || from == 5 || from == 8) { ayatsuri_bone_end(s, i + 1, way * b[3], b[4], b[5]); }
     }
     return s.error;
 }

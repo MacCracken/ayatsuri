@@ -151,7 +151,11 @@ fn plain(k): i64 {
         anew(0);
         return code;
     }
-    if (k == 7) { if (below(3) == 0) { ayatsuri_clip(r, name_any(r), odd()); } return 0; }
+    if (k == 7) {
+        var lead: f64[4];
+        if (below(3) == 0) { ayatsuri_clip(r, name_any(r), odd()); }
+        return ayatsuri_clip_lead(c, &lead);
+    }
     if (c == 0) { return 0; }
     if (k == 8) { var code = ayatsuri_clip_remove(c); anew(0); return code; }
     if (k == 9) { return ayatsuri_clip_rename(c, name_any(r)); }
@@ -217,8 +221,8 @@ fn listed(k): i64 {
     if (k == 5) { return ayatsuri_edits_noted(e, i) != 0; }
     if (k == 6) { return ayatsuri_edits_begin(e); }
     if (k == 7) { return ayatsuri_edits_end(e); }
-    if (k == 8) { return ayatsuri_edit_warm(e, any(2)); }
-    if (k == 9) { return ayatsuri_edit_like(e, any(2), any(2)); }
+    if (k == 8) { return ayatsuri_edit_bind_warm(e, any(2)); }
+    if (k == 9) { return ayatsuri_edit_bind_like(e, any(2), any(2)); }
     if (k == 10) { return ayatsuri_handle(e, name_any(r), &handle) == 0; }
     if (k == 11) { return ayatsuri_handle_name(e, i) != 0; }
     if (k == 12) { return ayatsuri_edits_program(e, "build/fuzz-calls.cyr", name_any(r)); }

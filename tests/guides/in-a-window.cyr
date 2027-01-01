@@ -32,11 +32,11 @@ fn main(): i64 {
     ayatsuri_skin(&s, &r, &m);
     #@ 1
     assert_eq(ayatsuri_edits_error(&e), 0, "a forearm, and a skin that follows it");
-    var forearm = ayatsuri_find(&r, "forearm");
-    ayatsuri_edit_bone_hang(&e, ayatsuri_find(&r, "the hand"), forearm);
-    hand = ayatsuri_find(&r, "the hand");
-    forearm = ayatsuri_find(&r, "forearm");
-    upper = ayatsuri_find(&r, "upper arm");
+    var forearm = ayatsuri_bone_find(&r, "forearm");
+    ayatsuri_edit_bone_hang(&e, ayatsuri_bone_find(&r, "the hand"), forearm);
+    hand = ayatsuri_bone_find(&r, "the hand");
+    forearm = ayatsuri_bone_find(&r, "forearm");
+    upper = ayatsuri_bone_find(&r, "upper arm");
     ayatsuri_edit_clip(&e, "wave", 1.0);
     var c: *AyatsuriClip = ayatsuri_clip_find(&r, "wave");
     var held: f64[3];

@@ -43,9 +43,9 @@ fn gait(r: *AyatsuriRig, name: cstring, kind, beats, hip: f64, legs) {
     g.stride = 0.8 * g.stride;                       # shorter than sharira's, so that the trunk needn't go down as far
     var c: *AyatsuriClip = ayatsuri_clip(r, name, g.seconds);
     var low: f64 = ayatsuri_gait_low(&g, legs, 4, 15.0);
-    var pelvis = ayatsuri_find(r, "pelvis");
-    var neck = ayatsuri_find(r, "spine 8");
-    var head = ayatsuri_find(r, "head");
+    var pelvis = ayatsuri_bone_find(r, "pelvis");
+    var neck = ayatsuri_bone_find(r, "spine 8");
+    var head = ayatsuri_bone_find(r, "head");
     ayatsuri_ease(c, AYATSURI_SOFT);
     for (var i = 0; i <= 2 * beats; i = i + 1) {
         var when: f64 = g.seconds * f64_from(i) / f64_from(2 * beats);
@@ -74,7 +74,7 @@ fn build(m: *KatachiMesh, r: *AyatsuriRig, s: *AyatsuriSkin, p: *KatachiParams) 
     var tail = katachi_cone(m, "tail", 0.02 * h, 0.06 * h, 0.7 * h, 8);
     katachi_move(m, tail, 0.0, 0.8 * h, -0.55 * h);
     katachi_paint(m, tail, mane);
-    var first = ayatsuri_find(r, "left upper arm");
+    var first = ayatsuri_bone_find(r, "left upper arm");
     for (var i = 0; i < 12; i = i + 3) {             # upper bone, lower bone and foot of each leg
         var paint = coat;
         if (i % 6 == 3) { paint = shade; }
@@ -87,10 +87,10 @@ fn build(m: *KatachiMesh, r: *AyatsuriRig, s: *AyatsuriSkin, p: *KatachiParams) 
     gait(r, "canter", AYATSURI_CANTER, 1, h, &legs);
     gait(r, "gallop", AYATSURI_GALLOP, 1, h, &legs);
     ayatsuri_skin(s, r, m);
-    ayatsuri_bind(s, trunk, ayatsuri_find(r, "pelvis"));
-    ayatsuri_bind(s, neck, ayatsuri_find(r, "spine 8"));
-    ayatsuri_bind(s, head, ayatsuri_find(r, "head"));
-    ayatsuri_bind(s, tail, ayatsuri_find(r, "pelvis"));
+    ayatsuri_bind(s, trunk, ayatsuri_bone_find(r, "pelvis"));
+    ayatsuri_bind(s, neck, ayatsuri_bone_find(r, "spine 8"));
+    ayatsuri_bind(s, head, ayatsuri_bone_find(r, "head"));
+    ayatsuri_bind(s, tail, ayatsuri_bone_find(r, "pelvis"));
     for (var i = 0; i < 12; i = i + 1) { ayatsuri_bind(s, tail + 1 + i, first + i); }
     return 0;
 }

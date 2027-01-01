@@ -43,7 +43,7 @@ fn build(m: *KatachiMesh, r: *AyatsuriRig, s: *AyatsuriSkin, p: *KatachiParams) 
     }
     ayatsuri_skin(s, r, m);
     if (mistake == BONES_TOO_SHORT) {
-        ayatsuri_end(s, fore, 0.0, 1.0, 0.0);
+        ayatsuri_bone_end(s, fore, 0.0, 1.0, 0.0);
         ayatsuri_bind_warm(s, sleeve);
     } else {
         var from: f64[3];

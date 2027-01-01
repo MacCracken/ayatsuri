@@ -40,11 +40,22 @@ ayatsuri_mark(walk, "right foot", 0.52);
 ayatsuri_lead(walk, 0.0, 0.0, 1.4, 0.0);                              # one cycle is 1.4 m ahead
 ```
 
-**The names of bones** are in the file, but the skeleton that soorat hands over has none. So a bone is called after its place in the list `joints` of the file's skin, from 0: "joint 7". A viewer for glTF shows that list, and since soorat 2.4.3 a program can look the names up in `model.nodes` by `model.joint_nodes`. Give the ones that the game needs a name:
+**The names of bones** are in the file with its nodes, which soorat hands over since 2.4.3. One call gives them to the rig:
 
 ```cyrius
-ayatsuri_bone_rename(&r, ayatsuri_find(&r, "joint 7"), "right arm");
+ayatsuri_bone_names(&r, model.nodes, model.node_count, load64(model.joint_nodes));
+var head = ayatsuri_bone_find(&r, "head");
 ```
+
+The names are copied. Without this call a bone is called after its place in the list `joints` of the file's skin: "joint 7". That list begins at 0, while the numbers of bones here begin at 1. So do these bones, whatever their file says:
+
+| The file has for joint 7 | The bone is called |
+|---|---|
+| no name, or one that is no text | "joint 7" |
+| a name that an earlier joint has | "joint 7" |
+| no name, and calls another bone "joint 7" itself | "joint 7 (2)" |
+
+When a node isn't there or memory is refused, the call gives an error code, all names stay as they were, and the rig goes on as before. `ayatsuri_bone_rename` gives a single bone another name.
 
 **The names of movements** are those of the file. When two have the same, `ayatsuri_clip_find` finds the first. Movement `i` of the file, from 0, is `ayatsuri_clip_at(&r, i + 1)`.
 
@@ -54,7 +65,7 @@ A rig from a file takes new movements like any other ([movements](movements.md))
 
 ```cyrius
 var nod: *AyatsuriClip = ayatsuri_clip(&r, "nod", 0.6);
-ayatsuri_key_turn(nod, ayatsuri_find(&r, "head"), 0.3, AYATSURI_X, 20.0);
+ayatsuri_key_turn(nod, ayatsuri_bone_find(&r, "head"), 0.3, AYATSURI_X, 20.0);
 ```
 
 Modelers turn bones along their limbs, so what is X for a head is a matter of its file. Look at the result.

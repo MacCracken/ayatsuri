@@ -40,7 +40,7 @@ fn draw(s: *AyatsuriSkin, c: *AyatsuriClip, at: f64, what: cstring) {
     ayatsuri_pose(&p, c.rig);
     ayatsuri_at(c, at, &p);
     ayatsuri_bend(s, AYATSURI_ALL, &p);
-    ayatsuri_where(&p, ayatsuri_find(c.rig, "hand"), &x);
+    ayatsuri_where(&p, ayatsuri_bone_find(c.rig, "hand"), &x);
     ayatsuri_pose_drop(&p);
     print(what, strlen(what));
     say(": the hand is at (", x[0]);
@@ -104,12 +104,12 @@ fn main() {
     # Two bones are put into the arm by hand, and one of them is put right. The skin follows them by its shape.
     ayatsuri_edits(&e, &r, &s);
     ayatsuri_edit_bone(&e, "forearm", upper, 0.25, 0.0, 0.0);
-    ayatsuri_edit_bone(&e, "hand", ayatsuri_find(&r, "forearm"), 0.54, 0.0, 0.0);
-    ayatsuri_edit_bone_to(&e, ayatsuri_find(&r, "forearm"), 0.28, 0.0, 0.0);
-    ayatsuri_edit_warm(&e, skin);
+    ayatsuri_edit_bone(&e, "hand", ayatsuri_bone_find(&r, "forearm"), 0.54, 0.0, 0.0);
+    ayatsuri_edit_bone_to(&e, ayatsuri_bone_find(&r, "forearm"), 0.28, 0.0, 0.0);
+    ayatsuri_edit_bind_warm(&e, skin);
     tell(&e, "the skin by its shape");               # a hand has no other bone to say how long it is
-    ayatsuri_edit_bone_end(&e, ayatsuri_find(&r, "hand"), 0.7, 0.0, 0.0);
-    ayatsuri_edit_warm(&e, skin);
+    ayatsuri_edit_bone_end(&e, ayatsuri_bone_find(&r, "hand"), 0.7, 0.0, 0.0);
+    ayatsuri_edit_bind_warm(&e, skin);
     tell(&e, "and with an end for the hand");
     ayatsuri_edits_note(&e, ayatsuri_edits_done(&e), "Weights by the shape, and none by hand.");
 
@@ -117,7 +117,7 @@ fn main() {
     # again with the new place: so it is one step in the end.
     ayatsuri_edit_clip(&e, "wave", 1.0);
     var wave: *AyatsuriClip = ayatsuri_clip_find(&r, "wave");
-    var fore = ayatsuri_find(&r, "forearm");
+    var fore = ayatsuri_bone_find(&r, "forearm");
     var held: f64[3];
     var mouse: f64[3];
     held[0] = 0.45;
@@ -134,7 +134,7 @@ fn main() {
     tell(&e, "it was one drag");
 
     # A handle for the hand takes the whole arm along. One place is too far away, and one is thought better of.
-    ayatsuri_edit_limb(&e, "hand", upper, ayatsuri_find(&r, "hand"), 0.0, 0.0, -1.0, 0.0, 150.0, 0);
+    ayatsuri_edit_limb(&e, "hand", upper, ayatsuri_bone_find(&r, "hand"), 0.0, 0.0, -1.0, 0.0, 150.0, 0);
     ayatsuri_edit_pull(&e, "hand", wave, 1.0, 0.9, 0.3, 0.1, AYATSURI_SOFT);
     tell(&e, "the hand is pulled too far");
     ayatsuri_edit_pull(&e, "hand", wave, 1.0, 0.2, 0.3, 0.1, AYATSURI_SOFT);

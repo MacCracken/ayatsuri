@@ -16,7 +16,8 @@
 # Laplacian by cotangents, and for others it doesn't depend on a way to cut them into triangles. Only a face whose
 # middle doesn't see all of its sides, such as the front of a bracket, is cut into triangles first.
 #
-# A bone is a line here: from its place to that of each bone that hangs on it, or to the end that ayatsuri_end gives it.
+# A bone is a line here: from its place to that of each bone that hangs on it, or to the end that ayatsuri_bone_end
+# gives it.
 
 # What a skin knows of a bone besides its place. kind: 0 nothing, 1 an end, 2 that it warms nothing.
 struct AyatsuriEnd { kind; x: f64; y: f64; z: f64; }
@@ -362,7 +363,7 @@ fn _ayatsuri_end_made(s: *AyatsuriSkin, id): *AyatsuriEnd {
 
 # Says where bone `id` ends: at (x, y, z) in the model at rest. A bone on which others hang goes to each of them without
 # it; one at the end of a limb, such as a hand, has to be told. Only ayatsuri_bind_warm asks for it. An error code.
-fn ayatsuri_end(s: *AyatsuriSkin, id, x: f64, y: f64, z: f64): i64 {
+fn ayatsuri_bone_end(s: *AyatsuriSkin, id, x: f64, y: f64, z: f64): i64 {
     var e: *AyatsuriEnd = _ayatsuri_end_made(s, id);
     if (e == 0) { return s.error; }
     if (_ayatsuri_near(x) == 0 || _ayatsuri_near(y) == 0 || _ayatsuri_near(z) == 0) {
@@ -377,7 +378,7 @@ fn ayatsuri_end(s: *AyatsuriSkin, id, x: f64, y: f64, z: f64): i64 {
 
 # Says that bone `id` warms nothing, so that ayatsuri_bind_warm gives no vertex to it: one that only carries others,
 # such as a point on the ground, or one that a helmet follows. An error code.
-fn ayatsuri_cold(s: *AyatsuriSkin, id): i64 {
+fn ayatsuri_bone_cold(s: *AyatsuriSkin, id): i64 {
     var e: *AyatsuriEnd = _ayatsuri_end_made(s, id);
     if (e == 0) { return s.error; }
     e.kind = 2;

@@ -315,9 +315,9 @@ fn _ayatsuri_do_check(o: *AyatsuriOrder, s: *AyatsuriSkin): i64 {
     var all = ayatsuri_problems(&report, AYATSURI_ALL);
     if (o.json == 1) { _ayatsuri_say_int(&g, &text, "{\"rig_count\":", all); }
     if (o.json == 1) { _ayatsuri_say(&g, &text, ",\"rig_problems\":["); }
-    for (var i = 0; i < all; i = i + 1) {
+    for (var i = 1; i <= all; i = i + 1) {
         if (o.json == 0) { _ayatsuri_say_problem(&g, &text, s, ayatsuri_problem(&report, i)); continue; }
-        if (i > 0) { _ayatsuri_say(&g, &text, ","); }
+        if (i > 1) { _ayatsuri_say(&g, &text, ","); }
         _ayatsuri_say_object(&g, &text, s, ayatsuri_problem(&report, i));
     }
     if (o.json == 1) { _ayatsuri_say(&g, &text, "]}\n"); }

@@ -87,6 +87,19 @@ ayatsuri_over(&p, &q, upper_arm, 1.0);                           # the arm and a
 
 For `bone` = 0 it is the whole figure. Whoever reaches for something (`ayatsuri_reach`, in the second bundle) does that last.
 
+## Several threads
+
+Every thread can move figures of its own, and they may all be of one rig, as long as nobody changes the rig or its movements:
+
+```cyrius
+ayatsuri_at(nod, 0.0, &p);                                       # once for each movement that a program made
+```
+
+- **Before there is a second thread, use each movement once that the game itself has made**, by `ayatsuri_go` or `ayatsuri_at`. The first time it is got ready, and that writes into it. A change makes that necessary again. Movements from a file are ready.
+- From then on all may tick, fade, show and ask at the same time. Each thread has its own plays, poses, capsules and roots: one of these is for one thread at a time.
+
+Each figure comes to the same bits as it would alone. And whatever was made for a rig can still be dropped when the rig is gone.
+
 ## What can go wrong
 
 None of these calls stops a game. Each gives an error code, and then all goes on as before: a movement of another rig (`AYATSURI_ERR_RIG`), a time that is none (`AYATSURI_ERR_TIME`), a weight below 0 (`AYATSURI_ERR_WEIGHT`). A play is made for the finished rig: when that gets more bones, it has to be made anew.

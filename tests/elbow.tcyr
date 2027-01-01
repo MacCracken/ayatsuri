@@ -32,7 +32,7 @@ fn bend(e: *Elbow, long: f64, degrees: f64) {
     }
     var upper = ayatsuri_bone(&r, "upper", before, 0.0, 0.5 + 0.025 * long, 0.0);
     ayatsuri_skin(&s, &r, &m);
-    ayatsuri_end(&s, upper, 0.0, 1.0, 0.0);
+    ayatsuri_bone_end(&s, upper, 0.0, 1.0, 0.0);
     ayatsuri_bind_warm(&s, part);
     ayatsuri_pose(&p, &r);
     if (long > 0.0) { ayatsuri_turn(&p, before, AYATSURI_Z, share); }

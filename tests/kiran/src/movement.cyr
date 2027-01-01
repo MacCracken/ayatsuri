@@ -323,7 +323,8 @@ fn _kiran_movement_keep_up(m: *KiranMover, t: *KiranTransform, seconds: f64, tim
     var at: *f32 = _kiran_floats_of(t);
     var far: f64 = 0.0;
     var lead: f64 = 0.0;
-    var way: *f64 = _ayatsuri_lead_at(c);
+    var way: f64[4];
+    ayatsuri_clip_lead(c, &way);
     for (var k = 0; k < 3; k += 1) {
         var x: f64 = f32_to(at[k]) - f32_to(m.at[k]);
         if (k != 1) { far = far + x * x; lead = lead + way[k] * way[k]; }
@@ -453,10 +454,12 @@ fn kiran_movement_run(w: *KiranWorld, seconds: f32, err: *KiranError): Result {
         var a: *KiranAnimState = kiran_query_get<KiranAnimState>(&q);
         var look: *KiranModel = kiran_get<KiranModel>(w, q.entity);
         var model: *KiranShelfModel = _kiran_shelf_model(0);
-        if (look != 0) { model = _kiran_shelf_model(_kiran_stage_model(shelf, look, err)?); }
+        if (look != 0) { model = _kiran_shelf_model(_kiran_stage_model(w, shelf, look, err)?); }
         var rig = _kiran_rig(0);
         if (model != 0 && kiran_model_bends(model.file) == 1) {
             rig = _kiran_rig(_kiran_movement_rig(s, model.file, err)?);
+            # It has addresses within the file and is found by the file's own, so this model mustn't leave the shelf.
+            model.kept = 1;
         }
         if (rig == 0) {
             kiran_anim_tick(a, seconds);

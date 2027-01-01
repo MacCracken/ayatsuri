@@ -965,7 +965,7 @@ fn _ayatsuri_hair_join(s: *AyatsuriSkin, to: *AyatsuriBuf): i64 {
 # Makes `h` the combed hair of the skin, for a window that shows it while it is combed: the same, bit for bit, that a
 # game reads from the file. It lives no longer than the rig. Call it on a new record. An error code, and then there is
 # no hair; the skin has no error for that, as one that isn't finished yet has done nothing wrong.
-fn ayatsuri_hair_grow(h: *AyatsuriHair, s: *AyatsuriSkin): i64 {
+fn ayatsuri_hair_comb(h: *AyatsuriHair, s: *AyatsuriSkin): i64 {
     memset(h, 0, sizeof(AyatsuriHair));
     h.rig = s.rig;
     if (_ayatsuri_bindable(s) == 0) { return s.error; }

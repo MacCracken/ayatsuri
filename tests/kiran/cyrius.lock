@@ -1,12 +1,12 @@
 commit	bd9dbb633d35047abffffaacd0c82cc613fcf0c7	chitra	https://github.com/MacCracken/chitra.git	1.5.0
 commit	a8e1866020f2392235f711f52c7762b0ff7071f5	hisab	https://github.com/MacCracken/hisab.git	3.6.2
-commit	ecdb5b313256e4cece11988e58598babfc647869	kiran	https://github.com/MacCracken/kiran.git	2.0.0
-commit	ecdb5b313256e4cece11988e58598babfc647869	kiran-card	https://github.com/MacCracken/kiran.git	2.0.0
+commit	e70db09948680ea7cfea20e667fab71945deae32	kiran	https://github.com/MacCracken/kiran.git	2.0.1
+commit	e70db09948680ea7cfea20e667fab71945deae32	kiran-card	https://github.com/MacCracken/kiran.git	2.0.1
 commit	52aabcc2bba210e60900ee3171597b879080fdf2	mabda	https://github.com/MacCracken/mabda.git	4.5.4
 commit	ac0449f8a1cc7e96dab3b3ad45b95735d060868d	raasta	https://github.com/MacCracken/raasta.git	2.1.1
 commit	c1ae704964d491628447ac37af65649a827a1726	sankoch	https://github.com/MacCracken/sankoch.git	2.10.2
-commit	53bd2b9317b2863aff9f84af7487e841f7d233ef	soorat	https://github.com/MacCracken/soorat.git	2.4.1
-commit	53bd2b9317b2863aff9f84af7487e841f7d233ef	soorat-gpu	https://github.com/MacCracken/soorat.git	2.4.1
+commit	71b91a1bb71a0277a2908fa357346be84b8e6d1b	soorat	https://github.com/MacCracken/soorat.git	2.4.2
+commit	71b91a1bb71a0277a2908fa357346be84b8e6d1b	soorat-gpu	https://github.com/MacCracken/soorat.git	2.4.2
 fa27785c5bd852b58a8194d8270d66595668fb48ef31ed9e5bdca903f6e3e474  lib/alloc.cyr
 f952980af337ed029e5845c133be16e808c8f9c1bdd30314eda097ddc6044649  lib/alloc_agnos.cyr
 4e0c65176fa134a0dcb2d0b84f9047a57f77ec8dd93add6580690550708690c6  lib/alloc_cx.cyr
@@ -37,10 +37,10 @@ a5f3b4bb3b70c7c988964682c18bfc9ddde045a7b4e430e3a6cf2223d07949d0  lib/hashmap.cy
 fec918f10da3d3614fd0797a6ad35cd00165247f1344826c7c5ea358fb66d65a  lib/hashseed.cyr
 22c010477aa991784926e25a35b478401d8f8f7714b7f47f025bd72f2e6df39c  lib/hisab.cyr
 f7a1e1c439d65f16083216151eeea6fb0a69069ef2c1d622dac9a1723e3bc17b  lib/io.cyr
-236f8f6c66c95229e9d23a526d6af8e9b26fc2861ba23d0e9b5ed5f12a859c16  lib/kiran-card_kiran-rendering.cyr
-009696807c4adbee55ccab14624ae6a0f287a87173525e4a555eca6a74f152a0  lib/kiran-models.cyr
-a4a33a785085b332db6d6064a5852b08d7b01f071202e8be75e94321b6b2e2d5  lib/kiran-navigation.cyr
-9f9d5e376ae4f5df9d81ce9c260391e8929213482ce47f4db9b7040557d7e0a6  lib/kiran.cyr
+79882de078f994287451129c3aa22a21c965f230c1deea10d29966d6d760c573  lib/kiran-card_kiran-rendering.cyr
+57f193a4fa424606e3655e64a1912f541400c8dc78936ff9e13f20450431c672  lib/kiran-models.cyr
+51d3386a60e299be8bcd47235eab372ca5e35fac98dc01107c323158a707bea9  lib/kiran-navigation.cyr
+68f9928008872633d7ef0c4b2657594fea9599f7a5a1b29b1d768b4eb03abf66  lib/kiran.cyr
 0050d70d35b15e16329150dcd6a8c990db4d61257f978b52c30104c283a874fa  lib/mabda-wlclient.cyr
 506c57c069a7e7417af64168294ec6668997c20a8190f9f25f37b0d358b21032  lib/mabda.cyr
 78511366f70d883cf9b5549813b7dc5d1e6bb80e0af6c2ba5ff39b0d11e19232  lib/math.cyr
@@ -51,8 +51,8 @@ e66e0d3c1886cfc2b56551f8a7530a7a88647e3d0bc787c56974420259d903af  lib/result.cyr
 55e87116852324fb2d01db9d3b557f6576225959b3762a8d19f1a6e20c108ca5  lib/sakshi.cyr
 aa4cbf17424eb93299ef74ddbb6a136ef513f2252ff4832c20e3ef84f030fd0a  lib/sankoch-zlib.cyr
 e544c6dbc67c9a23b2bb1848a7faaa4fc63c90154e3f10b9982f7431357da522  lib/slice.cyr
-8c2250c6ab9656cdedddaca5cb86ceda7980f38c985c298ddb0b0bd87fc06bec  lib/soorat-gltf.cyr
-8546d6cc03c04dbba962f35dc109b684feb66be7d4e5c40071d565598819e5bb  lib/soorat-gpu-gltf.cyr
+c827f37e7933a783f2a088ef6fa958d64136b0c4895ff5e41ecf9dfd54a4b029  lib/soorat-gltf.cyr
+b65215d6f24484b194d595ea0d4a283ede54aadad7bb3246e6918036f0f8b5a6  lib/soorat-gpu-gltf.cyr
 7880134d88fee3b04f697dfda6adf239cf954cfd09bcec15bbe6bff9db71c51d  lib/str.cyr
 9a5f2dd92226a6cd311e8381e1e31cc969f07d2eb8a49dd23e82d00dcbde484b  lib/string.cyr
 9045b8afac33c04f3b6b104a0ae7c80cea1333235050462ddbdd83325f4ce62e  lib/sync.cyr

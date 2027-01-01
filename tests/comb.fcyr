@@ -57,7 +57,7 @@ fn head(): i64 {
     if (ayatsuri_edits(&e, &r, &s) != 0) { return broken("the model isn't one"); }
     for (var i = 4 + below(30); i > 0; i = i - 1) { change_hair(&e, &m, 1 + below(katachi_parts(&m))); }
     if (below(4) == 0) { fl_fail_after(below(8)); }
-    var code = ayatsuri_hair_grow(&h, &s);
+    var code = ayatsuri_hair_comb(&h, &s);
     fl_fail_after(-1);
     codes[code] = codes[code] + 1;
     if (code != 0 && ayatsuri_hairs(&h) != 0) { return broken("hair that couldn't be combed, and is there"); }

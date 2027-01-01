@@ -221,7 +221,7 @@ fn main(): i64 {
     grow(&c);
     ayatsuri_skin(&s, &r, &m);
     figure_ends(&s, 0);
-    for (var i = 0; i < LINKS; i = i + 1) { ayatsuri_cold(&s, TAIL + i); }   # the body doesn't follow the tail
+    for (var i = 0; i < LINKS; i = i + 1) { ayatsuri_bone_cold(&s, TAIL + i); }  # the body doesn't follow the tail
     ayatsuri_bind_warm(&s, body);
     bind_tail(&c);
     ayatsuri_pose(&p, &r);

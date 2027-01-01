@@ -3,7 +3,7 @@
 #     var report: AyatsuriReport;
 #     ayatsuri_check(&s, &report);                     # at rest, and at every key of every movement and between them
 #     ayatsuri_check_pose(&s, &p, &report);            # and in a pose that a game may put it in
-#     if (ayatsuri_problems(&report, AYATSURI_ALL) > 0) { ... ayatsuri_problem(&report, 0) ... }
+#     if (ayatsuri_problems(&report, AYATSURI_ALL) > 0) { ... ayatsuri_problem(&report, 1) ... }
 #
 # Four things are looked for (ADR 0019):
 #
@@ -74,42 +74,44 @@ fn ayatsuri_problems(r: *AyatsuriReport, kind): i64 {
     return r.counts[kind];
 }
 
-# Number `i` of the problems, from 0; or 0 when there are fewer.
+# Number `i` of the problems, from 1; or 0 when there are fewer.
 #must_use
 fn ayatsuri_problem(r: *AyatsuriReport, i): *AyatsuriProblem {
-    if (i < 0 || i >= r.list.len) { return 0; }
-    return r.list.ptr + i * sizeof(AyatsuriProblem);
+    if (i < 1 || i > r.list.len) { return 0; }
+    return r.list.ptr + (i - 1) * sizeof(AyatsuriProblem);
 }
 
-# The fixed name of a kind of problem.
+# The fixed name of a kind of problem, or "unknown" when there is no such kind.
 #must_use
 fn ayatsuri_problem_name(kind): cstring {
     if (kind == AYATSURI_LOOSE_VERTEX) { return "loose_vertex"; }
     if (kind == AYATSURI_TOO_MANY_BONES) { return "too_many_bones"; }
     if (kind == AYATSURI_THIN_JOINT) { return "thin_joint"; }
     if (kind == AYATSURI_BENT_TOO_FAR) { return "bent_too_far"; }
-    return "refused";
+    if (kind == AYATSURI_REFUSED) { return "refused"; }
+    return "unknown";
 }
 
-# What a kind of problem means, in lower case and without a full stop.
+# What a kind of problem means, in lower case and without a full stop, or "unknown problem" when there is no such kind.
 #must_use
 fn ayatsuri_problem_text(kind): cstring {
     if (kind == AYATSURI_LOOSE_VERTEX) { return "a vertex follows no bone"; }
     if (kind == AYATSURI_TOO_MANY_BONES) { return "a vertex would follow more than four bones"; }
     if (kind == AYATSURI_THIN_JOINT) { return "the joint keeps less than a third of its volume"; }
     if (kind == AYATSURI_BENT_TOO_FAR) { return "the joint bends so far that faces turn inside out"; }
-    return "the rig can't be used";
+    if (kind == AYATSURI_REFUSED) { return "the rig can't be used"; }
+    return "unknown problem";
 }
 
 # The problem of this kind with this part, this movement and this bone, or any for 0; made when there is none: or 0 when
 # memory is refused.
 fn _ayatsuri_problem_of(r: *AyatsuriReport, kind, part, bone, clip): *AyatsuriProblem {
-    for (var i = 0; i < r.list.len; i = i + 1) {
+    for (var i = 1; i <= r.list.len; i = i + 1) {
         var old: *AyatsuriProblem = ayatsuri_problem(r, i);
         if (old.kind == kind && old.part == part && (bone == 0 || old.bone == bone) && old.clip == clip) { return old; }
     }
     if (_ayatsuri_buf_add(_ayatsuri_list(r), 1, sizeof(AyatsuriProblem)) == 0) { return 0; }
-    var p: *AyatsuriProblem = ayatsuri_problem(r, r.list.len - 1);
+    var p: *AyatsuriProblem = ayatsuri_problem(r, r.list.len);
     r.counts[kind] = r.counts[kind] + 1;
     p.kind = kind;
     p.part = part;

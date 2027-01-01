@@ -106,6 +106,7 @@ fn example_root(r_at: *AyatsuriRig, s_at, body) {
     var out: f64[14];
     var at: f64[3];
     var vertices = alloc(3 * sizeof(SrSkinnedVertex3D));
+    var n = 3;
     var a = 0;
     var b = 1;
     var c = 2;

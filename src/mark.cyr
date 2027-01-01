@@ -122,3 +122,12 @@ fn ayatsuri_lead(c: *AyatsuriClip, x: f64, y: f64, z: f64, degrees: f64): i64 {
     lead[3] = degrees + 0.0;
     return AYATSURI_ERR_NONE;
 }
+
+# Where the movement leads, as ayatsuri_lead takes it: 4 f64 at `out`, x, y and z in metres and the turn in degrees.
+# They are 0 for one that leads nowhere. An error code: without a movement AYATSURI_ERR_CLIP, and 0 in all four.
+fn ayatsuri_clip_lead(c: *AyatsuriClip, out: *f64): i64 {
+    memset(out, 0, 32);
+    if (c == 0) { return AYATSURI_ERR_CLIP; }
+    memcpy(out, _ayatsuri_lead_at(c), 32);
+    return AYATSURI_ERR_NONE;
+}

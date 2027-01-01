@@ -69,7 +69,7 @@ fn ayatsuri_hair_roots_at(h: *AyatsuriHair, i, p: *AyatsuriPose, place: *f64, ou
     return ayatsuri_roots_at(_ayatsuri_tress_roots(t), p, place, out);
 }
 
-# Frees it. The rig stays.
+# Frees it. The rig stays. It may also be gone already: this asks nothing of it.
 fn ayatsuri_hair_drop(h: *AyatsuriHair): i64 {
     for (var i = 1; i <= ayatsuri_hairs(h); i = i + 1) {
         var t: *AyatsuriTress = ayatsuri_hair_at(h, i);

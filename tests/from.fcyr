@@ -80,7 +80,8 @@ fn solid(r: *AyatsuriRig, p: *AyatsuriPose, n): i64 {
     var rooted = ayatsuri_roots(&h, r);
     for (var i = 0; i < 20 && rooted == 0; i = i + 1) {
         var u: f64 = f64_abs(odd()) * 0.25;
-        ayatsuri_root(&h, vertices, below(many), below(many), below(many), u, f64_abs(odd()) * 0.25);
+        var v: f64 = f64_abs(odd()) * 0.25;
+        ayatsuri_root(&h, vertices, many, below(many + 1), below(many + 1), below(many + 2) - 1, u, v);
     }
     var bad = ayatsuri_capsules(&c, r);
     if (bad == AYATSURI_ERR_NONE) { bad = ayatsuri_capsules_fit(&c, vertices, many); }
@@ -112,6 +113,44 @@ fn solid(r: *AyatsuriRig, p: *AyatsuriPose, n): i64 {
     for (var i = 0; i < 7 * roots; i = i + 1) { if (f64_is_finite(at[i]) == 0) { wrong = 1; } }
     ayatsuri_roots_drop(&h);
     if (wrong == 1) { return broken("a capsule or a root that is none"); }
+    return 0;
+}
+
+var called = 0;                                      # how often bones have got names
+var uncalled = 0;                                    # and how often that was refused
+
+# Names for the bones from nodes that mostly are some: each bone has one, no two the same, or all have those from
+# before. 0 when all is well.
+fn names(r: *AyatsuriRig, n): i64 {
+    var many = 1 + below(16);
+    var nodes = alloc(many * 88);
+    var which = alloc(8 * n);
+    for (var i = 0; i < many * 11; i = i + 1) { store64(nodes + 8 * i, 0); }
+    for (var i = 0; i < many; i = i + 1) {
+        if (below(5) == 0) { continue; }
+        var len = below(4);
+        var text = alloc(len + 1);
+        for (var k = 0; k <= len; k = k + 1) { store8(text + k, 97 + below(2)); }   # without an end
+        if (len > 0 && below(6) == 0) { store8(text + below(len), below(256)); }
+        store64(nodes + 88 * i, text);
+        store64(nodes + 88 * i + 8, len);
+    }
+    for (var j = 0; j < n; j = j + 1) { store64(which + 8 * j, below(many)); }
+    if (below(8) == 0) { store64(which + 8 * below(n), below(3) * many - 1); }
+    var one = ayatsuri_bone_name(r, 1);
+    var held = fl_live_count();
+    if (below(5) == 0) { fl_fail_after(below(8)); }
+    var bad = ayatsuri_bone_names(r, nodes, many, which);
+    fl_fail_after(-1);
+    if (fl_live_count() != held || ayatsuri_error(r) != 0) { return broken("names that leave something behind"); }
+    if (bad != 0 && ayatsuri_bone_name(r, 1) != one) { return broken("names that were refused, and are there"); }
+    called = called + (bad == 0);
+    uncalled = uncalled + (bad != 0);
+    for (var id = 1; id <= n; id = id + 1) {
+        var name = ayatsuri_bone_name(r, id);
+        if (_ayatsuri_utf8(name) == 0) { return broken("a name that is none"); }
+        if (ayatsuri_bone_find(r, name) != id) { return broken("two bones with one name"); }
+    }
     return 0;
 }
 
@@ -205,6 +244,7 @@ fn main() {
         refused[bad] = refused[bad] + 1;
         if (bad == AYATSURI_ERR_NONE) {
             taken = taken + 1;
+            if (names(&r, ayatsuri_bones(&r)) != 0) { return 1; }
             if (plays(&r, &f) != 0) { return 1; }
         }
         ayatsuri_drop(&r);
@@ -213,7 +253,9 @@ fn main() {
     if (fl_poison_violations() != 0) { return broken("a write outside of a block"); }
     var kinds = 0;
     for (var i = 1; i < 64; i = i + 1) { kinds = kinds + (refused[i] > 0); }
-    if (taken < 2000 || kinds < 8 || laid < 2000) { return broken("the numbers aren't what they should be"); }
+    if (taken < 2000 || kinds < 8 || laid < 2000 || called < 1000 || uncalled < 200) {
+        return broken("the numbers aren't what they should be");
+    }
     print("fuzz: ", 6);
     fmt_int(taken);
     print(" files of 6000 are rigs, the others refused for ", 48);

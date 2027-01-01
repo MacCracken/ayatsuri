@@ -20,7 +20,7 @@ The first is the one for games that want no new drawing, and for figures that ar
 Model it as a part that stands off the head a little, give it bones, and bind it from one to the next with runs ([binding and bending](binding-and-bending.md)). If the body is bound by its shape, say first that the tail's bones aren't the body's. Otherwise the back of the head follows them, too:
 
 ```cyrius
-for (var i = 0; i < 8; i = i + 1) { ayatsuri_cold(&s, tail + i); }
+for (var i = 0; i < 8; i = i + 1) { ayatsuri_bone_cold(&s, tail + i); }
 ayatsuri_bind_warm(&s, body);
 ```
 
@@ -64,7 +64,7 @@ ayatsuri_hair_waves(&s, hair, 0.003, 0.08);                           # 3 mm to 
 ayatsuri_save(&s, "person.glb");                                      # and the file has it
 ```
 
-In a window each of these is a step (`ayatsuri_edit_hair`, `ayatsuri_edit_lock` and so on), which can be taken back and is saved in the list ([in a window](in-a-window.md)). `ayatsuri_hair_grow(&h, &s)` combs what has been said so far, for the preview: the same strands, bit for bit, that a game gets from the file. 300 strands on a figure of 7,000 faces take less than 0.2 s.
+In a window each of these is a step (`ayatsuri_edit_hair`, `ayatsuri_edit_lock` and so on), which can be taken back and is saved in the list ([in a window](in-a-window.md)). `ayatsuri_hair_comb(&h, &s)` combs what has been said so far, for the preview: the same strands, bit for bit, that a game gets from the file. 300 strands on a figure of 7,000 faces take less than 0.2 s.
 
 What the strands do:
 
@@ -98,7 +98,7 @@ A root is a place on the surface. It goes along with its triangle in every pose,
 ```cyrius
 var h: AyatsuriRoots;
 ayatsuri_roots(&h, &r);                                               # once, for a rig
-ayatsuri_root(&h, vertices, a, b, c, 0.3, 0.3);                       # on a triangle of a file, as soorat has loaded it
+ayatsuri_root(&h, vertices, n, a, b, c, 0.3, 0.3);                    # on a triangle of a file, as soorat has loaded it
 ayatsuri_root_on(&h, &s, body, face, 0.3, 0.3);                       # or on a face of a model that a program makes
 
 ayatsuri_roots_at(&h, &p, &place, &out);                              # in every tick: seven f64 for each

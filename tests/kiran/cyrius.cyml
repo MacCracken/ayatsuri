@@ -10,12 +10,12 @@ cyrius = "6.7.24"
 entry = "src/scene.cyr"
 output = "build/scene"
 
-# What kiran 2.0.0 and ayatsuri need of the stdlib.
+# What kiran 2.0.1 and ayatsuri need of the stdlib.
 [deps]
 stdlib = ["string", "fmt", "alloc", "vec", "str", "syscalls", "fnptr", "result", "tagged", "math", "ganita", "freelist",
     "float_text", "bayan", "hashmap", "thread", "io", "fs", "args", "flags", "sakshi", "assert"]
 
-# A game of kiran, by its released bundles, with the versions that kiran 2.0.0 is tried with. soorat's bundle has the core
+# A game of kiran, by its released bundles, with the versions that kiran 2.0.1 is tried with. soorat's bundle has the core
 # in it that ayatsuri's bundle stands on: a game has it once. So this has a manifest of its own, and the library's pins
 # stay as they are.
 [deps.hisab]
@@ -30,7 +30,7 @@ modules = ["dist/raasta.cyr"]
 
 [deps.soorat]
 git = "https://github.com/MacCracken/soorat.git"
-tag = "2.4.1"
+tag = "2.4.2"
 modules = ["dist/soorat-gltf.cyr"]
 
 [deps.sankoch]
@@ -46,7 +46,7 @@ modules = ["dist/chitra.cyr"]
 # Behind what its parts stand on.
 [deps.kiran]
 git = "https://github.com/MacCracken/kiran.git"
-tag = "2.0.0"
+tag = "2.0.1"
 modules = ["dist/kiran.cyr", "dist/kiran-models.cyr", "dist/kiran-navigation.cyr"]
 
 # What draws on a graphics card, on Linux: `cyrius deps --features card` (tests/kiran/graphics.sh).
@@ -56,7 +56,7 @@ card = ["soorat-gpu", "mabda", "kiran-card"]
 
 [deps.soorat-gpu]
 git = "https://github.com/MacCracken/soorat.git"
-tag = "2.4.1"
+tag = "2.4.2"
 modules = ["dist/soorat-gpu-gltf.cyr"]
 optional = true
 
@@ -68,6 +68,6 @@ optional = true
 
 [deps.kiran-card]
 git = "https://github.com/MacCracken/kiran.git"
-tag = "2.0.0"
+tag = "2.0.1"
 modules = ["dist/kiran-rendering.cyr"]
 optional = true

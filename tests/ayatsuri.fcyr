@@ -64,7 +64,8 @@ fn main() {
             if (got == 0 && (ayatsuri_error(&r) == 0 || ayatsuri_bones(&r) != was)) {
                 return broken("a bone was lost");
             }
-            if (got != 0 && (got != was + 1 || ayatsuri_find(&r, &name) != got)) { return broken("a bone is another"); }
+            var found = ayatsuri_bone_find(&r, &name);
+            if (got != 0 && (got != was + 1 || found != got)) { return broken("a bone is another"); }
             if (got == 0) {
                 refused = refused + 1;
                 r.error = AYATSURI_ERR_NONE;                             # go on without it

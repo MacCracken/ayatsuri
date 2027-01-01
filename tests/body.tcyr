@@ -9,13 +9,14 @@ fn leg_for(mass: f64): f64 { return 0.3 * ganita_f64_pow_cr(mass, 0.33); }
 # The bone called `name` begins at (x, y, z), to a ten-thousandth of a millimetre per metre.
 fn begins(r: *AyatsuriRig, name: cstring, x: f64, y: f64, z: f64, size: f64): i64 {
     var a: f64[3];
-    if (ayatsuri_bone_place(r, ayatsuri_find(r, name), &a) == 0) { return 0; }
+    if (ayatsuri_bone_place(r, ayatsuri_bone_find(r, name), &a) == 0) { return 0; }
     return f64_abs(a[0] - x) + f64_abs(a[1] - y) + f64_abs(a[2] - z) < 0.0000005 * size;
 }
 
 # 1 when the bone called `name` hangs on the one called `parent`.
 fn hangs(r: *AyatsuriRig, name: cstring, parent: cstring): i64 {
-    return ayatsuri_bone_parent(r, ayatsuri_find(r, name)) == ayatsuri_find(r, parent) && ayatsuri_find(r, name) != 0;
+    var id = ayatsuri_bone_find(r, name);
+    return ayatsuri_bone_parent(r, id) == ayatsuri_bone_find(r, parent) && id != 0;
 }
 
 # A body on four legs whose hips are `high` metres above the ground.

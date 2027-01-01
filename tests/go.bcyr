@@ -208,7 +208,7 @@ fn main() {
                 store32(at + offsetof(SrSkinnedVertex3D, weights), f32_from(1.0));
                 store32(at + offsetof(SrSkinnedVertex3D, weights) + 4, 0);
             }
-            ayatsuri_root(&h, skin, k, k + 64 - apart, k + 1, 0.3, 0.3);
+            ayatsuri_root(&h, skin, k + 65, k, k + 64 - apart, k + 1, 0.3, 0.3);
         }
         if (apart == 0) { b = bench_new("300 places on a head and its neck"); }
         else { b = bench_new("300 places with three bones each"); }

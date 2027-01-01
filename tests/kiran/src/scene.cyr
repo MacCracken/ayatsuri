@@ -2,7 +2,7 @@
 # what ayatsuri gives by itself, bit for bit; one movement alone is shown as kiran does it; and feet stay where they are
 # put down while the game moves a figure along.
 #
-#     scene alone|fades|steps|strolls|walks|hurries|leads|others         # in the folder with person.glb
+#     scene alone|fades|steps|strolls|walks|hurries|leads|others|levels  # in the folder with person.glb and arm.glb
 
 include "build/ayatsuri.cyr"
 include "src/movement.cyr"
@@ -247,7 +247,7 @@ fn bone_at(w: *KiranWorld, who, name: cstring, out: *f64) {
     var pose: *AyatsuriPose = kiran_movement_pose(w, who);
     var here: f64[3];
     var m: *f32 = _kiran_floats_of(kiran_get<KiranGlobalTransform>(w, who));
-    ayatsuri_where(pose, ayatsuri_find(pose.rig, name), &here);
+    ayatsuri_where(pose, ayatsuri_bone_find(pose.rig, name), &here);
     for (var k = 0; k < 3; k += 1) {
         out[k] = f32_to(m[12 + k]);
         for (var c = 0; c < 3; c += 1) { out[k] = out[k] + f32_to(m[4 * c + k]) * here[c]; }
@@ -263,7 +263,7 @@ fn stride_of(rig: *AyatsuriRig, c: *AyatsuriClip): f64 {
     var fast: f64 = 0.0;
     var many = 0;
     ayatsuri_pose(&p, rig);
-    var foot = ayatsuri_find(rig, LEFT);
+    var foot = ayatsuri_bone_find(rig, LEFT);
     for (var turn = 0; turn < 2; turn += 1) {
         var before: f64 = 0.0;
         var down = 0;
@@ -600,12 +600,87 @@ fn others() {
     return 0;
 }
 
+# Somebody new in the world, who looks like the model in this file and plays its first movement over and over.
+fn one_more(w: *KiranWorld, file: cstring, clip: cstring): i64 {
+    var t, v = kiran_spawn(w, err);
+    var who = fine(t, v);
+    var m: KiranModel;
+    assert(kiran_model_init(&m, str_from(file)) == 1, "a model");
+    t, v = kiran_set(w, who, &m, err);
+    fine(t, v);
+    var place: KiranTransform;
+    kiran_transform_init(&place);
+    t, v = kiran_set(w, who, &place, err);
+    fine(t, v);
+    var a: KiranAnimState;
+    kiran_anim_init(&a);
+    kiran_anim_add(&a, clip, 0, err);
+    t, v = kiran_set(w, who, &a, err);
+    fine(t, v);
+    return who;
+}
+
+# Changes of level: whoever was there goes, kiran lets go of what nobody shows, and others come, whose models can lie
+# where the ones from before did. Each has to move by the bones and movements of their own file.
+fn levels() {
+    var x: i64[1];
+    var r: KiranNullRenderer;
+    begun(&r);
+    test_group("changes of level");
+    var w = world_of(1, 0.2, &x);
+    var who = x[0];
+    var t = Ok;
+    var v = 0;
+    for (var i = 0; i < 5; i += 1) { frame(w, 1, who, &r); }
+    var far: f64 = 0.0;
+    var wrong = 0;
+    var frames = 0;
+    for (var level = 0; level < 6; level += 1) {
+        t, v = kiran_despawn(w, who, err);
+        fine(t, v);
+        kiran_stage_tidy(w);
+        var file: cstring = "arm.glb";
+        var clip: cstring = "bend";
+        if (level % 2 == 1) { file = FILE; clip = "walk"; }
+        who = one_more(w, file, clip);
+        # The same in a world of its own, which never had another model.
+        var t2, v2 = kiran_world_new(err);
+        var alone: *KiranWorld = _kiran_as<KiranWorld>(fine(t2, v2));
+        t, v = kiran_stage_start(alone, err);
+        fine(t, v);
+        t, v = kiran_movement_start(alone, err);
+        fine(t, v);
+        var one = one_more(alone, file, clip);
+        for (var i = 0; i < 12; i += 1) {
+            frame(w, 1, who, &r);
+            frame(alone, 1, one, &r);
+            var p, n = places_of(w);
+            var q, m = places_of(alone);
+            far = worse(far, apart(p, q, n));
+            wrong += n != m;
+            frames += 1;
+        }
+        var play: *AyatsuriPlay = kiran_movement(w, who);
+        wrong += play == 0;
+        if (play != 0) { wrong += streq(ayatsuri_clip_name(ayatsuri_playing(play)), clip) == 0; }
+        kiran_world_free(alone);
+    }
+    assert(wrong == 0 && frames == 72, "six times others come, and play what is in their own file,");
+    assert(far == 0.0, "to the last bit as in a world that never had another model");
+    kiran_null_renderer_drop(&r);
+    kiran_world_free(w);
+    return 0;
+}
+
 # Runs it.
 fn main(): i64 {
     alloc_init();
-    fl_poison_enable();
-    err = _kiran_as<KiranError>(alloc(sizeof(KiranError)));
     args_init();
+    var part: cstring = "";
+    if (argc() > 1) { part = argv(1); }
+    # Poisoned memory isn't given out again at once, and whether that goes wrong is what the changes of level are about.
+    if (streq(part, "levels") == 0) { fl_poison_enable(); }
+    err = _kiran_as<KiranError>(alloc(sizeof(KiranError)));
     # What kiran and soorat take once and keep.
     var who: i64[1];
     var r: KiranNullRenderer;
@@ -615,8 +690,6 @@ fn main(): i64 {
     kiran_null_renderer_drop(&r);
     kiran_world_free(w);
     var held = fl_live_count();
-    var part: cstring = "";
-    if (argc() > 1) { part = argv(1); }
     if (streq(part, "alone") == 1) { alone(); }
     elif (streq(part, "fades") == 1) { fades(0); }
     elif (streq(part, "steps") == 1) { fades(1); }
@@ -625,8 +698,9 @@ fn main(): i64 {
     elif (streq(part, "hurries") == 1) { walks(2); }
     elif (streq(part, "leads") == 1) { leads(); }
     elif (streq(part, "others") == 1) { others(); }
+    elif (streq(part, "levels") == 1) { levels(); }
     else {
-        println("scene alone|fades|steps|strolls|walks|hurries|leads|others, in the folder with person.glb");
+        println("scene alone|fades|steps|strolls|walks|hurries|leads|others|levels, in the folder with person.glb");
         return 2;
     }
     assert_eq(fl_live_count(), held, "nothing is still allocated");

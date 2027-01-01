@@ -39,7 +39,7 @@ fn _ayatsuri_bone_since(e: *AyatsuriEdits, i, name: cstring): i64 {
         if (t.kind == AYATSURI_STEP_BONE_REMOVE) { return 0; }
         name = t.texts[_AYATSURI_NAME_];
     }
-    return ayatsuri_find(e.rig, name);
+    return ayatsuri_bone_find(e.rig, name);
 }
 
 # What the step says of a handle, at `out`: its bones are to be put there.
@@ -97,8 +97,8 @@ fn _ayatsuri_step_handle(e: *AyatsuriEdits, t: *AyatsuriStep): i64 {
     }
     memset(&h, 0, sizeof(AyatsuriHandle));
     _ayatsuri_handle_of(t, &h);
-    h.first = ayatsuri_find(e.rig, t.texts[_AYATSURI_BONE_]);
-    h.last = ayatsuri_find(e.rig, t.texts[_AYATSURI_OTHER]);
+    h.first = ayatsuri_bone_find(e.rig, t.texts[_AYATSURI_BONE_]);
+    h.last = ayatsuri_bone_find(e.rig, t.texts[_AYATSURI_OTHER]);
     if (h.first == 0 || h.last == 0) { return AYATSURI_ERR_BONE; }
     if (t.kind == AYATSURI_STEP_LIMB) {
         var l: AyatsuriLimb;
@@ -180,7 +180,7 @@ fn _ayatsuri_pulled(e: *AyatsuriEdits, c: *AyatsuriClip, seconds: f64, p: *Ayats
     for (var i = 0; i < n && bad == AYATSURI_ERR_NONE; i = i + 1) {
         var v: f64[4];
         _ayatsuri_axis_of(_ayatsuri_f64s(_ayatsuri_turn_at(_ayatsuri_change_at(p, ids[i]))), &v);
-        bad = ayatsuri_edit_key(e, c, ids[i], seconds, AYATSURI_TURN, v[0], v[1], v[2], v[3], ease);
+        bad = ayatsuri_edit_key_set(e, c, ids[i], seconds, AYATSURI_TURN, v[0], v[1], v[2], v[3], ease);
     }
     ayatsuri_edits_end(e);
     if (bad != AYATSURI_ERR_NONE) { _ayatsuri_edits_leave(e, before); }
@@ -358,5 +358,5 @@ fn ayatsuri_edit_shift(e: *AyatsuriEdits, c: *AyatsuriClip, id, at: f64, x: f64,
     by[1] = by[1] + a.vy;
     by[2] = by[2] + a.vz;
     ayatsuri_pose_drop(&p);
-    return ayatsuri_edit_key(e, c, id, at, AYATSURI_MOVE, by[0], by[1], by[2], 0.0, ease);
+    return ayatsuri_edit_key_set(e, c, id, at, AYATSURI_MOVE, by[0], by[1], by[2], 0.0, ease);
 }

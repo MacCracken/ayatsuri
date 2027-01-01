@@ -13,10 +13,10 @@ fn gait(r: *AyatsuriRig, name: cstring, seconds: f64, far: f64, stride: f64): *A
     for (var i = 0; i < 3; i = i + 1) {
         var by: f64 = far;
         if (i == 1) { by = -far; }
-        ayatsuri_key_turn(c, ayatsuri_find(r, "left leg"), seconds * f64_from(i) / 2.0, AYATSURI_X, -by);
-        ayatsuri_key_turn(c, ayatsuri_find(r, "right leg"), seconds * f64_from(i) / 2.0, AYATSURI_X, by);
-        ayatsuri_key_turn(c, ayatsuri_find(r, "left arm"), seconds * f64_from(i) / 2.0, AYATSURI_X, by);
-        ayatsuri_key_turn(c, ayatsuri_find(r, "right arm"), seconds * f64_from(i) / 2.0, AYATSURI_X, -by);
+        ayatsuri_key_turn(c, ayatsuri_bone_find(r, "left leg"), seconds * f64_from(i) / 2.0, AYATSURI_X, -by);
+        ayatsuri_key_turn(c, ayatsuri_bone_find(r, "right leg"), seconds * f64_from(i) / 2.0, AYATSURI_X, by);
+        ayatsuri_key_turn(c, ayatsuri_bone_find(r, "left arm"), seconds * f64_from(i) / 2.0, AYATSURI_X, by);
+        ayatsuri_key_turn(c, ayatsuri_bone_find(r, "right arm"), seconds * f64_from(i) / 2.0, AYATSURI_X, -by);
     }
     ayatsuri_mark(c, "left foot", 0.0);              # so that both gaits can go in step, and for the sound
     ayatsuri_mark(c, "right foot", seconds / 2.0);

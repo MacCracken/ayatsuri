@@ -1,0 +1,75 @@
+# promises.tcyr — what a game may rely on about a rig that is gone: whatever was made for it can still be dropped, in
+# any order, and gives back all that it holds. Freed memory is poisoned here, so whoever looked at the rig would
+# stumble.
+
+include "tests/model.cyr"
+
+# What a game has of one figure.
+struct Had {
+    play: AyatsuriPlay; pose: AyatsuriPose; capsules: AyatsuriCapsules; roots: AyatsuriRoots; hair: AyatsuriHair;
+}
+
+# The record at this place.
+fn rig_at(p): *AyatsuriRig { return p; }
+
+# Drops the thing `i` of five.
+fn let_go(a, i) {
+    if (i == 0) { ayatsuri_play_drop(a + offsetof(Had, play)); }
+    if (i == 1) { ayatsuri_pose_drop(a + offsetof(Had, pose)); }
+    if (i == 2) { ayatsuri_capsules_drop(a + offsetof(Had, capsules)); }
+    if (i == 3) { ayatsuri_roots_drop(a + offsetof(Had, roots)); }
+    if (i == 4) { ayatsuri_hair_drop(a + offsetof(Had, hair)); }
+    return 0;
+}
+
+# Makes a figure with all of it, lets it move, and then drops the rig, and the record of the rig, before the rest, which
+# goes from number `first` on. How often something went wrong.
+fn gone(first): i64 {
+    var m: KatachiMesh;
+    var s: AyatsuriSkin;
+    var had: u8[sizeof(Had)];
+    var a = &had;
+    var place: f64[4];
+    var faces: i64[6];
+    var r = rig_at(fl_alloc(sizeof(AyatsuriRig)));
+    katachi_init(&m);
+    ayatsuri_init(r);
+    var part = katachi_box(&m, "head", 0.2, 0.3, 0.2);
+    var head = ayatsuri_bone(r, "head", ayatsuri_bone(r, "neck", 0, 0.0, -0.3, 0.0), 0.0, 0.0, 0.0);
+    var nod: *AyatsuriClip = ayatsuri_clip(r, "nod", 1.0);
+    var look: *AyatsuriClip = ayatsuri_clip(r, "look", 0.5);
+    ayatsuri_key_turn(nod, head, 0.5, AYATSURI_X, 30.0);
+    ayatsuri_key_turn(look, head, 0.25, AYATSURI_Y, 50.0);
+    var bad = ayatsuri_skin(&s, r, &m) + ayatsuri_bind(&s, part, head);
+    for (var i = 0; i < 6; i = i + 1) { faces[i] = i; }
+    bad = bad + (ayatsuri_hair(&s, "hair", part, &faces, 6, 20, 4) != 1);
+    bad = bad + ayatsuri_hair_length(&s, 1, 0.1);
+    bad = bad + ayatsuri_hair_comb(a + offsetof(Had, hair), &s);
+    bad = bad + ayatsuri_play(a + offsetof(Had, play), r) + ayatsuri_pose(a + offsetof(Had, pose), r);
+    bad = bad + ayatsuri_capsules(a + offsetof(Had, capsules), r) + ayatsuri_roots(a + offsetof(Had, roots), r);
+    bad = bad + ayatsuri_root_on(a + offsetof(Had, roots), &s, part, 0, 0.3, 0.3);
+    bad = bad + ayatsuri_go(a + offsetof(Had, play), nod, 0.0) + ayatsuri_tick(a + offsetof(Had, play), 0.3);
+    bad = bad + ayatsuri_go(a + offsetof(Had, play), look, 0.4) + ayatsuri_tick(a + offsetof(Had, play), 0.1);
+    bad = bad + ayatsuri_show(a + offsetof(Had, play), a + offsetof(Had, pose));
+    ayatsuri_led(a + offsetof(Had, play), &place);
+    bad = bad + ayatsuri_capsules_tick(a + offsetof(Had, capsules), a + offsetof(Had, pose), &place, 0.1);
+    ayatsuri_skin_drop(&s);
+    katachi_drop(&m);
+    ayatsuri_drop(r);
+    fl_free(r);
+    for (var i = 0; i < 5; i = i + 1) { let_go(a, (first + i) % 5); }
+    return bad;
+}
+
+# Runs the suite.
+fn main() {
+    begin();
+    test_group("what was made for a rig, when that is gone");
+    var bad = 0;
+    for (var i = 0; i < 5; i = i + 1) { bad = bad + gone(i); }
+    assert_eq(bad, 0, "a figure with a play, a pose, capsules, roots and hair");
+    return verdict();
+}
+
+var r = main();
+sys_exit_group(r);

@@ -32,7 +32,7 @@ fn turned(s: *AyatsuriSkin, r: *AyatsuriRig, axis, degrees: f64, first: *Ayatsur
     ayatsuri_turn(&p, 2, axis, degrees);
     assert_eq(ayatsuri_check_pose(s, &p, &report), AYATSURI_ERR_NONE, "it could look");
     var n = ayatsuri_problems(&report, AYATSURI_ALL);
-    if (n > 0) { memcpy(first, ayatsuri_problem(&report, 0), sizeof(AyatsuriProblem)); }
+    if (n > 0) { memcpy(first, ayatsuri_problem(&report, 1), sizeof(AyatsuriProblem)); }
     ayatsuri_report_drop(&report);
     ayatsuri_pose_drop(&p);
     return n;
@@ -53,12 +53,12 @@ fn spine(m: *KatachiMesh, r: *AyatsuriRig, s: *AyatsuriSkin, long: f64, first: *
         n = n + 1;
     }
     ayatsuri_skin(s, r, m);
-    ayatsuri_end(s, n, 0.0, 1.0, 0.0);
+    ayatsuri_bone_end(s, n, 0.0, 1.0, 0.0);
     ayatsuri_bind_warm(s, part);
     ayatsuri_check(s, &report);
     n = ayatsuri_problems(&report, AYATSURI_ALL);
     assert_eq(ayatsuri_problems(&report, AYATSURI_TOO_MANY_BONES), n, "nothing else is wrong with a spine");
-    if (n > 0) { memcpy(first, ayatsuri_problem(&report, 0), sizeof(AyatsuriProblem)); }
+    if (n > 0) { memcpy(first, ayatsuri_problem(&report, 1), sizeof(AyatsuriProblem)); }
     ayatsuri_report_drop(&report);
     return n;
 }
@@ -81,7 +81,7 @@ fn main() {
     var part = arm(&m, &r, &s, 41, 0.1);
     ayatsuri_check(&s, &report);
     assert_eq(ayatsuri_problems(&report, AYATSURI_ALL), 0, "all are bound: nothing is wrong");
-    assert(ayatsuri_problem(&report, 0) == 0, "...and there is no first problem");
+    assert(ayatsuri_problem(&report, 1) == 0, "...and there is no first problem");
     ayatsuri_report_drop(&report);
     ayatsuri_skin_drop(&s);
     ayatsuri_skin(&s, &r, &m);
@@ -92,8 +92,9 @@ fn main() {
     }
     ayatsuri_check(&s, &report);
     assert_eq(ayatsuri_problems(&report, AYATSURI_LOOSE_VERTEX), 1, "one isn't");
-    memcpy(&p, ayatsuri_problem(&report, 0), sizeof(AyatsuriProblem));
+    memcpy(&p, ayatsuri_problem(&report, 1), sizeof(AyatsuriProblem));
     assert(p.part == part && p.vertex == 600 && p.many == 1, "it is named, with its part");
+    assert(ayatsuri_problem(&report, 0) == 0 && ayatsuri_problem(&report, 2) == 0, "problems are counted from 1");
     assert(p.bone == 2 && p.y > 0.5, "...and the bone beside it");
     ayatsuri_report_drop(&report);
 
@@ -109,7 +110,7 @@ fn main() {
     for (var i = 0; i < 5; i = i + 1) { bones[i] = i + 1; }
     ayatsuri_bind_vertex(&s, part, 7, 5, &bones, &shares);
     ayatsuri_check(&s, &report);
-    memcpy(&p, ayatsuri_problem(&report, 0), sizeof(AyatsuriProblem));
+    memcpy(&p, ayatsuri_problem(&report, 1), sizeof(AyatsuriProblem));
     assert(ayatsuri_problems(&report, AYATSURI_ALL) == 1 && p.kind == AYATSURI_TOO_MANY_BONES, "a fifth by hand");
     assert(p.error == AYATSURI_ERR_FOUR && p.part == part && p.vertex == 7 && p.bone == 5, "...is named as well");
     ayatsuri_report_drop(&report);
@@ -145,7 +146,7 @@ fn main() {
     ayatsuri_check(&s, &report);
     assert_eq(ayatsuri_problems(&report, AYATSURI_ALL), 2, "one of each kind for the whole movement");
     assert_eq(ayatsuri_problems(&report, AYATSURI_THIN_JOINT), 1, "too thin");
-    memcpy(&p, ayatsuri_problem(&report, 0), sizeof(AyatsuriProblem));
+    memcpy(&p, ayatsuri_problem(&report, 1), sizeof(AyatsuriProblem));
     assert(p.clip == 2 && p.time == 0.5 && p.bone == 2, "it says in which movement, and when it is worst");
     ayatsuri_report_drop(&report);
     # From 100 degrees to one side to 100 to the other the short way goes over 180.
@@ -156,7 +157,7 @@ fn main() {
     ayatsuri_key_turn(ayatsuri_clip_at(&r, 1), 2, 1.0, AYATSURI_Y, 100.0);
     ayatsuri_check(&s, &report);
     assert_eq(ayatsuri_problems(&report, AYATSURI_THIN_JOINT), 1, "between two keys that are good");
-    memcpy(&p, ayatsuri_problem(&report, 0), sizeof(AyatsuriProblem));
+    memcpy(&p, ayatsuri_problem(&report, 1), sizeof(AyatsuriProblem));
     assert(p.time == 0.5 && p.much < 0.05, "...hardly anything is left halfway");
     ayatsuri_report_drop(&report);
 
@@ -178,7 +179,7 @@ fn main() {
     test_group("what can't be looked at");
     ayatsuri_bone(&r, "lower", 1, 0.0, 0.0, 0.0);
     ayatsuri_check(&s, &report);
-    memcpy(&p, ayatsuri_problem(&report, 0), sizeof(AyatsuriProblem));
+    memcpy(&p, ayatsuri_problem(&report, 1), sizeof(AyatsuriProblem));
     assert(ayatsuri_problems(&report, AYATSURI_REFUSED) == 1 && p.error == AYATSURI_ERR_TWICE, "a rig with an error");
     ayatsuri_report_drop(&report);
     memset(&report, 7, sizeof(AyatsuriReport));

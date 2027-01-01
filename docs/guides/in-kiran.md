@@ -6,7 +6,7 @@
 
 *Somebody in a world of kiran, sent around three posts by kiran's walkers ([film.cyr](../../tests/kiran/src/film.cyr)).*
 
-**The bundle is on its way into kiran.** Until a release has it, its file is [movement.cyr](../../tests/kiran/src/movement.cyr), and [shim.cyr](../../tests/kiran/src/shim.cyr) beside it draws what kiran 2.0.0 doesn't ask for yet: `movement_draw` in the place of `kiran_stage_draw`. Both are tried with the bundles of kiran 2.0.0 in every run of the gate. With 2.0.1 `movement.cyr` doesn't compile yet: there `_kiran_stage_model` takes the world as well ([R15](../development/plan.md#r15-in-full)). A game puts `soorat-gltf.cyr`, `kiran-models.cyr` and `ayatsuri.cyr` in front of them, in this order; [the manifest](../../tests/kiran/cyrius.cyml) has the versions.
+**The bundle is on its way into kiran.** Until a release has it, its file is [movement.cyr](../../tests/kiran/src/movement.cyr), and [shim.cyr](../../tests/kiran/src/shim.cyr) beside it draws what kiran 2.0.1 doesn't ask for yet: `movement_draw` in the place of `kiran_stage_draw`. Both are tried with the bundles of kiran 2.0.1 in every run of the gate. They don't go with 2.0.0, where `_kiran_stage_model` takes no world. A model with such figures stays on kiran's shelf until the world goes, also after `kiran_stage_tidy`. A game puts `soorat-gltf.cyr`, `kiran-models.cyr` and `ayatsuri.cyr` in front of them, in this order; [the manifest](../../tests/kiran/cyrius.cyml) has the versions.
 
 ```cyrius
 kiran_stage_start(world, &err)?;

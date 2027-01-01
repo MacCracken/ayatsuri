@@ -84,7 +84,7 @@ fn ayatsuri_capsules(c: *AyatsuriCapsules, r: *AyatsuriRig): i64 {
     return AYATSURI_ERR_NONE;
 }
 
-# Frees what they hold. The rig stays.
+# Frees what they hold. The rig stays. It may also be gone already: this asks nothing of it.
 fn ayatsuri_capsules_drop(c: *AyatsuriCapsules): i64 {
     _ayatsuri_buf_drop(_ayatsuri_capsule_all(c));
     return _ayatsuri_buf_drop(_ayatsuri_capsule_seen(c));

@@ -3,7 +3,7 @@
 #
 #     var h: AyatsuriRoots;
 #     ayatsuri_roots(&h, &r);
-#     ayatsuri_root(&h, vertices, a, b, c, 0.3, 0.3);  # on the triangle of the vertices a, b and c, as often as needed
+#     ayatsuri_root(&h, vertices, n, a, b, c, 0.3, 0.3);      # on the triangle of three vertices, as often as needed
 #     ...
 #     ayatsuri_roots_at(&h, &pose, &place, out);       # in every tick, all of them: seven numbers each
 #
@@ -51,7 +51,7 @@ fn ayatsuri_roots(h: *AyatsuriRoots, r: *AyatsuriRig): i64 {
     return AYATSURI_ERR_NONE;
 }
 
-# Frees what they hold. The rig stays.
+# Frees what they hold. The rig stays. It may also be gone already: this asks nothing of it.
 fn ayatsuri_roots_drop(h: *AyatsuriRoots): i64 {
     _ayatsuri_buf_drop(_ayatsuri_roots_of(h));
     return _ayatsuri_buf_drop(_ayatsuri_pulls_of(h));
@@ -153,12 +153,13 @@ fn _ayatsuri_root_add(h: *AyatsuriRoots, x: *f64, many: *i64, bones: *i64, weigh
     return AYATSURI_ERR_NONE;
 }
 
-# Adds a root on a triangle of a figure that soorat has loaded: `vertices` are its SrSkinnedVertex3Ds, and a, b and c
-# the numbers of three of them, from 0. It lies at a, and from there by the part u of the way to b and v of the way to
-# c: both 0 or more, and 1 together at most. Roots are numbered as they come. An error code: AYATSURI_ERR_FACE for a
-# place outside of the triangle, or one without an area.
-fn ayatsuri_root(h: *AyatsuriRoots, vertices, a, b, c, u: f64, v: f64): i64 {
-    if (vertices == 0 || a < 0 || b < 0 || c < 0) { return AYATSURI_ERR_MESH; }
+# Adds a root on a triangle of a figure that soorat has loaded: `vertices` are its `n` SrSkinnedVertex3Ds, and a, b and
+# c the numbers of three of them, from 0. It lies at a, and from there by the part u of the way to b and v of the way to
+# c: both 0 or more, and 1 together at most. Roots are numbered as they come. An error code: AYATSURI_ERR_VERTEX for a
+# number that none of them has, and AYATSURI_ERR_FACE for a place outside of the triangle, or one without an area.
+fn ayatsuri_root(h: *AyatsuriRoots, vertices, n, a, b, c, u: f64, v: f64): i64 {
+    if (vertices == 0 || n < 1) { return AYATSURI_ERR_MESH; }
+    if (a < 0 || b < 0 || c < 0 || a >= n || b >= n || c >= n) { return AYATSURI_ERR_VERTEX; }
     var x: f64[9];
     var many: i64[3];
     var bones: i64[12];

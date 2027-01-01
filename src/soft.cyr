@@ -1,6 +1,6 @@
 # soft.cyr — a soft skin: a surface that follows its bones by its shape, without a weight set by hand.
 #
-#     ayatsuri_end(&s, hand, 0.86, 1.40, 0.0);         # where the bones end on which no other hangs
+#     ayatsuri_bone_end(&s, hand, 0.86, 1.40, 0.0);    # where the bones end on which no other hangs
 #     ayatsuri_bind_warm(&s, body);                    # and the body follows them all,
 #     ayatsuri_bind_like(&s, belt, body);              # and the belt goes where the body under it goes
 #
@@ -66,9 +66,9 @@ fn _ayatsuri_four(of: *f64, step, bones, h: *AyatsuriHold): i64 {
 
 # Lets the vertices of `part` follow all bones of the rig, each by how near it is along the surface: weights from the
 # shape at rest, without any set by hand. What they followed before is forgotten. A bone on which no other hangs needs
-# an end (ayatsuri_end), or has to be said to warm nothing (ayatsuri_cold). An error code: AYATSURI_ERR_END, where
-# ayatsuri_skin_error_bone tells which bone has no end; or AYATSURI_ERR_COLD, where a piece of the part sees no bone
-# from inside, and ayatsuri_skin_error_vertex is its first vertex. What is refused changes nothing.
+# an end (ayatsuri_bone_end), or has to be said to warm nothing (ayatsuri_bone_cold). An error code: AYATSURI_ERR_END,
+# where ayatsuri_skin_error_bone tells which bone has no end; or AYATSURI_ERR_COLD, where a piece of the part sees no
+# bone from inside, and ayatsuri_skin_error_vertex is its first vertex. What is refused changes nothing.
 fn ayatsuri_bind_warm(s: *AyatsuriSkin, part): i64 {
     var w: AyatsuriWarm;
     var bad = _ayatsuri_warmth(&w, s, part);

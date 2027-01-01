@@ -117,7 +117,8 @@ fn goes() {
             u[2 * i] = f64_abs(within(1.0));
             u[2 * i + 1] = f64_abs(within(1.0)) * (1.0 - u[2 * i]);
             if (i == 0) { u[0] = 1.0; u[1] = 0.0; }
-            bad = bad + ayatsuri_root(&h, &all, on[3 * i], on[3 * i + 1], on[3 * i + 2], u[2 * i], u[2 * i + 1]);
+            bad = bad + ayatsuri_root(&h, &all, CORNERS, on[3 * i], on[3 * i + 1], on[3 * i + 2], u[2 * i],
+              u[2 * i + 1]);
         }
         for (var tick = 0; tick < 10; tick = tick + 1) {
             var place: f64[4];
@@ -194,20 +195,28 @@ fn refused() {
     store32(&all + 288, f32_from(0.5));
     test_group("what is no root");
     assert_eq(ayatsuri_roots(&h, &r), AYATSURI_ERR_NONE, "a figure without roots");
-    assert_eq(ayatsuri_root(&h, &all, 0, 1, 2, 0.6, 0.6), AYATSURI_ERR_FACE, "a place outside of its triangle");
-    assert_eq(ayatsuri_root(&h, &all, 0, 1, 2, -0.1, 0.5), AYATSURI_ERR_FACE, "on the other side as well");
-    assert_eq(ayatsuri_root(&h, &all, 0, 1, 3, 0.1, 0.5), AYATSURI_ERR_FACE, "a triangle without an area");
-    assert_eq(ayatsuri_root(&h, 0, 0, 1, 2, 0.1, 0.5), AYATSURI_ERR_MESH, "no surface");
+    assert_eq(ayatsuri_root(&h, &all, 4, 0, 1, 2, 0.6, 0.6), AYATSURI_ERR_FACE, "a place outside of its triangle");
+    assert_eq(ayatsuri_root(&h, &all, 4, 0, 1, 2, -0.1, 0.5), AYATSURI_ERR_FACE, "on the other side as well");
+    assert_eq(ayatsuri_root(&h, &all, 4, 0, 1, 3, 0.1, 0.5), AYATSURI_ERR_FACE, "a triangle without an area");
+    assert_eq(ayatsuri_root(&h, 0, 4, 0, 1, 2, 0.1, 0.5), AYATSURI_ERR_MESH, "no surface,");
+    assert_eq(ayatsuri_root(&h, &all, 0, 0, 1, 2, 0.1, 0.5), AYATSURI_ERR_MESH, "or one without a vertex");
+    var outside = 0;
+    for (var k = 0; k < 3; k = k + 1) {
+        var behind = ayatsuri_root(&h, &all, 2, 2 * (k == 0), 2 * (k == 1), 2 * (k == 2), 0.1, 0.5);
+        var before = ayatsuri_root(&h, &all, 2, 0 - (k == 0), 0 - (k == 1), 0 - (k == 2), 0.1, 0.5);
+        outside = outside + (behind == AYATSURI_ERR_VERTEX) + (before == AYATSURI_ERR_VERTEX);
+    }
+    assert_eq(outside, 6, "a corner behind the last vertex or before the first, whichever of the three it is");
     store32(&all + 100, 0x7FC00000);
-    assert_eq(ayatsuri_root(&h, &all, 0, 1, 2, 0.1, 0.5), AYATSURI_ERR_PLACE, "a corner that is nowhere");
+    assert_eq(ayatsuri_root(&h, &all, 4, 0, 1, 2, 0.1, 0.5), AYATSURI_ERR_PLACE, "a corner that is nowhere");
     store32(&all + 100, 0);
     assert_eq(ayatsuri_roots_count(&h), 0, "none of them is one");
-    assert_eq(ayatsuri_root(&h, &all, 0, 1, 2, 0.25, 0.5), AYATSURI_ERR_NONE, "but a good one is,");
+    assert_eq(ayatsuri_root(&h, &all, 4, 0, 1, 2, 0.25, 0.5), AYATSURI_ERR_NONE, "but a good one is,");
     assert(ayatsuri_roots_at(&h, &p, 0, &out) == 0 && out[0] == 0.25 && out[2] == 0.5 && out[6] == 1.0,
       "and stays where nothing follows a bone");
     store32(&all + offsetof(SrSkinnedVertex3D, joints), 7);
     store32(&all + offsetof(SrSkinnedVertex3D, weights), f32_from(1.0));
-    assert_eq(ayatsuri_root(&h, &all, 0, 1, 2, 0.25, 0.5), AYATSURI_ERR_NONE, "a bone that there isn't is none");
+    assert_eq(ayatsuri_root(&h, &all, 4, 0, 1, 2, 0.25, 0.5), AYATSURI_ERR_NONE, "a bone that there isn't is none");
     var q: AyatsuriPose;
     var s: AyatsuriRig;
     ayatsuri_init(&s);

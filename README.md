@@ -69,7 +69,7 @@ ayatsuri_save(&s, "arm.glb");                                         # the mode
 A figure in one closed skin finds its weights by itself, and what lies on it goes with it:
 
 ```cyrius
-ayatsuri_end(&s, hand, 0.86, 1.40, 0.0);                              # where a bone ends on which no other hangs
+ayatsuri_bone_end(&s, hand, 0.86, 1.40, 0.0);                         # where a bone ends on which no other hangs
 ayatsuri_bind_warm(&s, body);                                         # the body follows all bones, by its shape
 ayatsuri_bind_like(&s, belt, body);                                   # the belt goes where the body under it goes
 ```

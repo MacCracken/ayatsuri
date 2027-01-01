@@ -64,7 +64,7 @@ fn off(rings, round, cut): f64 {
     var left = ayatsuri_bone(&r, "left", 0, -1.0, 0.0, 0.0);
     var right = ayatsuri_bone(&r, "right", left, 0.0, 0.0, 0.0);
     ayatsuri_skin(&s, &r, &m);
-    ayatsuri_end(&s, right, 1.0, 0.0, 0.0);
+    ayatsuri_bone_end(&s, right, 1.0, 0.0, 0.0);
     var worst: f64 = 0.0;
     if (_ayatsuri_warmth(&w, &s, part) != AYATSURI_ERR_NONE) { worst = 1000.0; }
     for (var v = 0; v < w.n && worst < 1000.0; v = v + 1) {
@@ -217,7 +217,7 @@ fn main() {
         ayatsuri_bone(&r, &name, i, 0.0, f64_from(i) / 100.0, 0.0);
     }
     ayatsuri_skin(&s, &r, &m);
-    ayatsuri_end(&s, 100, 0.0, 1.0, 0.0);
+    ayatsuri_bone_end(&s, 100, 0.0, 1.0, 0.0);
     _ayatsuri_warmth(&w, &s, 1);
     var looked = 0;
     own = 0;
@@ -242,21 +242,21 @@ fn main() {
     assert_eq(ayatsuri_skin_error_bone(&s), HEAD, "...and it says so");
     _ayatsuri_warm_drop(&w);
     dressed(&s, &r, &m);
-    ayatsuri_cold(&s, HEAD);
+    ayatsuri_bone_cold(&s, HEAD);
     assert_eq(_ayatsuri_warmth(&w, &s, 1), AYATSURI_ERR_NONE, "a head that warms nothing");
     var given: f64 = 0.0;
     for (var v = 0; v < w.n; v = v + 1) { given = worse(given, w.out[(HEAD - 1) * w.n + v]); }
     assert(given == 0.0, "...gets no weight");
     _ayatsuri_warm_drop(&w);
     dressed(&s, &r, &m);
-    for (var id = 1; id <= 15; id = id + 1) { ayatsuri_cold(&s, id); }
+    for (var id = 1; id <= 15; id = id + 1) { ayatsuri_bone_cold(&s, id); }
     assert_eq(_ayatsuri_warmth(&w, &s, 1), AYATSURI_ERR_COLD, "no bone that warms");
     _ayatsuri_warm_drop(&w);
     dressed(&s, &r, &m);
-    assert_eq(ayatsuri_end(&s, 16, 0.0, 0.0, 0.0), AYATSURI_ERR_BONE, "the end of a bone that isn't there");
+    assert_eq(ayatsuri_bone_end(&s, 16, 0.0, 0.0, 0.0), AYATSURI_ERR_BONE, "the end of a bone that isn't there");
     dressed(&s, &r, &m);
     var zero: f64 = 0.0;
-    assert_eq(ayatsuri_end(&s, HEAD, zero / zero, 0.0, 0.0), AYATSURI_ERR_PLACE, "an end that is nowhere");
+    assert_eq(ayatsuri_bone_end(&s, HEAD, zero / zero, 0.0, 0.0), AYATSURI_ERR_PLACE, "an end that is nowhere");
     dressed(&s, &r, &m);
     assert_eq(_ayatsuri_warmth(&w, &s, 2), AYATSURI_ERR_PART, "a part that isn't there");
     # A box in a box, in one part: the bone is in the inner one, and the outer one doesn't see it.
@@ -268,7 +268,7 @@ fn main() {
     hand_box(&m, 3.0);
     var core = ayatsuri_bone(&r, "core", 0, 0.0, -0.1, 0.0);
     ayatsuri_skin(&s, &r, &m);
-    ayatsuri_end(&s, core, 0.0, 0.1, 0.0);
+    ayatsuri_bone_end(&s, core, 0.0, 0.1, 0.0);
     assert_eq(_ayatsuri_warmth(&w, &s, 1), AYATSURI_ERR_COLD, "a piece that no bone sees");
     assert_eq(ayatsuri_skin_error_vertex(&s), 8, "...by its first vertex");
     _ayatsuri_warm_drop(&w);

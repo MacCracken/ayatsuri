@@ -1,0 +1,178 @@
+# threads.cyr — eight threads with a figure each, all of one rig, tick, fade, show and ask at the same time. Each has to
+# come to the same bits as when it goes alone, and no byte of the rig and its movements may change.
+#
+#     threads person.glb                             # the last of its words, if there are more
+
+include "build/ayatsuri.cyr"
+include "build/tell.cyr"
+include "src/figure.cyr"
+include "lib/thread.cyr"
+
+const THREADS = 8;
+const TICKS = 300;
+const GATES = 200;                                   # so many vertices of the file carry something
+
+# What one thread has to do: with which rig, by which numbers, and what comes out. gate: where all wait for each other.
+struct Job { rig: *AyatsuriRig; vertices; n; seed; gate; sum; bad; }
+
+# An address as a job.
+fn job_at(p): *Job { return p; }
+
+# The `n` bytes at p, eight at a time, into a sum of all that came before.
+fn summed(p, n, sum): i64 {
+    for (var i = 0; i + 8 <= n; i = i + 8) {
+        sum = ((sum ^ load64(p + i)) *% 0x100000001B3) ^ ((sum >> 29) & 0x7FFFFFFFF);
+    }
+    return sum;
+}
+
+# Every byte of the rig, of its movements and of their keys.
+fn rig_sum(r: *AyatsuriRig): i64 {
+    var sum = summed(r, sizeof(AyatsuriRig), 1);
+    sum = summed(r.bones.ptr, r.bones.len * sizeof(AyatsuriBone), sum);
+    sum = summed(r.loaded, ayatsuri_bones(r) * sizeof(AyatsuriLoaded), sum);
+    sum = summed(r.clips.ptr, 8 * r.clips.len, sum);
+    for (var i = 1; i <= ayatsuri_clips(r); i = i + 1) {
+        var c: *AyatsuriClip = ayatsuri_clip_at(r, i);
+        sum = summed(c, sizeof(AyatsuriClip), sum);
+        sum = summed(c.tracks.ptr, c.tracks.len * sizeof(AyatsuriTrack), sum);
+        sum = summed(c.marks.ptr, c.marks.len * sizeof(AyatsuriMark), sum);
+        sum = summed(c.channels, c.count * sizeof(SrAnimationChannel), sum);
+        for (var k = 0; k < c.count; k = k + 1) {
+            var h: *SrAnimationChannel = _ayatsuri_channel_at(c, k);
+            sum = summed(h.keyframes, h.keyframe_count * sizeof(SrKeyframe), sum);
+            for (var j = 0; j < h.keyframe_count; j = j + 1) {
+                var key: *SrKeyframe = _ayatsuri_raw_key(h, j);
+                sum = summed(key.value, 4 * key.len, sum);
+            }
+        }
+    }
+    return sum;
+}
+
+# One thread: a figure of its own from the beginning to the end, which goes over from movement to movement.
+fn figure_of_one(p): i64 {
+    var o: *Job = job_at(p);
+    var r: *AyatsuriRig = o.rig;
+    var f: AyatsuriPlay;
+    var q: AyatsuriPose;
+    var other: AyatsuriPose;
+    var c: AyatsuriCapsules;
+    var h: AyatsuriRoots;
+    var place: f64[4];
+    var at: f64[140];
+    var all: f64[1536];
+    atomic_fetch_add(o.gate, 1);
+    while (atomic_load(o.gate) < THREADS) { sys_sched_yield(); }
+    var sum = o.seed;
+    var number = o.seed;
+    var bad = ayatsuri_play(&f, r) + ayatsuri_pose(&q, r) + ayatsuri_pose(&other, r);
+    bad = bad + ayatsuri_capsules(&c, r) + ayatsuri_capsules_fit(&c, o.vertices, o.n) + ayatsuri_roots(&h, r);
+    for (var i = 0; i < 20; i = i + 1) {
+        var v = 3 * ((number + 7 * i) % (o.n / 3));
+        ayatsuri_root(&h, o.vertices, o.n, v, v + 1, v + 2, 0.3, 0.3);   # some of these are no triangle
+    }
+    bad = bad + ayatsuri_go(&f, ayatsuri_clip_at(r, 1 + number % 4), 0.0);
+    for (var i = 0; i < TICKS; i = i + 1) {
+        number = (number * 1103515245 + 12345) & 0x7FFFFFFF;
+        if (((number >> 16) & 31) == 0) {
+            bad = bad + ayatsuri_go(&f, ayatsuri_clip_at(r, 1 + (number >> 21) % 4), 0.2);
+        }
+        bad = bad + ayatsuri_ticks(&f, 1, 60) + ayatsuri_show(&f, &q);
+        bad = bad + ayatsuri_at(ayatsuri_clip_find(r, "nod"), f64_from(i % 30) / 60.0, &other);
+        bad = bad + ayatsuri_over(&q, &other, ayatsuri_bone_find(r, "head"), 0.5);
+        ayatsuri_led(&f, &place);
+        bad = bad + ayatsuri_capsules_tick(&c, &q, &place, 0.0166) + ayatsuri_roots_at(&h, &q, &place, &at);
+        bad = bad + ayatsuri_matrices(&q, &all);
+        while (ayatsuri_passed(&f) != 0) { sum = sum + 1; }
+        sum = summed(&all, 96 * ayatsuri_bones(r), sum);
+        sum = summed(&at, 56 * ayatsuri_roots_count(&h), sum);
+        sum = summed(&place, 32, sum);
+        for (var id = 1; id <= ayatsuri_bones(r); id = id + 1) {
+            var one = ayatsuri_capsule_at(&c, id);
+            if (one != 0) { sum = summed(one, sizeof(AyatsuriCapsule), sum); }
+        }
+    }
+    ayatsuri_roots_drop(&h);
+    ayatsuri_capsules_drop(&c);
+    ayatsuri_pose_drop(&other);
+    ayatsuri_pose_drop(&q);
+    ayatsuri_play_drop(&f);
+    o.sum = sum;
+    o.bad = bad;
+    return 0;
+}
+
+# Runs it.
+fn main(): i64 {
+    alloc_init();
+    args_init();
+    var f: *Figure = _figure(alloc(sizeof(Figure)));
+    memset(f, 0, sizeof(Figure));
+    if (argc() < 2) { return wrong("threads <file>"); }
+    var len = 0;
+    var bytes = file_read_whole_max(argv(argc() - 1), 268435456, &len);
+    if (bytes <= 0) { return wrong("the file can't be read"); }
+    var m: *SrGltfModel = _sr_model(alloc(sizeof(SrGltfModel)));
+    if (sr_load_gltf_model(bytes, len, default_alloc(), m) != 0) { return wrong(sr_gltf_last_error()); }
+    var r = rig_of(f);
+    test_group("one rig and eight threads");
+    var bad = ayatsuri_from_soorat(r, m.skeletons, load64(m.above), m.clips, m.clip_count);
+    bad = bad + ayatsuri_bone_names(r, m.nodes, m.node_count, load64(m.joint_nodes));
+    ayatsuri_mark(ayatsuri_clip_at(r, 1), "left", 0.0);
+    ayatsuri_lead(ayatsuri_clip_at(r, 1), 0.0, 0.0, 1.19, 0.0);
+    var nod: *AyatsuriClip = ayatsuri_clip(r, "nod", 0.6);
+    ayatsuri_key_turn(nod, ayatsuri_bone_find(r, "head"), 0.3, AYATSURI_X, 20.0);
+    assert(bad == 0 && ayatsuri_clips(r) == 4, "three movements of a file, and one of a program");
+    assert(nod.ready == 0 && ayatsuri_clip_find(r, "walk") != 0, "which isn't ready yet");
+    var p: AyatsuriPose;
+    bad = ayatsuri_pose(&p, r) + ayatsuri_at(nod, 0.0, &p);
+    ayatsuri_pose_drop(&p);
+    assert(bad == 0 && nod.ready == 1, "and is once it was used");
+    var vertices = 0;
+    for (var i = 0; i < m.mesh_count && vertices == 0; i = i + 1) { vertices = load64(m.skinned + 8 * i); }
+    var before = rig_sum(r);
+    var live = fl_live_count();
+    var gate = 0;
+    var jobs: u8[THREADS * sizeof(Job)];
+    var sums: i64[THREADS];
+    var off = 0;
+    bad = 0;
+    for (var round = 0; round < 4; round = round + 1) {
+        var t: i64[THREADS];
+        gate = (round == 0) * THREADS;               # in the first round they go one after the other
+        for (var i = 0; i < THREADS; i = i + 1) {
+            var o: *Job = job_at(&jobs + i * sizeof(Job));
+            o.rig = r;
+            o.vertices = vertices;
+            o.n = GATES;
+            o.seed = 1 + i;
+            o.gate = &gate;
+            o.sum = 0;
+            o.bad = 1;
+            if (round == 0) { figure_of_one(o); } else { t[i] = thread_create(&figure_of_one, o); }
+        }
+        for (var i = 0; i < THREADS; i = i + 1) {
+            var o: *Job = job_at(&jobs + i * sizeof(Job));
+            if (round > 0) { bad = bad + (t[i] == 0); thread_join(t[i]); }
+            bad = bad + (o.bad != 0);
+            if (round == 0) { sums[i] = o.sum; }
+            off = off + (o.sum != sums[i]);
+            for (var k = 0; k < i && round == 0; k = k + 1) { bad = bad + (sums[k] == o.sum); }
+        }
+    }
+    for (var i = 0; i < THREADS; i = i + 1) {
+        print("sum: ", 5);                            # for the other targets, where it has to be the same
+        fmt_int(sums[i]);
+        print("\n", 1);
+    }
+    assert_eq(bad, 0, "eight figures that each do something else, three times at once");
+    assert_eq(off, 0, "each comes to the same bits as alone");
+    assert(rig_sum(r) == before, "and the rig has the bytes that it had");
+    assert_eq(fl_live_count(), live, "nothing of theirs is still allocated");
+    ayatsuri_drop(r);
+    return assert_summary() > 0;
+}
+
+var r = main();
+sys_exit_group(r);

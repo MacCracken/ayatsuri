@@ -102,7 +102,7 @@ fn build(m: *KatachiMesh, r: *AyatsuriRig, s: *AyatsuriSkin, p: *KatachiParams) 
         ayatsuri_key_turn(c, hand, 1.5, AYATSURI_Z, -bend);
     }
     ayatsuri_skin(s, r, m);
-    ayatsuri_end(s, hand, TIP, 0.0, 0.0);
+    ayatsuri_bone_end(s, hand, TIP, 0.0, 0.0);
     return ayatsuri_bind_warm(s, arm);
 }
 

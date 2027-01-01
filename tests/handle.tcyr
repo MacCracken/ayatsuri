@@ -56,7 +56,7 @@ fn by_keys(e: *AyatsuriEdits, r2: *AyatsuriRig): i64 {
         var t: *AyatsuriStep = _ayatsuri_step_at(e, i);
         if (t.kind != AYATSURI_STEP_KEY) { continue; }
         var c: *AyatsuriClip = ayatsuri_clip_find(r2, t.texts[_AYATSURI_CLIP_]);
-        var id = ayatsuri_find(r2, t.texts[_AYATSURI_BONE_]);
+        var id = ayatsuri_bone_find(r2, t.texts[_AYATSURI_BONE_]);
         ayatsuri_key_set(c, id, t.x[4], t.what, t.x[0], t.x[1], t.x[2], t.x[3], t.ease);
     }
     state(e.rig, 0, &a);
@@ -236,7 +236,7 @@ fn aims() {
     var aside: f64 = 0.0;
     var length: f64 = 0.0;
     for (var i = 0; i < 400; i = i + 1) {
-        if (i == 200) { ayatsuri_edit_key(&e, c, 4, 0.5, AYATSURI_SIZE, 1.5, 0.75, 1.25, 0.0, AYATSURI_HOLD); }
+        if (i == 200) { ayatsuri_edit_key_set(&e, c, 4, 0.5, AYATSURI_SIZE, 1.5, 0.75, 1.25, 0.0, AYATSURI_HOLD); }
         var at: f64 = f64_from(1 + below(19)) / 10.0;
         var id = 5 + below(2);
         var x: f64[3];

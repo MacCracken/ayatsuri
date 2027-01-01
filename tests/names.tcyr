@@ -1,0 +1,227 @@
+# names.tcyr — the names that bones have in their file: each case by hand, then 2,000 files at random against the rule
+# as the guide says it, and a memory that runs out at every place.
+
+include "src/lib.cyr"
+include "tests/tell.cyr"
+include "tests/loaded.cyr"
+
+const NODES = 40;
+var nodes: u8[3520];                                 # 40 nodes as soorat has them: 88 bytes each
+var held: i64[128];                                  # the number of each joint's node
+
+# Gives node `i` the `n` bytes at `name` as its name.
+fn called(i, name, n) {
+    store64(&nodes + 88 * i, name);
+    store64(&nodes + 88 * i + 8, n);
+    return 0;
+}
+
+# Gives node `i` a name.
+fn named(i, name: cstring) { return called(i, name, strlen(name)); }
+
+# The name of the bone that joint `j` of the file is.
+fn joint_name(r: *AyatsuriRig, j): cstring { return ayatsuri_bone_name(r, _ayatsuri_bone_of(r, j)); }
+
+# Makes a rig of `n` joints without movements; joint j is node j.
+fn rig_with(r: *AyatsuriRig, n): i64 {
+    var f: Loaded;
+    some_skeleton(&f, n, 1);
+    memset(&nodes, 0, 3520);
+    for (var j = 0; j < 128; j = j + 1) { held[j] = j; }
+    return ayatsuri_from_soorat(r, skeleton_of(&f), f.above, 0, 0);
+}
+
+# Twelve joints that have every kind of name that there is.
+fn by_hand() {
+    var r: AyatsuriRig;
+    var bad = rig_with(&r, 12);
+    test_group("names as a file has them");
+    assert(bad == 0 && streq(joint_name(&r, 3), "joint 3") == 1, "without its nodes a file says none");
+    named(0, "hips");
+    named(1, "spine");
+    called(2, "", 0);                                # empty: an address and 0
+    called(3, 0, 0);                                 # none
+    called(4, "two\0parts", 9);
+    called(5, "\xC3\x28", 2);                        # no UTF-8
+    named(6, "hand");
+    named(7, "hand");
+    named(8, "joint 3");
+    named(9, "joint 2");
+    named(10, "joint 2 (2)");
+    called(11, "\xE8\x85\x95 links, und weiter", 6);                     # only so many bytes of it are the name
+    assert_eq(ayatsuri_bone_names(&r, &nodes, NODES, &held), AYATSURI_ERR_NONE, "twelve joints, each on its node");
+    assert(streq(joint_name(&r, 0), "hips") == 1 && streq(joint_name(&r, 1), "spine") == 1, "two have theirs");
+    assert(streq(joint_name(&r, 4), "joint 4") == 1, "a zero byte within is no name,");
+    assert(streq(joint_name(&r, 5), "joint 5") == 1, "nor is what isn't UTF-8");
+    assert(streq(joint_name(&r, 6), "hand") == 1, "of two with one name the first has it,");
+    assert(streq(joint_name(&r, 7), "joint 7") == 1, "and the second none");
+    assert(streq(joint_name(&r, 8), "joint 3") == 1, "a file can call a bone as we would another,");
+    assert(streq(joint_name(&r, 3), "joint 3 (2)") == 1, "which then gives way,");
+    assert(streq(joint_name(&r, 2), "joint 2 (3)") == 1, "as far as it has to");
+    assert(streq(joint_name(&r, 11), "\xE8\x85\x95 li") == 1, "a name is as long as the file says");
+    var found = 0;
+    for (var j = 0; j < 12; j = j + 1) {
+        found = found + (ayatsuri_bone_find(&r, joint_name(&r, j)) == _ayatsuri_bone_of(&r, j));
+    }
+    assert_eq(found, 12, "and all of them are found");
+    return ayatsuri_drop(&r);
+}
+
+# The file goes, a game gives a name of its own, and the file's come a second time.
+fn copied() {
+    var r: AyatsuriRig;
+    var text: u8[8];
+    var bad = rig_with(&r, 2);
+    test_group("what they are to the file and to a game");
+    memcpy(&text, "head", 5);
+    called(5, &text, 4);
+    named(6, "neck");
+    held[0] = 6;
+    held[1] = 5;
+    bad = bad + ayatsuri_bone_names(&r, &nodes, NODES, &held);
+    memset(&text, 0, 8);
+    assert(bad == 0 && streq(joint_name(&r, 1), "head") == 1, "they are copied, so the file can go");
+    assert(streq(joint_name(&r, 0), "neck") == 1, "a joint can be any node");
+    bad = bad + ayatsuri_bone_rename(&r, _ayatsuri_bone_of(&r, 0), "head of the other");
+    memcpy(&text, "head", 5);
+    held[1] = 6;
+    held[0] = 5;
+    bad = bad + ayatsuri_bone_names(&r, &nodes, NODES, &held);
+    assert(bad == 0 && streq(joint_name(&r, 0), "head") == 1 && streq(joint_name(&r, 1), "neck") == 1,
+      "a second time they take the place of all that were there");
+    return ayatsuri_drop(&r);
+}
+
+# What is refused, and a memory that runs out.
+fn refused() {
+    var r: AyatsuriRig;
+    var bad = rig_with(&r, 3);
+    test_group("what is refused, and changes nothing");
+    named(0, "a");
+    named(1, "b");
+    named(2, "c");
+    bad = bad + ayatsuri_bone_names(&r, &nodes, NODES, &held);
+    named(0, "other");
+    assert_eq(ayatsuri_bone_names(&r, 0, NODES, &held), AYATSURI_ERR_RIG, "no nodes,");
+    assert_eq(ayatsuri_bone_names(&r, &nodes, 0, &held), AYATSURI_ERR_RIG, "none of them,");
+    assert_eq(ayatsuri_bone_names(&r, &nodes, NODES, 0), AYATSURI_ERR_RIG, "or nobody who says which joint is which");
+    assert_eq(ayatsuri_bone_names(&r, &nodes, 2, &held), AYATSURI_ERR_BONE, "a joint behind the last node,");
+    held[2] = -1;
+    assert_eq(ayatsuri_bone_names(&r, &nodes, NODES, &held), AYATSURI_ERR_BONE, "or before the first");
+    held[2] = 2;
+    assert(bad == 0 && streq(joint_name(&r, 0), "a") == 1 && ayatsuri_error(&r) == 0, "names and rig are as before");
+    var all = fl_live_count();
+    var at = 0;
+    var kept = 1;
+    fl_fail_after(0);
+    while (ayatsuri_bone_names(&r, &nodes, NODES, &held) == AYATSURI_ERR_MEMORY) {
+        fl_fail_after(-1);
+        kept = kept & streq(joint_name(&r, 0), "a") & streq(joint_name(&r, 2), "c") & (ayatsuri_error(&r) == 0);
+        kept = kept & (fl_live_count() == all);
+        at = at + 1;
+        fl_fail_after(at);
+    }
+    fl_fail_after(-1);
+    assert(at == 3 && kept == 1, "without memory as well, at each of the three places where it is asked for");
+    assert(streq(joint_name(&r, 0), "other") == 1 && fl_live_count() == all, "and with it all is well again");
+    ayatsuri_drop(&r);
+    ayatsuri_init(&r);
+    ayatsuri_bone(&r, "mine", 0, 0.0, 0.0, 0.0);
+    assert_eq(ayatsuri_bone_names(&r, &nodes, NODES, &held), AYATSURI_ERR_RIG, "a rig that was made here has its own");
+    assert(ayatsuri_error(&r) == 0 && streq(ayatsuri_bone_name(&r, 1), "mine") == 1, "and keeps them");
+    ayatsuri_bone(&r, "mine", 0, 0.0, 0.0, 0.0);
+    assert_eq(ayatsuri_bone_names(&r, &nodes, NODES, &held), AYATSURI_ERR_TWICE, "one with an error says that");
+    return ayatsuri_drop(&r);
+}
+
+# 1 when joint `j` has the name that the rule gives it. Each of the file's names is good here, so that one has it when
+# no joint before it does. Otherwise it is made up, and then every one that comes before it in the row "joint 7",
+# "joint 7 (2)", "joint 7 (3)" has to be another's from the file.
+fn by_rule(r: *AyatsuriRig, j, n): i64 {
+    var theirs = load64(&nodes + 88 * held[j]);
+    var first = theirs != 0;
+    for (var i = 0; i < j && first == 1; i = i + 1) {
+        var other = load64(&nodes + 88 * held[i]);
+        if (other != 0) { first = streq(other, theirs) == 0; }
+    }
+    if (first == 1) { return streq(joint_name(r, j), theirs); }
+    for (var k = 1; k < 200; k = k + 1) {
+        var made: u8[64];
+        memcpy(&made, "joint ", 6);
+        var at = 6 + fmt_int_buf(j, &made + 6);
+        if (k > 1) {
+            memcpy(&made + at, " (", 2);
+            at = at + 2;
+            at = at + fmt_int_buf(k, &made + at);
+            memcpy(&made + at, ")", 2);
+        }
+        if (streq(joint_name(r, j), &made) == 1) { return 1; }
+        var file_has = 0;
+        for (var i = 0; i < n; i = i + 1) {
+            var other = load64(&nodes + 88 * held[i]);
+            if (other != 0) { file_has = file_has | streq(other, &made); }
+        }
+        if (file_has == 0) { return 0; }
+    }
+    return 0;
+}
+
+# 2,000 files with names from a pool in which ours are as well.
+fn at_random() {
+    var bad = 0;
+    var off = 0;
+    var twice = 0;
+    var made = 0;
+    var gave_way = 0;
+    var pool: i64[16];
+    pool[0] = "a";
+    pool[1] = "b";
+    pool[2] = "left hand";
+    pool[3] = "joint 0";
+    pool[4] = "joint 1";
+    pool[5] = "joint 2";
+    pool[6] = "joint 1 (2)";
+    pool[7] = "joint 1 (3)";
+    pool[8] = "joint 2 (2)";
+    pool[9] = "joint 2 (4)";
+    pool[10] = "joint 3";
+    pool[11] = "joint 03";
+    pool[12] = "joint 3 (1)";
+    pool[13] = "joint";
+    pool[14] = "joint 4";
+    pool[15] = "joint 5 (2)";
+    for (var round = 0; round < 2000; round = round + 1) {
+        var r: AyatsuriRig;
+        var n = 1 + below(12);
+        bad = bad + rig_with(&r, n);
+        for (var i = 0; i < NODES; i = i + 1) { if (below(4) > 0) { named(i, pool[below(16)]); } }
+        for (var j = 0; j < n; j = j + 1) { held[j] = below(NODES); }
+        bad = bad + ayatsuri_bone_names(&r, &nodes, NODES, &held);
+        for (var j = 0; j < n; j = j + 1) {
+            off = off + (by_rule(&r, j, n) == 0);
+            made = made + (load64(&nodes + 88 * held[j]) == 0);
+            gave_way = gave_way + (strlen(joint_name(&r, j)) == 11 && load64(&nodes + 88 * held[j]) == 0);
+            for (var i = 0; i < j; i = i + 1) { twice = twice + streq(joint_name(&r, i), joint_name(&r, j)); }
+        }
+        ayatsuri_drop(&r);
+    }
+    test_group("2,000 files at random");
+    assert_eq(bad, 0, "all of them have names");
+    assert_eq(off, 0, "each bone has the one that the rule gives it");
+    assert_eq(twice, 0, "and no two have the same");
+    assert(made > 2000 && gave_way > 100, "many of them made up, and many gave way");
+    return 0;
+}
+
+# Runs the suite.
+fn main(): i64 {
+    alloc_init();
+    by_hand();
+    copied();
+    refused();
+    at_random();
+    return verdict();
+}
+
+var r = main();
+sys_exit_group(r);

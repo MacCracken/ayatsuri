@@ -14,11 +14,11 @@ output = "build/cape"
 stdlib = ["string", "fmt", "alloc", "io", "vec", "str", "syscalls", "math", "ganita", "freelist", "thread", "simd", "sakshi",
     "fnptr", "result", "tagged", "float_text", "bayan", "args", "assert"]
 
-# soorat with its loader of files and impetus, in the versions that kiran 2.0.0 has, and the first tawami whose bodies
-# move.
+# soorat with its loader of files, in the first version that tells the names of bones; impetus, in the version that kiran
+# 2.0.1 has; and the first tawami whose bodies move.
 [deps.soorat]
 git = "https://github.com/MacCracken/soorat.git"
-tag = "2.4.1"
+tag = "2.4.3"
 modules = ["dist/soorat-gltf.cyr"]
 
 [deps.impetus]

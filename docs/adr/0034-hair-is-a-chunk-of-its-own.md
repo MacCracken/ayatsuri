@@ -19,7 +19,7 @@ Loose hair has to get from the program or the window in which it is combed into 
 
 **The strands are in it, not the locks.** A game does no combing. The locks stay in the list or the program.
 
-**A preview goes the same way**: `ayatsuri_hair_grow` makes the block and reads it. So a window can't show other hair than a game gets.
+**A preview goes the same way**: `ayatsuri_hair_comb` makes the block and reads it. So a window can't show other hair than a game gets.
 
 The form is at the head of `src/tress.cyr`, and `tests/reference/hair.py` reads it by those words alone.
 

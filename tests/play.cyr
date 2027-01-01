@@ -67,7 +67,7 @@ fn main() {
     ayatsuri_init(&r);
     katachi_init(&m);
     var pelvis = ayatsuri_body(&r, AYATSURI_TWO_LEGS, 70.0, 0.9, &legs);
-    var chest = ayatsuri_find(&r, "spine 4");
+    var chest = ayatsuri_bone_find(&r, "spine 4");
     var left = arm(&r, chest, 1.0, "left upper arm", "left forearm", "left hand");
     var right = arm(&r, chest, -1.0, "right upper arm", "right forearm", "right hand");
     var walk: *AyatsuriClip = gait(&r, "walk", AYATSURI_WALK, &legs, pelvis, left, right, 20.0);

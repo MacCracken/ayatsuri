@@ -24,8 +24,7 @@ fn main(): i64 {
     assert(128 * sizeof(SrJoint) <= 32768 && walk != 0 && ayatsuri_bones(&r) > 8, "a figure that walks");
     #@ 3
     #@ 4
-    assert(ayatsuri_find(&r, "right arm") == ayatsuri_find(&r, "joint 8") - 1, "a bone with a name of its own");
-    ayatsuri_bone_rename(&r, ayatsuri_find(&r, "joint 8"), "head");
+    assert(ayatsuri_error(&r) == 0 && head != 0 && ayatsuri_bone_find(&r, "left hand") > head, "bones by their names");
     #@ 5
     assert_eq(ayatsuri_error(&r), 0, "a movement that is made beside those of the file");
     ayatsuri_pose(&p, &r);

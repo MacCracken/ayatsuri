@@ -7,8 +7,8 @@ A figure in one closed skin follows its [bones](bones-and-a-pose.md) by its shap
 ```cyrius
 var s: AyatsuriSkin;
 ayatsuri_skin(&s, &r, &m);                       # the rig and the mesh are finished; the mesh is at rest
-ayatsuri_end(&s, hand, 0.86, 1.40, 0.0);         # where the bones end on which no other hangs
-ayatsuri_end(&s, head, 0.0, 1.70, 0.0);
+ayatsuri_bone_end(&s, hand, 0.86, 1.40, 0.0);    # where the bones end on which no other hangs
+ayatsuri_bone_end(&s, head, 0.0, 1.70, 0.0);
 ayatsuri_bind_warm(&s, body);                    # the body follows them all,
 ayatsuri_bind_like(&s, belt, body);              # the belt goes where the body under it goes,
 ayatsuri_bind(&s, helmet, head);                 # and the helmet, which is hard, goes with the head alone
@@ -16,8 +16,8 @@ ayatsuri_bind(&s, helmet, head);                 # and the helmet, which is hard
 
 | Call | Does |
 |---|---|
-| `ayatsuri_end(s, bone, x, y, z)` | says where a bone ends. One on which others hang goes to each of them and needs no end. One at the end of a limb does, or the binding stops with `AYATSURI_ERR_END`, and `ayatsuri_skin_error_bone` tells which |
-| `ayatsuri_cold(s, bone)` | says that a bone gets nothing of the skin, such as one on the ground that carries the others |
+| `ayatsuri_bone_end(s, bone, x, y, z)` | says where a bone ends. One on which others hang goes to each of them and needs no end. One at the end of a limb does, or the binding stops with `AYATSURI_ERR_END`, and `ayatsuri_skin_error_bone` tells which |
+| `ayatsuri_bone_cold(s, bone)` | says that a bone gets nothing of the skin, such as one on the ground that carries the others |
 | `ayatsuri_bind_warm(s, part)` | the part follows all bones by its shape |
 | `ayatsuri_bind_like(s, part, body)` | the part follows what the surface of `body` follows where it is nearest |
 

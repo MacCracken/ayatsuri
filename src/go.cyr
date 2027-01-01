@@ -27,6 +27,11 @@
 # that it leads, and one that plays once ends at its beginning.
 #
 # Nothing here asks for memory once a play is made.
+#
+# **Several threads** may have plays and poses of one rig at the same time, each its own, as long as none changes the
+# rig or its movements. Whatever is asked of a rig then only reads it. One thing comes before that: a movement that a
+# program has made, and not a file, is got ready when it is first used. So let ayatsuri_go or ayatsuri_at have it once,
+# before there is a second thread, and again after a change.
 
 const AYATSURI_MOST_TOGETHER = 4;                    # movements in step
 const _AYATSURI_MOST_STEPS = 16;                     # marks that they share
@@ -428,7 +433,8 @@ fn _ayatsuri_spare(f: *AyatsuriPlay, i): *AyatsuriPose {
     return b.ptr + i * sizeof(AyatsuriPose);
 }
 
-# Frees what the play holds. The rig and its movements stay.
+# Frees what the play holds. The rig and its movements stay. They may also be gone already: this asks nothing of
+# them.
 fn ayatsuri_play_drop(f: *AyatsuriPlay): i64 {
     var b: *AyatsuriBuf = _ayatsuri_room(f);
     for (var i = 0; i < b.len; i = i + 1) { ayatsuri_pose_drop(_ayatsuri_spare(f, i)); }

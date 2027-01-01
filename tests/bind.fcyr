@@ -125,7 +125,7 @@ fn checked(s: *AyatsuriSkin, r: *AyatsuriRig, m: *KatachiMesh): i64 {
     var report: AyatsuriReport;
     if (ayatsuri_check(s, &report) != AYATSURI_ERR_NONE) { return 0; }
     var ok = (ayatsuri_problems(&report, AYATSURI_LOOSE_VERTEX) > 0) == (ayatsuri_loose(s, AYATSURI_ALL) > 0);
-    for (var i = 0; i < ayatsuri_problems(&report, AYATSURI_ALL); i = i + 1) {
+    for (var i = 1; i <= ayatsuri_problems(&report, AYATSURI_ALL); i = i + 1) {
         var p: *AyatsuriProblem = ayatsuri_problem(&report, i);
         if (p.kind < 1 || p.kind > AYATSURI_BENT_TOO_FAR || p.bone < 1 || p.bone > ayatsuri_bones(r)) { ok = 0; }
         if (p.part < 1 || p.vertex < 0 || p.vertex >= katachi_part_vertices(m, p.part) || p.many < 1) { ok = 0; }

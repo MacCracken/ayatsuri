@@ -1,5 +1,5 @@
 commit	8561fb9c3b54ff89aa636e1e08222d06ac99c346	impetus	https://github.com/MacCracken/impetus.git	2.1.1
-commit	53bd2b9317b2863aff9f84af7487e841f7d233ef	soorat	https://github.com/MacCracken/soorat.git	2.4.1
+commit	150fdf32394709b40af4c3b2964c64d3ae0ebf18	soorat	https://github.com/MacCracken/soorat.git	2.4.3
 commit	dc434f4e418736eac6a13dc94bad524a8b4ddb92	tawami	https://github.com/MacCracken/tawami.git	0.7.0
 fa27785c5bd852b58a8194d8270d66595668fb48ef31ed9e5bdca903f6e3e474  lib/alloc.cyr
 f952980af337ed029e5845c133be16e808c8f9c1bdd30314eda097ddc6044649  lib/alloc_agnos.cyr
@@ -32,7 +32,7 @@ e66e0d3c1886cfc2b56551f8a7530a7a88647e3d0bc787c56974420259d903af  lib/result.cyr
 55e87116852324fb2d01db9d3b557f6576225959b3762a8d19f1a6e20c108ca5  lib/sakshi.cyr
 c0664f69cd1f5b04c4b971e6a3f9ecb0e74ec1fd9be2849d1c1aae57c4095d11  lib/simd.cyr
 e544c6dbc67c9a23b2bb1848a7faaa4fc63c90154e3f10b9982f7431357da522  lib/slice.cyr
-8c2250c6ab9656cdedddaca5cb86ceda7980f38c985c298ddb0b0bd87fc06bec  lib/soorat-gltf.cyr
+0c28ec6c785d6662305eff131c274642733659c48ecb761b663522d896ebfcd4  lib/soorat-gltf.cyr
 7880134d88fee3b04f697dfda6adf239cf954cfd09bcec15bbe6bff9db71c51d  lib/str.cyr
 9a5f2dd92226a6cd311e8381e1e31cc969f07d2eb8a49dd23e82d00dcbde484b  lib/string.cyr
 9045b8afac33c04f3b6b104a0ae7c80cea1333235050462ddbdd83325f4ce62e  lib/sync.cyr

@@ -12,7 +12,7 @@ ayatsuri_edits(&e, &r, &s);                      # for a rig and its skin; 0 whe
 
 ayatsuri_edit_bone(&e, "forearm", upper, 0.28, 0.0, 0.0);
 ayatsuri_edit_bone_end(&e, hand, 0.7, 0.0, 0.0);
-ayatsuri_edit_warm(&e, skin);                    # the skin follows its bones by its shape
+ayatsuri_edit_bind_warm(&e, skin);               # the skin follows its bones by its shape
 
 ayatsuri_edit_back(&e);                          # it doesn't any more
 ayatsuri_edit_again(&e);                         # and does
@@ -29,8 +29,8 @@ The rig may be empty, or one that a program has made. The list goes on from ther
 |---|---|
 | Bones | `ayatsuri_edit_bone`, `_bone_to`, `_bone_rename`, `_bone_hang`, `_bone_remove`, `_bone_end`, `_bone_cold` |
 | Movements | `ayatsuri_edit_clip`, `_clip_rename`, `_clip_lasts`, `_clip_remove`, `_mark`, `_mark_remove`, `_lead` |
-| Keys | `ayatsuri_edit_key`, `_key_when`, `_key_ease`, `_key_remove` |
-| What the surface follows | `ayatsuri_edit_bind`, `_run`, `_vertex`, `_weights`, `_warm`, `_like` |
+| Keys | `ayatsuri_edit_key_set`, `_key_when`, `_key_ease`, `_key_remove` |
+| What the surface follows | `ayatsuri_edit_bind`, `_bind_run`, `_bind_vertex`, `_bind_weights`, `_bind_warm`, `_bind_like` |
 | Hair | `ayatsuri_edit_hair`, `_lock`, `_lock_to`, `_lock_remove`, `_hair_length`, `_hair_parting`, `_hair_waves` ([hair](hair.md)) |
 | Handles | `ayatsuri_edit_limb`, `_chain`, `_handle_remove` |
 | What the mouse does | `ayatsuri_edit_aim`, `_pull`, `_bend`, `_turn`, `_shift` |
@@ -80,7 +80,7 @@ ayatsuri_edit_bend(&e, "back", c, seconds, 1.0, 0.0, 0.0, 30.0, AYATSURI_SOFT); 
 ## Weights by hand
 
 ```cyrius
-ayatsuri_edit_weights(&e, part, bone, n, &vertices, &weights);       # one stroke of a brush
+ayatsuri_edit_bind_weights(&e, part, bone, n, &vertices, &weights);  # one stroke of a brush
 ```
 
 Each vertex follows the bone by the weight that is given, from 0 to 1. Its other bones share the rest as they shared it before, so that all of them sum to 1. A vertex follows four bones at most: for a fifth, the least of the four goes. When there is no other bone to take the rest, the bone keeps all of it.

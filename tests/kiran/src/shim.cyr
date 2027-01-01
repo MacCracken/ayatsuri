@@ -1,4 +1,4 @@
-# shim.cyr — draws a world whose figures move by kiran-movement with kiran 2.0.0, which doesn't ask that bundle yet.
+# shim.cyr — draws a world whose figures move by kiran-movement with kiran 2.0.1, which doesn't ask that bundle yet.
 # Between the two halves of a frame it does what src/stage.cyr would do by itself, if it asked kiran_movement_show
 # before it calls kiran_figure_pose. A renderer looks at the bones when the frame ends, so that is early enough.
 

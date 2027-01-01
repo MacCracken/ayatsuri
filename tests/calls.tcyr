@@ -22,6 +22,9 @@ fn names() {
     assert(streq(ayatsuri_problem_name(AYATSURI_THIN_JOINT), "thin_joint") == 1, "a thin joint,");
     assert(streq(ayatsuri_problem_name(AYATSURI_BENT_TOO_FAR), "bent_too_far") == 1, "one that is bent too far,");
     assert(streq(ayatsuri_problem_name(AYATSURI_REFUSED), "refused") == 1, "and a rig that can't be used");
+    assert(streq(ayatsuri_problem_name(AYATSURI_REFUSED + 1), "unknown") == 1, "what is no kind is none,");
+    assert(streq(ayatsuri_problem_name(AYATSURI_ALL), "unknown") == 1, "nor are all together");
+    assert(streq(ayatsuri_problem_text(AYATSURI_REFUSED + 1), "unknown problem") == 1, "and nothing is said about it");
     var same = 0;
     for (var i = 1; i <= AYATSURI_REFUSED; i = i + 1) {
         for (var k = 1; k < i; k = k + 1) { same = same + streq(ayatsuri_problem_text(i), ayatsuri_problem_text(k)); }
@@ -72,7 +75,7 @@ fn faces() {
     assert(hair == 1 && ayatsuri_hair_find(&s, "crown") == 2, "hair is found by its name");
     assert(streq(ayatsuri_hair_name(&s, 2), "crown") == 1, "which it says");
     assert(ayatsuri_hair_find(&s, "beard") == 0 && ayatsuri_hair_name(&s, 3) == 0, "and none that there isn't");
-    assert_eq(ayatsuri_hair_grow(&h, &s), 0, "both can be combed");
+    assert_eq(ayatsuri_hair_comb(&h, &s), 0, "both can be combed");
     ayatsuri_pose(&p, &r);
     ayatsuri_turn(&p, 1, AYATSURI_Y, 40.0);
     var t: *AyatsuriTress = ayatsuri_hair_at(&h, 2);
@@ -102,12 +105,13 @@ fn alike() {
         ayatsuri_bind_weight(&q, 1, v, 2, f64_from(v) / 8.0);
     }
     ayatsuri_edits(&e, &r, &s);
-    assert_eq(ayatsuri_edit_like(&e, 2, 1) + ayatsuri_edits_error(&e), 0, "a tube that goes with a box, by a list");
+    var alike = ayatsuri_edit_bind_like(&e, 2, 1) + ayatsuri_edits_error(&e);
+    assert_eq(alike, 0, "a tube that goes with a box, by a list");
     ayatsuri_bind_like(&q, 2, 1);
     var a: *AyatsuriBuf = _ayatsuri_holds(&s);
     var b: *AyatsuriBuf = _ayatsuri_holds(&q);
     assert_eq(memeq(a.ptr, b.ptr, a.len * sizeof(AyatsuriHold)), 1, "and by the call");
-    assert_eq(ayatsuri_edit_like(&e, 2, 2), AYATSURI_ERR_PART, "but not with itself");
+    assert_eq(ayatsuri_edit_bind_like(&e, 2, 2), AYATSURI_ERR_PART, "but not with itself");
     assert_eq(ayatsuri_edits_error(&e), AYATSURI_ERR_PART, "which the list says");
     ayatsuri_edits_drop(&e);
 

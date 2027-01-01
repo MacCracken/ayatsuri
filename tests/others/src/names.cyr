@@ -1,0 +1,85 @@
+# names.cyr — the bones of files have the names that the files give them: soorat loads each, and its records of nodes
+# are laid out as src/from.cyr has written it down. The names are also said, for a second reader of the files, in the
+# gate. The last file is the person, whom it loads once more with three names spoiled.
+#
+#     names horse.glb person.glb
+
+include "build/ayatsuri.cyr"
+include "build/tell.cyr"
+include "src/figure.cyr"
+
+# soorat's node of joint `j`.
+fn node_of(m: *SrGltfModel, j): *SrGltfNode {
+    return m.nodes + load64(load64(m.joint_nodes) + 8 * j) * sizeof(SrGltfNode);
+}
+
+# The name of the bone that joint `j` is.
+fn name_of(r: *AyatsuriRig, j): cstring { return ayatsuri_bone_name(r, _ayatsuri_bone_of(r, j)); }
+
+# Loads the file's bytes, and makes a rig of it whose bones have their names: how often that went wrong.
+fn load(r: *AyatsuriRig, m: *SrGltfModel, bytes, len): i64 {
+    if (sr_load_gltf_model(bytes, len, default_alloc(), m) != 0) { return 1; }
+    if (ayatsuri_from_soorat(r, m.skeletons, load64(m.above), m.clips, m.clip_count) != 0) { return 1; }
+    return ayatsuri_bone_names(r, m.nodes, m.node_count, load64(m.joint_nodes)) != 0;
+}
+
+# The place of `"name":"` in front of `name` in the file's words, or -1.
+fn words_at(bytes, len, name: cstring): i64 {
+    var n = strlen(name);
+    for (var i = 20; i + n + 9 < len; i = i + 1) {
+        if (memeq(bytes + i, "\"name\":\"", 8) == 0) { continue; }
+        if (memeq(bytes + i + 8, name, n) == 1 && load8(bytes + i + 8 + n) == 34) { return i; }
+    }
+    return -1;
+}
+
+# Writes the text over the file's words where the bone called `name` is named, from the place `by` of `"name":"..."` on:
+# 1 when there is no such bone.
+fn spoil(bytes, len, name: cstring, by, text: cstring): i64 {
+    var at = words_at(bytes, len, name);
+    if (at < 0) { return 1; }
+    memcpy(bytes + at + by, text, strlen(text));
+    return 0;
+}
+
+# Runs it.
+fn main(): i64 {
+    alloc_init();
+    args_init();
+    test_group("the names of bones, by soorat");
+    assert(sizeof(SrGltfNode) == _AYATSURI_NODE && offsetof(SrGltfNode, name) == _AYATSURI_NODE_NAME
+      && offsetof(SrGltfNode, name_len) == _AYATSURI_NODE_LEN, "its record is laid out as it is written down");
+    var bytes = 0;
+    var len = 0;
+    for (var i = 1; i < argc(); i = i + 1) {
+        bytes = file_read_whole_max(argv(i), 268435456, &len);
+        if (bytes <= 0) { return wrong("a file can't be read"); }
+        var m: *SrGltfModel = _sr_model(alloc(sizeof(SrGltfModel)));
+        var r: AyatsuriRig;
+        assert_eq(load(&r, m, bytes, len), 0, argv(i));
+        var same = 0;
+        for (var j = 0; j < ayatsuri_bones(&r); j = j + 1) {
+            var node: *SrGltfNode = node_of(m, j);
+            same = same + (strlen(name_of(&r, j)) == node.name_len && streq(name_of(&r, j), node.name) == 1);
+            print("name: ", 6);
+            println(name_of(&r, j));
+        }
+        assert(same == ayatsuri_bones(&r) && same > 1, "each bone is called as in the file");
+        ayatsuri_drop(&r);
+    }
+    var bad = spoil(bytes, len, "spine 1", 1, "nome");                   # has no name any more
+    bad = bad + spoil(bytes, len, "spine 3", 8, "spine 2") + spoil(bytes, len, "spine 4", 8, "joint 1");
+    var m: *SrGltfModel = _sr_model(alloc(sizeof(SrGltfModel)));
+    var r: AyatsuriRig;
+    bad = bad + load(&r, m, bytes, len);
+    assert_eq(bad, 0, "the person with three names spoiled");
+    assert(streq(name_of(&r, 3), "joint 3") == 1, "the second of a name has none");
+    assert(streq(name_of(&r, 4), "joint 1") == 1, "one is called as we would call the first,");
+    assert(streq(name_of(&r, 1), "joint 1 (2)") == 1, "which has lost its own, and gives way");
+    assert(streq(name_of(&r, 2), "spine 2") == 1 && streq(name_of(&r, 5), "spine 5") == 1, "the others keep theirs");
+    ayatsuri_drop(&r);
+    return assert_summary() > 0;
+}
+
+var r = main();
+sys_exit_group(r);

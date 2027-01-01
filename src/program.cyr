@@ -90,7 +90,7 @@ fn _ayatsuri_code_let(w: *AyatsuriProgram, which, name: cstring): i64 {
     if (which == _AYATSURI_SAYS_C) { _ayatsuri_code(w, " = ayatsuri_clip_find(r, "); }
     elif (which == _AYATSURI_SAYS_PART) { _ayatsuri_code(w, " = katachi_part_find(s.mesh, "); }
     elif (which == _AYATSURI_SAYS_HAIR) { _ayatsuri_code(w, " = ayatsuri_hair_find(s, "); }
-    else { _ayatsuri_code(w, " = ayatsuri_find(r, "); }
+    else { _ayatsuri_code(w, " = ayatsuri_bone_find(r, "); }
     _ayatsuri_code_text(w, name);
     return _ayatsuri_code(w, ");\n");
 }
@@ -131,12 +131,12 @@ fn _ayatsuri_code_bone(w: *AyatsuriProgram, t: *AyatsuriStep): i64 {
         if (other != 0) { _ayatsuri_code(w, ", to, "); } else { _ayatsuri_code(w, ", 0, "); }
     } else { _ayatsuri_code_let(w, _AYATSURI_SAYS_ID, t.texts[_AYATSURI_BONE_]); }
     if (t.kind == AYATSURI_STEP_BONE_TO) { _ayatsuri_code(w, "    ayatsuri_bone_to(r, id, "); }
-    if (t.kind == AYATSURI_STEP_END) { _ayatsuri_code(w, "    ayatsuri_end(s, id, "); }
+    if (t.kind == AYATSURI_STEP_END) { _ayatsuri_code(w, "    ayatsuri_bone_end(s, id, "); }
     if (t.kind == AYATSURI_STEP_BONE || t.kind == AYATSURI_STEP_BONE_TO || t.kind == AYATSURI_STEP_END) {
         _ayatsuri_code_numbers(w, x, 2);
         return _ayatsuri_code_number(w, x[2], ");\n");
     }
-    if (t.kind == AYATSURI_STEP_COLD) { return _ayatsuri_code(w, "    ayatsuri_cold(s, id);\n"); }
+    if (t.kind == AYATSURI_STEP_COLD) { return _ayatsuri_code(w, "    ayatsuri_bone_cold(s, id);\n"); }
     if (t.kind == AYATSURI_STEP_BONE_NAME) {
         _ayatsuri_code(w, "    ayatsuri_bone_rename(r, id, ");
         _ayatsuri_code_text(w, t.texts[_AYATSURI_NAME_]);
@@ -264,7 +264,7 @@ fn _ayatsuri_code_bind(w: *AyatsuriProgram, t: *AyatsuriStep): i64 {
     }
     for (var i = 0; i < t.many; i = i + 1) {
         _ayatsuri_code_element(w, "ids", i);
-        _ayatsuri_code(w, "ayatsuri_find(r, ");
+        _ayatsuri_code(w, "ayatsuri_bone_find(r, ");
         _ayatsuri_code_text(w, t.texts[_AYATSURI_MORE_ + i]);
         _ayatsuri_code(w, ");\n");
         _ayatsuri_code_element(w, "shares", i);

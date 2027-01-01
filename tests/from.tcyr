@@ -465,9 +465,10 @@ fn says() {
     test_group("what a file says");
     four(&f);
     assert_eq(rig_of(&r, &f), AYATSURI_ERR_NONE, "a skeleton whose children come before their parents");
-    assert_eq(ayatsuri_find(&r, "joint 3"), 1, "its root is the first bone,");
+    assert_eq(ayatsuri_bone_find(&r, "joint 3"), 1, "its root is the first bone,");
     assert(streq(ayatsuri_bone_name(&r, 4), "joint 2") == 1, "and each bone is named by its joint");
-    assert_eq(ayatsuri_bone_parent(&r, 4), ayatsuri_find(&r, "joint 0"), "and hangs on the one that it hangs on there");
+    var on = ayatsuri_bone_find(&r, "joint 0");
+    assert_eq(ayatsuri_bone_parent(&r, 4), on, "and hangs on the one that it hangs on there");
     assert(ayatsuri_clips(&r) == 3 && ayatsuri_clip_find(&r, "walk") == ayatsuri_clip_at(&r, 1),
       "of two movements with one name the first is found, and both are there");
     assert(ayatsuri_clip_length(ayatsuri_clip_at(&r, 2)) == 0.5, "each with its length");
@@ -479,7 +480,7 @@ fn says() {
       && ayatsuri_show(&play, &p) == 0, "and can be played");
     ayatsuri_play_drop(&play);
     assert_eq(ayatsuri_bone_rename(&r, 1, "hips"), AYATSURI_ERR_NONE, "a game gives the bones names");
-    assert_eq(ayatsuri_find(&r, "hips"), 1, "by which they are found");
+    assert_eq(ayatsuri_bone_find(&r, "hips"), 1, "by which they are found");
     assert(ayatsuri_clip_for_soorat(ayatsuri_clip_at(&r, 1)) != 0, "soorat's record of a movement is there");
 
     test_group("what it can't be told");
