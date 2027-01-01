@@ -177,8 +177,9 @@ struct AyatsuriComb {
     locks: AyatsuriBuf;
 }
 
-# The most places that a lock is drawn through.
+# The most places that a lock is drawn through, and the most locks of a head: each strand looks at all of them.
 const AYATSURI_MOST_POINTS = 1024;
+const AYATSURI_MOST_LOCKS = 1024;
 
 fn _ayatsuri_combs(s: *AyatsuriSkin): *AyatsuriBuf { var p = s; return p + offsetof(AyatsuriSkin, combs); }
 fn _ayatsuri_comb_faces(c: *AyatsuriComb): *AyatsuriBuf { var p = c; return p + offsetof(AyatsuriComb, faces); }
@@ -422,6 +423,7 @@ fn ayatsuri_lock(s: *AyatsuriSkin, hair, face, u: f64, v: f64, points: *f64, n):
         if (_ayatsuri_spot_of(s, c.part, face, &root, &spot) > _AYATSURI_BESIDE) { bad = AYATSURI_ERR_FACE; }
     }
     if (bad == AYATSURI_ERR_NONE) { bad = _ayatsuri_points_ok(&root, points, n); }
+    if (bad == AYATSURI_ERR_NONE && ayatsuri_hair_locks(s, hair) >= AYATSURI_MOST_LOCKS) { bad = AYATSURI_ERR_LOCKS; }
     if (bad == AYATSURI_ERR_NONE) {
         var to = 0;
         if (_ayatsuri_points_copy(_ayatsuri_lock_points(&l), points, n) == 1) {

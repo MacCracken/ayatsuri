@@ -64,6 +64,7 @@ enum AyatsuriErrorCode {
     AYATSURI_ERR_STRANDS = 47;       # hair of no strands or more than 4096, or of other than 2 to 128 links
     AYATSURI_ERR_BALD = 48;          # hair with neither a lock nor a length: nobody says what it is like
     AYATSURI_ERR_BLOCK = 49;         # a file whose hair can't be read
+    AYATSURI_ERR_LOCKS = 50;         # more locks than hair may have
 }
 
 # The text for a code, in lower case and without a full stop.
@@ -121,6 +122,7 @@ fn ayatsuri_error_text(code): cstring {
     if (code == AYATSURI_ERR_STRANDS) { return "hair has 1 to 4096 strands, of 2 to 128 links each"; }
     if (code == AYATSURI_ERR_BALD) { return "this hair has neither a lock nor a length"; }
     if (code == AYATSURI_ERR_BLOCK) { return "the hair in this file can't be read"; }
+    if (code == AYATSURI_ERR_LOCKS) { return "a head of hair has 1024 locks at most"; }
     return "unknown error";
 }
 

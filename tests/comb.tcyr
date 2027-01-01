@@ -234,6 +234,78 @@ fn drawn() {
     return 0;
 }
 
+# Forty short locks that stand in any direction on the sheet, and strands that follow the sixteen nearest: by a second
+# calculation that sorts them, and with no jump from one strand to another that grows beside it.
+fn many_locks() {
+    var c: Scalp;
+    var at: f64[2];
+    var way: f64[120];
+    var from: f64[80];
+    test_group("of forty locks the sixteen nearest");
+    scalp(&c, 0, 1500, 4);
+    for (var i = 0; i < 40; i = i + 1) {
+        var x: f64 = within(0.35);
+        var z: f64 = within(0.35);
+        var d: f64[3];
+        var end: f64[3];
+        put(&d, within(0.5), 0.8 + within(0.1), within(0.5));
+        var long: f64 = (0.03 + f64_from(i) / 2000.0) / f64_sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+        for (var k = 0; k < 3; k = k + 1) { way[3 * i + k] = d[k] * long; }
+        from[2 * i] = x;
+        from[2 * i + 1] = z;
+        put(&end, x + way[3 * i], way[3 * i + 1], z + way[3 * i + 2]);
+        ayatsuri_lock(skin_of(&c), c.hair, face_at(x, z, &at), at[0], at[1], &end, 1);
+    }
+    var t: *AyatsuriTress = grown(&c);
+    var off: f64 = 0.0;
+    var jump: f64 = 0.0;
+    for (var s = 0; s < t.strands; s = s + 1) {
+        var x: *f64 = place_of(t, s, 0);
+        var far: f64[40];
+        for (var i = 0; i < 40; i = i + 1) {
+            var a: f64 = x[0] - from[2 * i];
+            var b: f64 = x[2] - from[2 * i + 1];
+            far[i] = (a * a + b * b) * (a * a + b * b);
+        }
+        # The seventeenth is the one that is farther away than just sixteen others.
+        var last: f64 = 0.0;
+        for (var i = 0; i < 40; i = i + 1) {
+            var nearer = 0;
+            for (var k = 0; k < 40; k = k + 1) { nearer = nearer + (far[k] < far[i]); }
+            if (nearer == 16) { last = 1.0 / far[i]; }
+        }
+        var sum: f64[3];
+        var all: f64 = 0.0;
+        var long: f64 = 0.0;
+        memset(&sum, 0, 24);
+        for (var i = 0; i < 40; i = i + 1) {
+            var share: f64 = 1.0 / far[i] - last;
+            var d: *f64 = _ayatsuri_f64s(&way + 24 * i);
+            if (!(share > 0.0)) { continue; }
+            var one: f64 = f64_sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+            for (var k = 0; k < 3; k = k + 1) { sum[k] = sum[k] + share * d[k] / one; }
+            all = all + share;
+            long = long + share * one;
+        }
+        long = long / all / f64_sqrt(sum[0] * sum[0] + sum[1] * sum[1] + sum[2] * sum[2]);
+        var end: *f64 = place_of(t, s, 4);
+        for (var k = 0; k < 3; k = k + 1) { off = worse(off, end[k] - x[k] - long * sum[k]); }
+        for (var o = 0; o < s; o = o + 1) {          # how much two strands differ, for each metre between them
+            var y: *f64 = place_of(t, o, 0);
+            var q: *f64 = place_of(t, o, 4);
+            var apart: f64 = f64_sqrt(_ayatsuri_apart2(x, y));
+            if (apart > 0.03) { continue; }
+            for (var k = 0; k < 3; k = k + 1) { jump = worse(jump, (end[k] - x[k] - q[k] + y[k]) / apart); }
+        }
+    }
+    told("1,500 strands end beside where the sixteen say by, in metres", off);
+    told("two that grow side by side differ, for each metre between them, by at most", jump);
+    assert(off < 0.0000002, "as it is calculated a second time");
+    assert(jump < 6.0, "and smoothly from strand to strand");
+    bare(&c);
+    return 0;
+}
+
 # Waves, and a length.
 fn waves() {
     var c: Scalp;
@@ -461,6 +533,11 @@ fn refused() {
     assert(got[13] == AYATSURI_ERR_SIZE && got[15] == AYATSURI_ERR_SIZE, "a length below 0, and waves without one");
     assert_eq(got[14], AYATSURI_ERR_LINE, "a parting from one place to the same");
     assert(ayatsuri_skin_hairs(s) == 1 && ayatsuri_hair_locks(s, 1) == 0, "and nothing of it is there");
+    for (var i = 0; i < AYATSURI_MOST_LOCKS; i = i + 1) { ayatsuri_lock(s, 1, i % 400, 0.5, 0.5, &points, 1); }
+    assert_eq(ayatsuri_lock(s, 1, 0, 0.5, 0.5, &points, 1), 0, "a lock more than may be");
+    assert(s.error == AYATSURI_ERR_LOCKS && ayatsuri_hair_locks(s, 1) == 1024, "is refused, and the 1024 stay");
+    s.error = 0;
+    while (ayatsuri_hair_locks(s, 1) > 0) { ayatsuri_lock_remove(s, 1, 1); }
     var h: AyatsuriHair;
     assert_eq(ayatsuri_hair_grow(&h, s), AYATSURI_ERR_BALD, "nobody has said what this hair is like");
     assert_eq(ayatsuri_skin_error(s), 0, "for a window that is no error");
@@ -477,6 +554,7 @@ fn main() {
     begin();
     grows();
     drawn();
+    many_locks();
     waves();
     kept();
     repeated();

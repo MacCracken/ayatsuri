@@ -15,7 +15,7 @@ Three hundred strands can't be drawn by hand. What a hand can say is where hair 
 
 **Spread evenly, and the first of them as well.** Places by area, of which the strands get those that are farthest from all before them.
 
-**Link by link after the nearest locks**, by the fourth power of how near they grow. A lock turns with the skin from where it grows to where the strand does, and that fades within one and a half times the radius that the skin has there.
+**Link by link after the nearest locks**, sixteen of them, by the fourth power of how near they grow. Each counts by as much as it is more than the seventeenth, as with bones ([ADR 0017](0017-less-the-fifth-and-the-rest-by-squares.md)), so nothing jumps where another takes its place (since 0.8.0). A lock turns with the skin from where it grows to where the strand does, and that fades within one and a half times the radius that the skin has there.
 
 **As far off the skin as the locks.** Blending and turning alone put strands into the figure: up to 6.4 cm deep, on the sample head with 16 locks that don't touch it. A strand now is led around the part on which it grows, at the distance that the locks around it have after as many metres.
 

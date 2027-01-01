@@ -2,6 +2,19 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+Hardening: what is there is made sound. No name and no call has changed.
+
+### Changed
+- **A strand of hair follows its sixteen nearest locks**, not all of them. Hair with up to sixteen locks is the same, to the last bit. With more, strands move a little: a lock that is far away no longer pulls at all. The most hair that a list can ask for is combed in 3 s, which took minutes.
+- A head of hair has 1,024 locks at most (`AYATSURI_ERR_LOCKS`).
+
+### Fixed
+- A hair block that claims more heads than it can hold no longer takes memory for them: 1.3 GB for a file of 60 MB.
+- A list that names a face of hair again and again no longer takes memory for each time.
+- Keys of a movement are found by halving. 100,000 keys in one row took time by the square of their number.
+
 ## [0.7.0] - 2026-12-31
 
 Hair on a figure.

@@ -65,6 +65,7 @@ enum AyatsuriErrorCode {
     AYATSURI_ERR_STRANDS = 47;       # hair of no strands or more than 4096, or of other than 2 to 128 links
     AYATSURI_ERR_BALD = 48;          # hair with neither a lock nor a length: nobody says what it is like
     AYATSURI_ERR_BLOCK = 49;         # a file whose hair can't be read
+    AYATSURI_ERR_LOCKS = 50;         # more locks than hair may have
 }
 
 # The text for a code, in lower case and without a full stop.
@@ -122,6 +123,7 @@ fn ayatsuri_error_text(code): cstring {
     if (code == AYATSURI_ERR_STRANDS) { return "hair has 1 to 4096 strands, of 2 to 128 links each"; }
     if (code == AYATSURI_ERR_BALD) { return "this hair has neither a lock nor a length"; }
     if (code == AYATSURI_ERR_BLOCK) { return "the hair in this file can't be read"; }
+    if (code == AYATSURI_ERR_LOCKS) { return "a head of hair has 1024 locks at most"; }
     return "unknown error";
 }
 
@@ -7077,8 +7079,9 @@ struct AyatsuriComb {
     locks: AyatsuriBuf;
 }
 
-# The most places that a lock is drawn through.
+# The most places that a lock is drawn through, and the most locks of a head: each strand looks at all of them.
 const AYATSURI_MOST_POINTS = 1024;
+const AYATSURI_MOST_LOCKS = 1024;
 
 fn _ayatsuri_combs(s: *AyatsuriSkin): *AyatsuriBuf { var p = s; return p + offsetof(AyatsuriSkin, combs); }
 fn _ayatsuri_comb_faces(c: *AyatsuriComb): *AyatsuriBuf { var p = c; return p + offsetof(AyatsuriComb, faces); }
@@ -7322,6 +7325,7 @@ fn ayatsuri_lock(s: *AyatsuriSkin, hair, face, u: f64, v: f64, points: *f64, n):
         if (_ayatsuri_spot_of(s, c.part, face, &root, &spot) > _AYATSURI_BESIDE) { bad = AYATSURI_ERR_FACE; }
     }
     if (bad == AYATSURI_ERR_NONE) { bad = _ayatsuri_points_ok(&root, points, n); }
+    if (bad == AYATSURI_ERR_NONE && ayatsuri_hair_locks(s, hair) >= AYATSURI_MOST_LOCKS) { bad = AYATSURI_ERR_LOCKS; }
     if (bad == AYATSURI_ERR_NONE) {
         var to = 0;
         if (_ayatsuri_points_copy(_ayatsuri_lock_points(&l), points, n) == 1) {
@@ -7457,10 +7461,11 @@ fn ayatsuri_hair_waves(s: *AyatsuriSkin, hair, wide: f64, long: f64): i64 {
 #   where they are close (C. Yuksel, S. Schaefer, J. Keyser, "Parameterization and applications of Catmull-Rom curves",
 #   2011). It is cut into links that are equally long. Link by link, a strand goes the way of the locks around it,
 #   weighted by the fourth power of how near they are (D. Shepard, "A two-dimensional interpolation function for
-#   irregularly-spaced data", 1968). At a lock it is the lock. Each lock is turned as the skin is turned from where it
-#   grows to where the strand does. That fades on the way: after one and a half times the radius that the skin has
-#   there, nothing is left of it. So short hair stands on a round head everywhere as it does at the lock, and long hair
-#   falls the same way everywhere.
+#   irregularly-spaced data", 1968). At a lock it is the lock. The sixteen nearest count, each by as much as it is more
+#   than the seventeenth: so one fades out before another comes in its place. Each lock is turned as the skin is turned
+#   from where it grows to where the strand does. That fades on the way: after one and a half times the radius that the
+#   skin has there, nothing is left of it. So short hair stands on a round head everywhere as it does at the lock, and
+#   long hair falls the same way everywhere.
 # - **How far off the skin.** A strand stays as far away from it as the locks around it are after as many metres, or
 #   farther. So locks that follow the skull and lie on the shoulders keep all of the hair out of both. Only the part on
 #   which the hair grows counts, and not more than a quarter of the way from the root.
@@ -7478,8 +7483,8 @@ struct AyatsuriPatch { face; corner: i64[3]; until: f64; }
 struct AyatsuriSeed { patch; u: f64; v: f64; at: f64[3]; far: f64; }
 
 # A lock ready to be followed: where it grows, which way the skin looks there, how long it is, the directions of its
-# links, 3 f64 each, and how far off the skin it is behind each of them.
-struct AyatsuriGuide { at: f64[3]; out: f64[3]; length: f64; ways; off; }
+# links, 3 f64 each, how far off the skin it is behind each of them, and on which side of the parting it grows.
+struct AyatsuriGuide { at: f64[3]; out: f64[3]; length: f64; ways; off; side; }
 
 # A box around some triangles of the part. many: how many, from number `from` on, or 0 when it has two boxes within: the
 # one behind it, and number `other`.
@@ -7957,6 +7962,7 @@ fn _ayatsuri_guide(w: *AyatsuriCombing, i): i64 {
         memcpy(p + 3 * n, from + 3 * k, 24);
     }
     if (n < 2) { return 0; }
+    g.side = _ayatsuri_comb_sided(w, q + offsetof(AyatsuriGuide, at));
     for (var k = 0; k < 3; k = k + 1) {
         p[k] = 2.0 * p[3 + k] - p[6 + k];
         p[3 * n + 3 + k] = 2.0 * p[3 * n + k] - p[3 * n - 3 + k];
@@ -7984,14 +7990,20 @@ fn _ayatsuri_comb_side(a: *f64, b: *f64, p: *f64, up: *f64): i64 {
     return x[0] * up[0] + x[1] * up[1] + x[2] * up[2] >= 0.0;
 }
 
-# Whether the parting lies between the places p and q.
-fn _ayatsuri_comb_parts(w: *AyatsuriCombing, p: *f64, q: *f64): i64 {
+# On which side of the parting the place p is: 1 or 0, and 0 without one.
+fn _ayatsuri_comb_sided(w: *AyatsuriCombing, p: *f64): i64 {
     var c: *AyatsuriComb = w.comb;
+    var it = w;
+    if (c.parted == 0) { return 0; }
     var a: *f64 = _ayatsuri_comb_parting(c);
+    return _ayatsuri_comb_side(a, a + 3, p, it + offsetof(AyatsuriCombing, up));
+}
+
+# Whether the way from p to q crosses the parting, which they lie on both sides of.
+fn _ayatsuri_comb_parts(w: *AyatsuriCombing, p: *f64, q: *f64): i64 {
+    var a: *f64 = _ayatsuri_comb_parting(w.comb);
     var it = w;
     var up: *f64 = _ayatsuri_f64s(it + offsetof(AyatsuriCombing, up));
-    if (c.parted == 0) { return 0; }
-    if (_ayatsuri_comb_side(a, a + 3, p, up) == _ayatsuri_comb_side(a, a + 3, q, up)) { return 0; }
     return _ayatsuri_comb_side(p, q, a, up) != _ayatsuri_comb_side(p, q, a + 3, up);
 }
 
@@ -8007,50 +8019,76 @@ fn _ayatsuri_link_at(c: *AyatsuriComb, g: *AyatsuriGuide, step: f64, j): (i64, f
     return (i, rest);
 }
 
-# What strands take from the locks. n: how many there are. share: how much of each, 0 for those across the parting. all:
-# the sum of that.
+# What strands take from the locks. n: how many there are. share: how much of each, 0 for those that are too far away or
+# across the parting. all: the sum of that.
 struct AyatsuriShares { n; all: f64; share; }
+
+# How many locks a strand follows.
+const _AYATSURI_FOLLOWED = 16;
+
+# Takes from the n shares what the seventeenth largest of them is, so that sixteen are left.
+fn _ayatsuri_share_few(share: *f64, n): i64 {
+    var most: f64[17];                               # the largest, the largest first
+    if (n <= _AYATSURI_FOLLOWED) { return 0; }
+    memset(&most, 0, 136);
+    for (var i = 0; i < n; i = i + 1) {
+        if (!(share[i] > most[_AYATSURI_FOLLOWED])) { continue; }
+        var k = _AYATSURI_FOLLOWED;
+        while (k > 0 && share[i] > most[k - 1]) {
+            most[k] = most[k - 1];
+            k = k - 1;
+        }
+        most[k] = share[i];
+    }
+    for (var i = 0; i < n; i = i + 1) { share[i] = f64_max(share[i] - most[_AYATSURI_FOLLOWED], 0.0); }
+    # Where more than sixteen are equally near, all of these are gone. Then the nearest one, which is the first, stays.
+    if (most[0] == most[_AYATSURI_FOLLOWED]) { return 1; }
+    return 0;
+}
+
+# Works out how much the strand that grows at `at` takes of each lock, and how long it is by them.
+fn _ayatsuri_share(w: *AyatsuriCombing, at: *f64, of: *AyatsuriShares): f64 {
+    var c: *AyatsuriComb = w.comb;
+    var share: *f64 = _ayatsuri_f64s(of.share);      # first how far each is, squared, and below 0 when it is left out
+    var mine = _ayatsuri_comb_sided(w, at);
+    var near = -1;
+    var least: f64 = 0.0;
+    for (var turn = 0; turn < 2 && near < 0; turn = turn + 1) {          # those across the parting only when it is all
+        for (var i = 0; i < of.n; i = i + 1) {
+            var g: *AyatsuriGuide = _ayatsuri_guide_at(w, i);
+            var p = g;
+            share[i] = -1.0;
+            if (turn == 0 && g.side != mine) { if (_ayatsuri_comb_parts(w, at, p) == 1) { continue; } }
+            share[i] = _ayatsuri_apart2(at, p);
+            if (near < 0 || share[i] < least) {
+                near = i;
+                least = share[i];
+            }
+        }
+    }
+    of.all = 0.0;
+    if (of.n == 0) { return 0.0; }
+    for (var i = 0; i < of.n; i = i + 1) {
+        if (i == near) { share[i] = 1.0; }
+        elif (least == 0.0 || share[i] < 0.0) { share[i] = 0.0; }
+        else {
+            share[i] = least / share[i];
+            share[i] = share[i] * share[i];
+        }
+    }
+    if (_ayatsuri_share_few(share, of.n) == 1) { share[near] = 1.0; }
+    var long: f64 = 0.0;
+    for (var i = 0; i < of.n; i = i + 1) {
+        var g: *AyatsuriGuide = _ayatsuri_guide_at(w, i);
+        of.all = of.all + share[i];
+        long = long + share[i] * g.length;
+    }
+    return long / of.all;
+}
 
 # A strand on its way from the root: how long its links are, which way each goes, and how far off the skin it has to be
 # behind each of them.
 struct AyatsuriWays { step: f64; ways: f64[384]; off: f64[128]; }
-
-# Works out how much the strand that grows at `at` takes of each lock, and how long it is by them.
-fn _ayatsuri_share(w: *AyatsuriCombing, at: *f64, of: *AyatsuriShares): f64 {
-    var share: *f64 = _ayatsuri_f64s(of.share);
-    var apart = 1;                                   # those across the parting are left out: unless it is all
-    var near = -1;
-    var least: f64 = 0.0;
-    for (var turn = 0; turn < 2 && near < 0; turn = turn + 1) {
-        apart = turn == 0;
-        for (var i = 0; i < of.n; i = i + 1) {
-            var g = _ayatsuri_guide_at(w, i);
-            if (apart == 1 && _ayatsuri_comb_parts(w, at, g) == 1) { continue; }
-            var far: f64 = _ayatsuri_apart2(at, g);
-            if (near < 0 || far < least) {
-                near = i;
-                least = far;
-            }
-        }
-    }
-    var long: f64 = 0.0;
-    of.all = 0.0;
-    for (var i = 0; i < of.n; i = i + 1) {
-        var g: *AyatsuriGuide = _ayatsuri_guide_at(w, i);
-        share[i] = 0.0;
-        if (least == 0.0 && i != near) { continue; }
-        if (apart == 1 && _ayatsuri_comb_parts(w, at, g) == 1) { continue; }
-        share[i] = 1.0;
-        if (i != near) {
-            share[i] = least / _ayatsuri_apart2(at, g);
-            share[i] = share[i] * share[i];
-        }
-        of.all = of.all + share[i];
-        long = long + share[i] * g.length;
-    }
-    if (of.n == 0) { return 0.0; }
-    return long / of.all;
-}
 
 # How the strand that grows at `at`, where the skin looks `out`, lies by its locks, for links of `to.step` metres.
 fn _ayatsuri_by_locks(w: *AyatsuriCombing, at: *f64, out: *f64, of: *AyatsuriShares, to: *AyatsuriWays): i64 {
@@ -8158,13 +8196,6 @@ fn _ayatsuri_waves(w: *AyatsuriCombing, out: *f64, step: f64, ways: *f64): i64 {
         before = now;
     }
     return 0;
-}
-
-# Which number a head of hair of the skin has.
-fn _ayatsuri_comb_number(s: *AyatsuriSkin, c: *AyatsuriComb): i64 {
-    var b: *AyatsuriBuf = _ayatsuri_combs(s);
-    var p = c;
-    return (p - b.ptr) / sizeof(AyatsuriComb) + 1;
 }
 
 # Adds a whole number as a word, and a number as an f32.

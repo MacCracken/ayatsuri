@@ -235,6 +235,8 @@ def comb(skin, faces, said, strands, links):
             if not apart.all():
                 far[s][apart] = np.inf
     w = (far.min(1, keepdims=True) / far) ** 2
+    if len(locks) > 16:                                                # the sixteen nearest, each less the next one's
+        w = np.maximum(w - np.sort(w, axis=1)[:, -17:-16], 0)
     long = np.full(strands, said.get("length") or 0.0)
     if not said.get("length"):
         long = (w * [l[3] for l in locks]).sum(1) / w.sum(1)
