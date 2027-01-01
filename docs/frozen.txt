@@ -1,0 +1,432 @@
+# What stays as it is until 2.0.0 (docs/adr/0036-what-is-frozen.md). scripts/frozen.py compares it with the code.
+
+# Calls in both bundles: names, arguments and their order, and what comes back
+fn ayatsuri_error_text(code): cstring
+fn ayatsuri_init(r: *AyatsuriRig): i64
+fn ayatsuri_bones(r: *AyatsuriRig): i64
+fn ayatsuri_drop(r: *AyatsuriRig): i64
+fn ayatsuri_error(r: *AyatsuriRig): i64
+fn ayatsuri_error_name(r: *AyatsuriRig): cstring
+fn ayatsuri_error_clip(r: *AyatsuriRig): cstring
+fn ayatsuri_bone(r: *AyatsuriRig, name: cstring, parent, x: f64, y: f64, z: f64): i64
+fn ayatsuri_bone_find(r: *AyatsuriRig, name: cstring): i64
+fn ayatsuri_bone_name(r: *AyatsuriRig, id): cstring
+fn ayatsuri_bone_rename(r: *AyatsuriRig, id, name: cstring): i64
+fn ayatsuri_bone_parent(r: *AyatsuriRig, id): i64
+fn ayatsuri_bone_place(r: *AyatsuriRig, id, out: *f64): i64
+fn ayatsuri_rest(p: *AyatsuriPose): i64
+fn ayatsuri_pose(p: *AyatsuriPose, r: *AyatsuriRig): i64
+fn ayatsuri_pose_drop(p: *AyatsuriPose): i64
+fn ayatsuri_pose_error(p: *AyatsuriPose): i64
+fn ayatsuri_pose_error_bone(p: *AyatsuriPose): i64
+fn ayatsuri_move(p: *AyatsuriPose, id, x: f64, y: f64, z: f64): i64
+fn ayatsuri_turn_about(p: *AyatsuriPose, id, x: f64, y: f64, z: f64, degrees: f64): i64
+fn ayatsuri_turn(p: *AyatsuriPose, id, axis, degrees: f64): i64
+fn ayatsuri_size(p: *AyatsuriPose, id, x: f64, y: f64, z: f64): i64
+fn ayatsuri_matrices(p: *AyatsuriPose, out: *f64): i64
+fn ayatsuri_matrix(p: *AyatsuriPose, id, out: *f64): i64
+fn ayatsuri_follow(p: *AyatsuriPose, id, x: f64, y: f64, z: f64, out: *f64): i64
+fn ayatsuri_where(p: *AyatsuriPose, id, out: *f64): i64
+fn ayatsuri_joints(p: *AyatsuriPose, out): i64
+fn ayatsuri_clips(r: *AyatsuriRig): i64
+fn ayatsuri_clip_at(r: *AyatsuriRig, i): *AyatsuriClip
+fn ayatsuri_clip_find(r: *AyatsuriRig, name: cstring): *AyatsuriClip
+fn ayatsuri_clip_name(c: *AyatsuriClip): cstring
+fn ayatsuri_clip_length(c: *AyatsuriClip): f64
+fn ayatsuri_clip(r: *AyatsuriRig, name: cstring, seconds: f64): *AyatsuriClip
+fn ayatsuri_ease(c: *AyatsuriClip, ease): i64
+fn ayatsuri_key_move(c: *AyatsuriClip, id, seconds: f64, x: f64, y: f64, z: f64): i64
+fn ayatsuri_key_turn_about(c: *AyatsuriClip, id, seconds: f64, x: f64, y: f64, z: f64, degrees: f64): i64
+fn ayatsuri_key_turn(c: *AyatsuriClip, id, seconds: f64, axis, degrees: f64): i64
+fn ayatsuri_key_size(c: *AyatsuriClip, id, seconds: f64, x: f64, y: f64, z: f64): i64
+fn ayatsuri_key_pose(c: *AyatsuriClip, seconds: f64, p: *AyatsuriPose): i64
+fn ayatsuri_marks(c: *AyatsuriClip): i64
+fn ayatsuri_mark_name(c: *AyatsuriClip, i): cstring
+fn ayatsuri_mark_time(c: *AyatsuriClip, i): f64
+fn ayatsuri_mark(c: *AyatsuriClip, name: cstring, seconds: f64): i64
+fn ayatsuri_lead(c: *AyatsuriClip, x: f64, y: f64, z: f64, degrees: f64): i64
+fn ayatsuri_clip_lead(c: *AyatsuriClip, out: *f64): i64
+fn ayatsuri_clip_for_soorat(c: *AyatsuriClip): *SrAnimationClip
+fn ayatsuri_at(c: *AyatsuriClip, seconds: f64, p: *AyatsuriPose): i64
+fn ayatsuri_mix(p: *AyatsuriPose, poses: *i64, weights: *f64, n): i64
+fn ayatsuri_over(p: *AyatsuriPose, q: *AyatsuriPose, bone, weight: f64): i64
+fn ayatsuri_add(p: *AyatsuriPose, q: *AyatsuriPose, bone, weight: f64): i64
+fn ayatsuri_play_drop(f: *AyatsuriPlay): i64
+fn ayatsuri_play(f: *AyatsuriPlay, r: *AyatsuriRig): i64
+fn ayatsuri_show(f: *AyatsuriPlay, p: *AyatsuriPose): i64
+fn ayatsuri_go(f: *AyatsuriPlay, c: *AyatsuriClip, fade: f64): i64
+fn ayatsuri_go_once(f: *AyatsuriPlay, c: *AyatsuriClip, fade: f64): i64
+fn ayatsuri_go_from(f: *AyatsuriPlay, c: *AyatsuriClip, fade: f64, seconds: f64, times: f64, once): i64
+fn ayatsuri_seek(f: *AyatsuriPlay, seconds: f64): i64
+fn ayatsuri_go_together(f: *AyatsuriPlay, clips: *i64, weights: *f64, n, fade: f64): i64
+fn ayatsuri_go_in_step(f: *AyatsuriPlay, c: *AyatsuriClip, fade: f64): i64
+fn ayatsuri_weigh(f: *AyatsuriPlay, weights: *f64): i64
+fn ayatsuri_speed(f: *AyatsuriPlay, times: f64): i64
+fn ayatsuri_tick(f: *AyatsuriPlay, seconds: f64): i64
+fn ayatsuri_ticks(f: *AyatsuriPlay, n, rate): i64
+fn ayatsuri_done(f: *AyatsuriPlay): i64
+fn ayatsuri_fading(f: *AyatsuriPlay): i64
+fn ayatsuri_playing(f: *AyatsuriPlay): *AyatsuriClip
+fn ayatsuri_seconds(f: *AyatsuriPlay): f64
+fn ayatsuri_cycles(f: *AyatsuriPlay): i64
+fn ayatsuri_passed(f: *AyatsuriPlay): cstring
+fn ayatsuri_led(f: *AyatsuriPlay, out: *f64): i64
+fn ayatsuri_stand(f: *AyatsuriPlay, x: f64, y: f64, z: f64, degrees: f64): i64
+fn ayatsuri_from_soorat(r: *AyatsuriRig, s: *SrSkeleton, above, clips, n): i64
+fn ayatsuri_bone_names(r: *AyatsuriRig, nodes, n, joint_nodes): i64
+fn ayatsuri_capsules(c: *AyatsuriCapsules, r: *AyatsuriRig): i64
+fn ayatsuri_capsules_drop(c: *AyatsuriCapsules): i64
+fn ayatsuri_capsule_at(c: *AyatsuriCapsules, id): *AyatsuriCapsule
+fn ayatsuri_capsule(c: *AyatsuriCapsules, id, a: *f64, b: *f64, radius: f64): i64
+fn ayatsuri_capsules_fit(c: *AyatsuriCapsules, vertices, n): i64
+fn ayatsuri_capsules_tick(c: *AyatsuriCapsules, p: *AyatsuriPose, place: *f64, seconds: f64): i64
+fn ayatsuri_capsules_tick_in(c: *AyatsuriCapsules, p: *AyatsuriPose, m: *f64, seconds: f64): i64
+fn ayatsuri_roots(h: *AyatsuriRoots, r: *AyatsuriRig): i64
+fn ayatsuri_roots_drop(h: *AyatsuriRoots): i64
+fn ayatsuri_roots_count(h: *AyatsuriRoots): i64
+fn ayatsuri_root(h: *AyatsuriRoots, vertices, n, a, b, c, u: f64, v: f64): i64
+fn ayatsuri_roots_at(h: *AyatsuriRoots, p: *AyatsuriPose, place: *f64, out: *f64): i64
+fn ayatsuri_along(p: *AyatsuriPose, first, points: *f64, n): i64
+fn ayatsuri_hairs(h: *AyatsuriHair): i64
+fn ayatsuri_hair_at(h: *AyatsuriHair, i): *AyatsuriTress
+fn ayatsuri_hair_roots_at(h: *AyatsuriHair, i, p: *AyatsuriPose, place: *f64, out: *f64): i64
+fn ayatsuri_hair_drop(h: *AyatsuriHair): i64
+fn ayatsuri_hair_read(h: *AyatsuriHair, r: *AyatsuriRig, bytes, len): i64
+
+# Calls in the second bundle alone
+fn ayatsuri_skin(s: *AyatsuriSkin, r: *AyatsuriRig, m): i64
+fn ayatsuri_skin_drop(s: *AyatsuriSkin): i64
+fn ayatsuri_skin_error(s: *AyatsuriSkin): i64
+fn ayatsuri_skin_error_part(s: *AyatsuriSkin): i64
+fn ayatsuri_skin_error_vertex(s: *AyatsuriSkin): i64
+fn ayatsuri_skin_error_bone(s: *AyatsuriSkin): i64
+fn ayatsuri_bind(s: *AyatsuriSkin, part, id): i64
+fn ayatsuri_bind_run(s: *AyatsuriSkin, part, a, b, begin: *f64, end: *f64): i64
+fn ayatsuri_bind_vertex(s: *AyatsuriSkin, part, vertex, n, bones: *i64, shares: *f64): i64
+fn ayatsuri_follows(s: *AyatsuriSkin, part, vertex, bones: *i64, weights: *f64): i64
+fn ayatsuri_loose(s: *AyatsuriSkin, part): i64
+fn ayatsuri_loose_next(s: *AyatsuriSkin, part, vertex): (i64, i64)
+fn ayatsuri_bone_end(s: *AyatsuriSkin, id, x: f64, y: f64, z: f64): i64
+fn ayatsuri_bone_cold(s: *AyatsuriSkin, id): i64
+fn ayatsuri_bind_warm(s: *AyatsuriSkin, part): i64
+fn ayatsuri_bind_like(s: *AyatsuriSkin, part, body): i64
+fn ayatsuri_bend(s: *AyatsuriSkin, part, p: *AyatsuriPose): i64
+fn ayatsuri_unbend(s: *AyatsuriSkin, part): i64
+fn ayatsuri_report_drop(r: *AyatsuriReport): i64
+fn ayatsuri_problems(r: *AyatsuriReport, kind): i64
+fn ayatsuri_problem(r: *AyatsuriReport, i): *AyatsuriProblem
+fn ayatsuri_problem_name(kind): cstring
+fn ayatsuri_problem_text(kind): cstring
+fn ayatsuri_check(s: *AyatsuriSkin, r: *AyatsuriReport): i64
+fn ayatsuri_check_pose(s: *AyatsuriSkin, p: *AyatsuriPose, r: *AyatsuriReport): i64
+fn ayatsuri_root_on(h: *AyatsuriRoots, s: *AyatsuriSkin, part, face, u: f64, v: f64): i64
+fn ayatsuri_skin_hairs(s: *AyatsuriSkin): i64
+fn ayatsuri_hair_name(s: *AyatsuriSkin, hair): cstring
+fn ayatsuri_hair_find(s: *AyatsuriSkin, name: cstring): i64
+fn ayatsuri_hair_locks(s: *AyatsuriSkin, hair): i64
+fn ayatsuri_hair(s: *AyatsuriSkin, name: cstring, part, faces: *i64, n, strands, links): i64
+fn ayatsuri_faces_within(s: *AyatsuriSkin, part, middle: *f64, radius: f64, faces: *i64, most): i64
+fn ayatsuri_face_at(s: *AyatsuriSkin, part, p: *f64, on: *f64): i64
+fn ayatsuri_lock(s: *AyatsuriSkin, hair, face, u: f64, v: f64, points: *f64, n): i64
+fn ayatsuri_lock_to(s: *AyatsuriSkin, hair, lock, points: *f64, n): i64
+fn ayatsuri_lock_remove(s: *AyatsuriSkin, hair, lock): i64
+fn ayatsuri_hair_length(s: *AyatsuriSkin, hair, metres: f64): i64
+fn ayatsuri_hair_parting(s: *AyatsuriSkin, hair, begin: *f64, end: *f64): i64
+fn ayatsuri_hair_waves(s: *AyatsuriSkin, hair, wide: f64, long: f64): i64
+fn ayatsuri_hair_comb(h: *AyatsuriHair, s: *AyatsuriSkin): i64
+fn ayatsuri_limb(l: *AyatsuriLimb, r: *AyatsuriRig, upper, tip, x: f64, y: f64, z: f64): i64
+fn ayatsuri_limb_range(l: *AyatsuriLimb, least: f64, most: f64): i64
+fn ayatsuri_limb_level(l: *AyatsuriLimb): i64
+fn ayatsuri_level(p: *AyatsuriPose, id): i64
+fn ayatsuri_reach(p: *AyatsuriPose, l: *AyatsuriLimb, x: f64, y: f64, z: f64): i64
+fn ayatsuri_reach_side(p: *AyatsuriPose, l: *AyatsuriLimb, x: f64, y: f64, z: f64, u: f64, v: f64, w: f64): i64
+fn ayatsuri_hold(c: *AyatsuriClip, l: *AyatsuriLimb, from: f64, to: f64, x: f64, y: f64, z: f64, within: f64): i64
+fn ayatsuri_gait(g: *AyatsuriGait, kind, hip: f64): i64
+fn ayatsuri_steps_speed(c: *AyatsuriClip, g: *AyatsuriGait): f64
+fn ayatsuri_gait_low(g: *AyatsuriGait, legs, n, bend: f64): f64
+fn ayatsuri_steps(c: *AyatsuriClip, g: *AyatsuriGait, legs, n): i64
+fn ayatsuri_body(r: *AyatsuriRig, plan, mass: f64, hip: f64, legs): i64
+fn ayatsuri_limb_high(l: *AyatsuriLimb): f64
+fn ayatsuri_bone_to(r: *AyatsuriRig, id, x: f64, y: f64, z: f64): i64
+fn ayatsuri_bone_hang(r: *AyatsuriRig, s: *AyatsuriSkin, id, parent): i64
+fn ayatsuri_bone_remove(r: *AyatsuriRig, s: *AyatsuriSkin, id): i64
+fn ayatsuri_clip_remove(c: *AyatsuriClip): i64
+fn ayatsuri_clip_rename(c: *AyatsuriClip, name: cstring): i64
+fn ayatsuri_clip_lasts(c: *AyatsuriClip, seconds: f64): i64
+fn ayatsuri_mark_remove(c: *AyatsuriClip, name: cstring, seconds: f64): i64
+fn ayatsuri_key_set(c: *AyatsuriClip, id, seconds: f64, part, x: f64, y: f64, z: f64, w: f64, ease): i64
+fn ayatsuri_key_remove(c: *AyatsuriClip, id, seconds: f64, part): i64
+fn ayatsuri_key_when(c: *AyatsuriClip, id, seconds: f64, part, then: f64): i64
+fn ayatsuri_key_ease(c: *AyatsuriClip, id, seconds: f64, part, ease): i64
+fn ayatsuri_keys(c: *AyatsuriClip, id, part): i64
+fn ayatsuri_key_get(c: *AyatsuriClip, id, part, i, out: *AyatsuriKeyed): i64
+fn ayatsuri_bind_weight(s: *AyatsuriSkin, part, vertex, id, weight: f64): i64
+fn ayatsuri_edits(e: *AyatsuriEdits, r: *AyatsuriRig, s: *AyatsuriSkin): i64
+fn ayatsuri_edits_drop(e: *AyatsuriEdits): i64
+fn ayatsuri_edits_done(e: *AyatsuriEdits): i64
+fn ayatsuri_edits_kept(e: *AyatsuriEdits): i64
+fn ayatsuri_edits_error(e: *AyatsuriEdits): i64
+fn ayatsuri_edits_about(e: *AyatsuriEdits): cstring
+fn ayatsuri_edits_kind(e: *AyatsuriEdits, i): i64
+fn ayatsuri_edits_name(e: *AyatsuriEdits, i): cstring
+fn ayatsuri_edit_back(e: *AyatsuriEdits): i64
+fn ayatsuri_edit_again(e: *AyatsuriEdits): i64
+fn ayatsuri_edits_begin(e: *AyatsuriEdits): i64
+fn ayatsuri_edits_end(e: *AyatsuriEdits): i64
+fn ayatsuri_edit_bone(e: *AyatsuriEdits, name: cstring, parent, x: f64, y: f64, z: f64): i64
+fn ayatsuri_edit_bone_to(e: *AyatsuriEdits, id, x: f64, y: f64, z: f64): i64
+fn ayatsuri_edit_bone_rename(e: *AyatsuriEdits, id, name: cstring): i64
+fn ayatsuri_edit_bone_hang(e: *AyatsuriEdits, id, parent): i64
+fn ayatsuri_edit_bone_remove(e: *AyatsuriEdits, id): i64
+fn ayatsuri_edit_clip(e: *AyatsuriEdits, name: cstring, seconds: f64): i64
+fn ayatsuri_edit_clip_rename(e: *AyatsuriEdits, c: *AyatsuriClip, name: cstring): i64
+fn ayatsuri_edit_clip_lasts(e: *AyatsuriEdits, c: *AyatsuriClip, seconds: f64): i64
+fn ayatsuri_edit_clip_remove(e: *AyatsuriEdits, c: *AyatsuriClip): i64
+fn ayatsuri_edit_key_set(e: *AyatsuriEdits, c: *AyatsuriClip, id, at: f64, part, x: f64, y: f64, z: f64, w: f64, how): i64
+fn ayatsuri_edit_key_when(e: *AyatsuriEdits, c: *AyatsuriClip, id, seconds: f64, part, then: f64): i64
+fn ayatsuri_edit_key_ease(e: *AyatsuriEdits, c: *AyatsuriClip, id, seconds: f64, part, ease): i64
+fn ayatsuri_edit_key_remove(e: *AyatsuriEdits, c: *AyatsuriClip, id, seconds: f64, part): i64
+fn ayatsuri_edit_mark(e: *AyatsuriEdits, c: *AyatsuriClip, name: cstring, seconds: f64): i64
+fn ayatsuri_edit_mark_remove(e: *AyatsuriEdits, c: *AyatsuriClip, name: cstring, seconds: f64): i64
+fn ayatsuri_edit_lead(e: *AyatsuriEdits, c: *AyatsuriClip, x: f64, y: f64, z: f64, degrees: f64): i64
+fn ayatsuri_edit_bind(e: *AyatsuriEdits, part, id): i64
+fn ayatsuri_edit_bind_run(e: *AyatsuriEdits, part, a, b, begin: *f64, end: *f64): i64
+fn ayatsuri_edit_bind_vertex(e: *AyatsuriEdits, part, vertex, n, bones: *i64, shares: *f64): i64
+fn ayatsuri_edit_bind_weights(e: *AyatsuriEdits, part, id, n, vertices: *i64, weights: *f64): i64
+fn ayatsuri_edit_bind_warm(e: *AyatsuriEdits, part): i64
+fn ayatsuri_edit_bind_like(e: *AyatsuriEdits, part, body): i64
+fn ayatsuri_edit_bone_end(e: *AyatsuriEdits, id, x: f64, y: f64, z: f64): i64
+fn ayatsuri_edit_bone_cold(e: *AyatsuriEdits, id): i64
+fn ayatsuri_edit_hair(e: *AyatsuriEdits, name: cstring, part, faces: *i64, n, strands, links): i64
+fn ayatsuri_edit_lock(e: *AyatsuriEdits, hair, face, u: f64, v: f64, points: *f64, n): i64
+fn ayatsuri_edit_lock_to(e: *AyatsuriEdits, hair, lock, points: *f64, n): i64
+fn ayatsuri_edit_lock_remove(e: *AyatsuriEdits, hair, lock): i64
+fn ayatsuri_edit_hair_length(e: *AyatsuriEdits, hair, metres: f64): i64
+fn ayatsuri_edit_hair_parting(e: *AyatsuriEdits, hair, begin: *f64, end: *f64): i64
+fn ayatsuri_edit_hair_waves(e: *AyatsuriEdits, hair, wide: f64, long: f64): i64
+fn ayatsuri_edits_note(e: *AyatsuriEdits, i, text: cstring): i64
+fn ayatsuri_edits_noted(e: *AyatsuriEdits, i): cstring
+fn ayatsuri_handle(e: *AyatsuriEdits, name: cstring, out: *AyatsuriHandle): i64
+fn ayatsuri_handle_name(e: *AyatsuriEdits, i): cstring
+fn ayatsuri_edit_limb(e: *AyatsuriEdits, name: cstring, upper, tip, x: f64, y: f64, z: f64, a: f64, b: f64, flat): i64
+fn ayatsuri_edit_chain(e: *AyatsuriEdits, name: cstring, first, last): i64
+fn ayatsuri_edit_handle_remove(e: *AyatsuriEdits, name: cstring): i64
+fn ayatsuri_edit_pull(e: *AyatsuriEdits, name: cstring, c: *AyatsuriClip, at: f64, x: f64, y: f64, z: f64, ease): i64
+fn ayatsuri_edit_bend(e: *AyatsuriEdits, row, c: *AyatsuriClip, at: f64, x: f64, y: f64, z: f64, by: f64, how): i64
+fn ayatsuri_edit_turn(e: *AyatsuriEdits, c: *AyatsuriClip, id, at: f64, x: f64, y: f64, z: f64, by: f64, ease): i64
+fn ayatsuri_edit_aim(e: *AyatsuriEdits, c: *AyatsuriClip, id, at: f64, held: *f64, to: *f64, ease): i64
+fn ayatsuri_edit_shift(e: *AyatsuriEdits, c: *AyatsuriClip, id, at: f64, x: f64, y: f64, z: f64, ease): i64
+fn ayatsuri_glb(s: *AyatsuriSkin, out): i64
+fn ayatsuri_glb_sampled(s: *AyatsuriSkin, out, rate): i64
+fn ayatsuri_save(s: *AyatsuriSkin, path: cstring): i64
+fn ayatsuri_save_sampled(s: *AyatsuriSkin, path: cstring, rate): i64
+fn ayatsuri_step_word(kind): cstring
+fn ayatsuri_edits_save(e: *AyatsuriEdits, path: cstring): i64
+fn ayatsuri_edits_parse(e: *AyatsuriEdits, bytes, len, toml): i64
+fn ayatsuri_edits_read(e: *AyatsuriEdits, path: cstring): i64
+fn ayatsuri_edits_why(e: *AyatsuriEdits): cstring
+fn ayatsuri_edits_line(e: *AyatsuriEdits): i64
+fn ayatsuri_edits_entry(e: *AyatsuriEdits): i64
+fn ayatsuri_edits_load(r: *AyatsuriRig, s: *AyatsuriSkin, path: cstring): i64
+fn ayatsuri_edits_program(e: *AyatsuriEdits, path: cstring, name: cstring): i64
+fn ayatsuri_main(title: cstring, declare, build): i64
+
+# Constants
+AYATSURI_ERR_NONE = 0
+AYATSURI_ERR_MEMORY = 1
+AYATSURI_ERR_NAME = 2
+AYATSURI_ERR_TWICE = 3
+AYATSURI_ERR_PARENT = 4
+AYATSURI_ERR_COUNT = 5
+AYATSURI_ERR_PLACE = 6
+AYATSURI_ERR_BONE = 7
+AYATSURI_ERR_TURN = 8
+AYATSURI_ERR_SIZE = 9
+AYATSURI_ERR_RIG = 10
+AYATSURI_ERR_LENGTH = 11
+AYATSURI_ERR_TIME = 12
+AYATSURI_ERR_EASE = 13
+AYATSURI_ERR_MESH = 14
+AYATSURI_ERR_PART = 15
+AYATSURI_ERR_VERTEX = 16
+AYATSURI_ERR_WEIGHT = 17
+AYATSURI_ERR_FOUR = 18
+AYATSURI_ERR_LINE = 19
+AYATSURI_ERR_LOOSE = 20
+AYATSURI_ERR_LARGE = 21
+AYATSURI_ERR_FILE = 22
+AYATSURI_ERR_WRITE = 23
+AYATSURI_ERR_RATE = 24
+AYATSURI_ERR_END = 25
+AYATSURI_ERR_COLD = 26
+AYATSURI_ERR_LIMB = 27
+AYATSURI_ERR_SIDE = 28
+AYATSURI_ERR_FAR = 29
+AYATSURI_ERR_FOLD = 30
+AYATSURI_ERR_CLOSE = 31
+AYATSURI_ERR_GAIT = 32
+AYATSURI_ERR_BODY = 33
+AYATSURI_ERR_STEP = 34
+AYATSURI_ERR_CLIP = 35
+AYATSURI_ERR_KEY = 36
+AYATSURI_ERR_MARK = 37
+AYATSURI_ERR_LOOP = 38
+AYATSURI_ERR_HANDLE = 39
+AYATSURI_ERR_LIST = 40
+AYATSURI_ERR_READ = 41
+AYATSURI_ERR_LOADED = 42
+AYATSURI_ERR_FACE = 43
+AYATSURI_ERR_ROW = 44
+AYATSURI_ERR_HAIR = 45
+AYATSURI_ERR_LOCK = 46
+AYATSURI_ERR_STRANDS = 47
+AYATSURI_ERR_BALD = 48
+AYATSURI_ERR_BLOCK = 49
+AYATSURI_ERR_LOCKS = 50
+AYATSURI_MOST_BONES = 128
+AYATSURI_X = 0
+AYATSURI_Y = 1
+AYATSURI_Z = 2
+AYATSURI_MOVE = 0
+AYATSURI_TURN = 1
+AYATSURI_SIZE = 2
+AYATSURI_EVEN = 0
+AYATSURI_SOFT = 1
+AYATSURI_SOFT_START = 2
+AYATSURI_SOFT_END = 3
+AYATSURI_HOLD = 4
+AYATSURI_MOST_MIXED = 8
+AYATSURI_MOST_TOGETHER = 4
+AYATSURI_MOST_STRANDS = 4096
+AYATSURI_MOST_LINKS = 128
+AYATSURI_ALL = -1
+AYATSURI_MOST_HOLDS = 4
+AYATSURI_LOOSE_VERTEX = 1
+AYATSURI_TOO_MANY_BONES = 2
+AYATSURI_THIN_JOINT = 3
+AYATSURI_BENT_TOO_FAR = 4
+AYATSURI_REFUSED = 5
+AYATSURI_LOST_MOST = 0.25
+AYATSURI_LEFT_LEAST = 0.3333333333333333
+AYATSURI_MOST_POINTS = 1024
+AYATSURI_MOST_LOCKS = 1024
+AYATSURI_WALK = 0
+AYATSURI_RUN = 1
+AYATSURI_WALK_ON_FOUR = 2
+AYATSURI_TROT = 3
+AYATSURI_CANTER = 4
+AYATSURI_GALLOP = 5
+AYATSURI_TWO_LEGS = 0
+AYATSURI_FOUR_LEGS = 1
+AYATSURI_STEP_BONE = 1
+AYATSURI_STEP_BONE_TO = 2
+AYATSURI_STEP_BONE_NAME = 3
+AYATSURI_STEP_BONE_PARENT = 4
+AYATSURI_STEP_BONE_REMOVE = 5
+AYATSURI_STEP_MOVEMENT = 6
+AYATSURI_STEP_MOVEMENT_NAME = 7
+AYATSURI_STEP_MOVEMENT_LASTS = 8
+AYATSURI_STEP_MOVEMENT_REMOVE = 9
+AYATSURI_STEP_KEY = 10
+AYATSURI_STEP_KEY_WHEN = 11
+AYATSURI_STEP_KEY_EASE = 12
+AYATSURI_STEP_KEY_REMOVE = 13
+AYATSURI_STEP_MARK = 14
+AYATSURI_STEP_MARK_REMOVE = 15
+AYATSURI_STEP_LEAD = 16
+AYATSURI_STEP_BIND = 17
+AYATSURI_STEP_RUN = 18
+AYATSURI_STEP_VERTEX = 19
+AYATSURI_STEP_WEIGHTS = 20
+AYATSURI_STEP_WARM = 21
+AYATSURI_STEP_LIKE = 22
+AYATSURI_STEP_END = 23
+AYATSURI_STEP_COLD = 24
+AYATSURI_STEP_LIMB = 25
+AYATSURI_STEP_CHAIN = 26
+AYATSURI_STEP_HANDLE_REMOVE = 27
+AYATSURI_STEP_HAIR = 28
+AYATSURI_STEP_LOCK = 29
+AYATSURI_STEP_LOCK_TO = 30
+AYATSURI_STEP_LOCK_REMOVE = 31
+AYATSURI_STEP_HAIR_LENGTH = 32
+AYATSURI_STEP_HAIR_PARTING = 33
+AYATSURI_STEP_HAIR_WAVES = 34
+
+# Records: what a program may read or set of them, or the name alone
+struct AyatsuriRig
+struct AyatsuriPose
+struct AyatsuriClip
+struct AyatsuriPlay
+struct AyatsuriCapsule { bone; half: f64; round: f64; at: f64[3]; turn: f64[4]; a: f64[3]; b: f64[3]; speed: f64[3]; spin: f64[3]; }
+struct AyatsuriCapsules
+struct AyatsuriRoots
+struct AyatsuriTress { name; strands; links; places; }
+struct AyatsuriHair
+struct AyatsuriSkin
+struct AyatsuriProblem { kind; part; bone; clip; time: f64; many; much: f64; vertex; x: f64; y: f64; z: f64; error; }
+struct AyatsuriReport
+struct AyatsuriLimb
+struct AyatsuriGait { kind; feet; seconds: f64; stride: f64; down: f64; lift: f64; within: f64; x: f64; z: f64; when: f64[4]; }
+struct AyatsuriKeyed { seconds: f64; ease; x: f64; y: f64; z: f64; w: f64; }
+struct AyatsuriEdits
+struct AyatsuriHandle { kind; first; last; x: f64; y: f64; z: f64; least: f64; most: f64; level; }
+
+# Commands of a model, each with --set NAME=VALUE, and all but params with --images FOLDER
+build OUT.glb [--plain | --sampled KEYS_A_SECOND]
+pose MOVEMENT SECONDS OUT.glb
+film MOVEMENT PICTURES FOLDER
+table OUT.cyr
+check [--json]
+params [--json]
+
+# Steps of a list in a file, and the keys of each: those with ? may be left out
+kind = bone: name parent? at
+kind = bone-to: bone at
+kind = bone-name: bone name
+kind = bone-parent: bone parent?
+kind = bone-remove: bone
+kind = movement: name seconds
+kind = movement-name: movement name
+kind = movement-lasts: movement seconds
+kind = movement-remove: movement
+kind = key: movement bone time move turn size ease?
+kind = key-when: movement bone time then of
+kind = key-ease: movement bone time of ease?
+kind = key-remove: movement bone time of
+kind = mark: movement name time
+kind = mark-remove: movement name time
+kind = lead: movement way degrees
+kind = bind: part? bone
+kind = run: part? bone to begin end
+kind = vertex: part vertex bones shares
+kind = weights: part bone vertices weights
+kind = warm: part
+kind = like: part body
+kind = bone-end: bone at
+kind = bone-cold: bone
+kind = limb: name first last side bends? level?
+kind = chain: name first last
+kind = handle-remove: name
+kind = hair: part name faces strands links
+kind = lock: hair face on points
+kind = lock-to: hair lock points
+kind = lock-remove: hair lock
+kind = hair-length: hair length
+kind = hair-parting: hair begin end
+kind = hair-waves: hair wide long
+
+# Words in such a file
+ease: even soft soft-start soft-end hold
+of: move turn size
+
+# Forms of files that are written, and the latest that are read
+ayatsuri = 1
+the chunk HAIR: 1
+
+# Names of problems
+loose_vertex
+too_many_bones
+thin_joint
+bent_too_far
+refused

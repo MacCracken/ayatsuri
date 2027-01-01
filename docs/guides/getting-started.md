@@ -35,7 +35,7 @@ modules = ["dist/soorat.cyr"]
 
 [deps.ayatsuri]
 git = "https://github.com/MacCracken/ayatsuri.git"
-tag = "0.8.0"
+tag = "0.9.0"
 modules = ["dist/ayatsuri.cyr"]
 ```
 
@@ -68,7 +68,7 @@ modules = ["dist/sharira-f64.cyr"]
 
 [deps.ayatsuri]
 git = "https://github.com/MacCracken/ayatsuri.git"
-tag = "0.8.0"
+tag = "0.9.0"
 modules = ["dist/ayatsuri-rig.cyr"]
 ```
 

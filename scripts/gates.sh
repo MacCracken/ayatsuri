@@ -7,7 +7,7 @@
 #
 # The sections, each of which stands alone:
 #
-#   sources    hygiene: format, comments, links, examples, dist/, and the tables of expected values
+#   sources    hygiene: format, comments, links, examples, dist/, what is frozen, and the tables of expected values
 #   x86_64     suites, files, probes, kiran, clothes, guides
 #   checked    bounds, fuzz: x86_64 once more with checked arrays, and the fuzzers with poisoned memory
 #   aarch64    suites-aarch64, files-aarch64, probes-aarch64, kiran-aarch64: as they are on a machine of that kind, by
@@ -28,7 +28,8 @@
 # do what they say (scripts/guides.py, tests/guides). It needs qemu-aarch64 and wine for the other targets, python3
 # with numpy for the second calculations, and Khronos's gltf_validator, on the PATH or in $GLTF_VALIDATOR. At home what
 # is missing is skipped by name; with $CI set, as on GitHub, that is a failure. $CORES says how many programs of a part
-# run at the same time, when that is to be other than the number of processors.
+# run at the same time, when that is to be other than the number of processors, and $TOGETHER how many parts, when it is
+# to be fewer than all: TOGETHER=3 CORES=4 on a machine that others work on as well.
 set -u
 cd "$(dirname "$0")/.." || exit 2
 OUT=build/gates
@@ -101,6 +102,9 @@ part_hygiene() {
     cyrius build programs/smoke.cyr "$OUT/smoke" > "$OUT/smoke.log" 2>&1 || { tail -5 "$OUT/smoke.log"; bad "the smoke program"; }
     ! grep 'warning:' "$OUT/smoke.log" || bad "warnings in the smoke program"
     "$OUT/smoke" > /dev/null || bad "running the smoke program"
+    # What is frozen stays until 2.0.0 (docs/adr/0036-what-is-frozen.md).
+    cyrius build --features rig tests/frozen.cyr "$OUT/frozen" > "$OUT/frozen.log" 2>&1 || { tail -5 "$OUT/frozen.log"; bad "building tests/frozen.cyr"; }
+    python3 scripts/frozen.py "$OUT/frozen" || bad "docs/frozen.txt and the code differ: what is in it stays until 2.0.0"
     # No public call escapes the fuzzers. ayatsuri_main reads a command line, and `files` tries it with wrong ones.
     python3 - <<'PY' || bad "a public call that no fuzzer makes"
 import pathlib, re, sys
@@ -660,6 +664,7 @@ if [ ${#PARTS[@]} -gt 0 ]; then
 fi
 PIDS=()
 for p in "${PARTS[@]}"; do
+    while [ "$(jobs -rp | wc -l)" -ge "${TOGETHER:-99}" ]; do wait -n; done
     ("part_$p") > "$OUT/$p.out" 2>&1 &
     PIDS+=($!)
 done

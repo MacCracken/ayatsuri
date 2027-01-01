@@ -151,6 +151,24 @@ fn main() {
         if (i < 199) { ayatsuri_drop(&l); }
     }
     bench_report(b);
+    var nodes: u8[5632];                             # 64 nodes as soorat has them, half of them without a name
+    var which: i64[64];
+    memset(&nodes, 0, 5632);
+    for (var j = 0; j < 64; j = j + 1) {
+        which[j] = j;
+        if (j % 2 == 0) { continue; }
+        var name = alloc(32);
+        memcpy(name, "a bone with number ", 19);
+        store64(&nodes + 88 * j, name);
+        store64(&nodes + 88 * j + 8, 19 + fmt_int_buf(j, name + 19));
+    }
+    b = bench_new("the names of 64 bones from a file");
+    for (var i = 0; i < 200; i = i + 1) {
+        bench_start(b);
+        ayatsuri_bone_names(&l, &nodes, 64, &which);
+        bench_stop(b);
+    }
+    bench_report(b);
     var o: AyatsuriPose;
     ayatsuri_pose(&o, &l);
     ayatsuri_play(&g, &l);

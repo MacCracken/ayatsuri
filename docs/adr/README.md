@@ -56,3 +56,4 @@ Decisions about ayatsuri — what we chose, the context, and the consequences we
 | [0033](0033-a-tail-is-a-row-of-bones.md) | A tail is a row of bones, turned from rest by the smallest turn | M8 |
 | [0034](0034-hair-is-a-chunk-of-its-own.md) | Combed hair is a chunk of its own in the file | M8 |
 | [0035](0035-hair-is-combed-by-a-few-locks.md) | Hair is combed by a few locks, and all at once | M8 |
+| [0036](0036-what-is-frozen.md) | What is frozen from 0.9.0 on, what is not, and a gate that holds the code to it | 0.9.0 |

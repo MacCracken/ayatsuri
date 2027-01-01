@@ -1,10 +1,10 @@
 # Questions for the freeze
 
-What the hardening came across in names and calls, and what [kiran](https://github.com/MacCracken/kiran) says to it, whose agent was asked on 2026-12-31. In 0.9.0 the maintainer decides all of it at once. Then the list of public calls is written down, and doesn't change any more without 2.0.0.
+**All of it is decided**: the maintainer took the eleven recommendations as they stand here, on 2026-12-31, and they are in 0.9.0. What is frozen since then, and what isn't, is [ADR 0036](../adr/0036-what-is-frozen.md). F9 waits until kiran begins with hair.
 
-There are 225 public calls: 89 in the bundle for games, and 136 more for making models. **No other project calls one that would change**, so each change costs only this repository. How many places that are, is in the last column.
+This is what the hardening came across in names and calls, and what [kiran](https://github.com/MacCracken/kiran) said to it, whose agent was asked the same day. There were 225 public calls then: 89 in the bundle for games, and 136 more for making models. No other project called one that changed. How many places changed here, is in the last column.
 
-## Names and calls that would change
+## Names and calls that change
 
 | # | What is uneven | Recommended | kiran | Places |
 |---|---|---|---|---|
@@ -15,9 +15,9 @@ There are 225 public calls: 89 in the bundle for games, and 136 more for making 
 | F6 | **Six steps of a list are called otherwise than the calls that they stand for**: `ayatsuri_edit_run` for `ayatsuri_bind_run` | `edit` in front of the name of the call, without exception: `ayatsuri_edit_bind_run`, `_bind_warm`, `_bind_like`, `_bind_vertex`, `_bind_weights`, `_key_set` | yes. It calls none of them | 28 |
 | F7 | **The preview of hair** is called after growing, and what it does is combing | `ayatsuri_hair_comb` for `ayatsuri_hair_grow` | yes. It calls it not | 8 |
 
-Lists that windows have saved stay as they are: the words in them don't change. **Programs that were written out from a list** (`ayatsuri_edits_program`) call `ayatsuri_find`, and some `ayatsuri_end` and `ayatsuri_cold`. They have to be written out again, or these names replaced, which the guide for 0.9.0 says.
+Lists that windows have saved stay as they are: the words in them don't change. **Programs that were written out from a list** (`ayatsuri_edits_program`) call `ayatsuri_find`, and some `ayatsuri_end` and `ayatsuri_cold`. They have to be written out again, or these names replaced ([moving to 0.9](../guides/moving-to-0.9.md)).
 
-## Calls that would be added
+## Calls that are added
 
 | # | What is missing | Recommended | kiran |
 |---|---|---|---|
@@ -34,9 +34,9 @@ What `ayatsuri_bone_names` does where a file is unclear, as recommended together
 - The names are copied, so the file can go.
 - The bundle for games stands on soorat's core, which doesn't know these nodes. Their layout is written down here, and a test compares it with soorat's.
 
-## Promises that would be written into the comments
+## Promises that are written into the comments
 
-| # | What | Holds today? |
+| # | What | Did it hold already? |
 |---|---|---|
 | F10 | `ayatsuri_play_drop`, `_pose_drop`, `_capsules_drop`, `_roots_drop` and `_hair_drop` may come **after the rig is gone**. kiran relies on it when a model leaves | yes: they only free what is their own. A test under poisoned memory would hold it |
 | F11 | **Several threads** may tick, show and ask different plays and poses of one rig at the same time, as long as nobody changes the rig. kiran wants it for its 2.0.3 | **with one exception**: a movement that a program made is got ready at its first use, which writes into it. So `ayatsuri_go` or `ayatsuri_at` has to have met each such movement once before. Those from files are ready. The promise would say so, and a test with threads would hold it |
@@ -45,7 +45,7 @@ kiran finds the rest right as it is: f64 beside its f32, error codes, 0 for none
 
 ## What it takes besides
 
-Two projects under `tests/` would need newer releases, whose pins are the maintainer's to move. The library's own pins stay.
+Two projects under `tests/` take newer releases, by the maintainer's word. The library's own pins stay.
 
 - `tests/others`: **soorat 2.4.3** in place of 2.4.1, for the names of bones (F5)
-- `tests/kiran`: **kiran 2.0.1** in place of 2.0.0, with what that is released with. The bundle that is handed over doesn't compile with it as it is ([R15](plan.md#r15-in-full))
+- `tests/kiran`: **kiran 2.0.1** in place of 2.0.0, with what that is released with. The bundle that is handed over had to change for it ([R15](plan.md#r15-in-full))

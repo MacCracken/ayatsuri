@@ -1,0 +1,64 @@
+# frozen.cyr — says what a list of steps has in a file, as the library itself has it, and the names of problems: for
+# scripts/frozen.py, which compares it with what is written down in docs/frozen.txt.
+
+include "lib/sort.cyr"
+include "lib/args.cyr"
+include "lib/hisab.cyr"
+include "lib/katachi.cyr"
+include "lib/sharira-f64.cyr"
+include "src/rig.cyr"
+
+# Says a word behind others.
+fn word(text: cstring) {
+    print(" ", 1);
+    return print(text, strlen(text));
+}
+
+# Says the keys of a kind of step.
+fn words(kind) {
+    var all = _ayatsuri_fields(kind);
+    for (var field = 1; field <= _AYATSURI_HAS_LAST_BIT; field = field * 2) {
+        if ((all & field) == 0) { continue; }
+        word(_ayatsuri_field_word(field));
+        if (_ayatsuri_may_lack(kind, field) == 1) { print("?", 1); }
+    }
+    return 0;
+}
+
+# Runs it.
+fn main(): i64 {
+    alloc_init();
+    println("# Steps of a list in a file, and the keys of each: those with ? may be left out");
+    for (var kind = 1; ayatsuri_step_word(kind) != 0; kind = kind + 1) {
+        print("kind =", 6);
+        word(ayatsuri_step_word(kind));
+        print(":", 1);
+        words(kind);
+        println("");
+    }
+    println("");
+    println("# Words in such a file");
+    print("ease:", 5);
+    for (var ease = AYATSURI_EVEN; ease <= AYATSURI_HOLD; ease = ease + 1) { word(_ayatsuri_ease_word(ease)); }
+    println("");
+    print("of:", 3);
+    for (var what = AYATSURI_MOVE; what <= AYATSURI_SIZE; what = what + 1) { word(_ayatsuri_what_word(what)); }
+    println("");
+    println("");
+    println("# Forms of files that are written, and the latest that are read");
+    print("ayatsuri = ", 11);
+    fmt_int(_AYATSURI_LIST_FORM);
+    println("");
+    print("the chunk HAIR: ", 16);
+    fmt_int(_AYATSURI_HAIR_FORM);
+    println("");
+    println("");
+    println("# Names of problems");
+    for (var kind = 1; streq(ayatsuri_problem_name(kind), "unknown") == 0; kind = kind + 1) {
+        println(ayatsuri_problem_name(kind));
+    }
+    return 0;
+}
+
+var r = main();
+sys_exit_group(r);

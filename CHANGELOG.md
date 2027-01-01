@@ -2,6 +2,26 @@
 
 Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [0.9.0] - 2026-12-31
+
+The freeze: names, calls, numbers and the words in files stay as they are now until 2.0.0 ([what is frozen](docs/adr/0036-what-is-frozen.md)). A few changed for the last time. The guide [moving to 0.9](docs/guides/moving-to-0.9.md) has them all, and `scripts/rename.py` does most of it.
+
+### Changed
+- **Other names**: `ayatsuri_find`, `ayatsuri_end` and `ayatsuri_cold` are `ayatsuri_bone_find`, `ayatsuri_bone_end` and `ayatsuri_bone_cold`, and `ayatsuri_hair_grow` is `ayatsuri_hair_comb`. A step of a window is called as its call, with `edit` in front: `ayatsuri_edit_bind_run`, `_bind_vertex`, `_bind_weights`, `_bind_warm`, `_bind_like` and `_key_set`. The words in saved lists are the same as before.
+- **`ayatsuri_problem` counts from 1**, as everything else does.
+- **`ayatsuri_root` takes the number of vertices**, and refuses a corner that isn't there (`AYATSURI_ERR_VERTEX`).
+- A number that is no kind of problem is called `"unknown"`, and no longer like a rig that was refused.
+- `tests/kiran/src/movement.cyr` is for kiran 2.0.1, and no longer for 2.0.0.
+
+### Added
+- **Bones of a file have their names**: `ayatsuri_bone_names`, from what soorat 2.4.3 hands out.
+- **`ayatsuri_clip_lead`** says where a movement leads.
+- **Two promises**, each with a test: what was made for a rig can be dropped after the rig, and several threads can move figures of one rig.
+- [`docs/frozen.txt`](docs/frozen.txt) has a line for everything that is frozen, and the gate compares it with the code.
+
+### Fixed
+- In a game of kiran 2.0.1, a figure could get the movements of a model that kiran had already let go, after a change of level. Its model stays now.
+
 ## [0.8.0] - 2026-12-31
 
 Hardening: what is there is made sound ([report](docs/audit/2026-12-31-hardening.md), [security audit](docs/audit/2026-12-31-security.md)). No name and no call has changed.

@@ -17,7 +17,7 @@ this, and nothing here blocks it.
 | **0.6.0** | In the engine | M7 | released 2026-12-31 |
 | **0.7.0** | Hair on a figure | M8 | released 2026-12-31 |
 | **0.8.0** | Hardening | | released 2026-12-31 |
-| **0.9.0** | The freeze: names and calls are settled | | |
+| **0.9.0** | The freeze: names and calls are settled | | cut 2026-12-31 |
 | **1.0.0** | Stable | | |
 
 ## Gates in other projects
@@ -182,8 +182,8 @@ The maintainer's word of 2026-12-31: first everything that is there is made soun
 
 ## 0.9.0 — The freeze
 
-- [ ] **9.1 Names and shapes of the calls are settled.** Whatever is to change changes here, with a guide for rigs written before. What there is to decide was gathered during 0.8.0, and kiran's agent was asked: [eleven points with a recommendation each](freeze.md).
-  - *Done when* the list of public calls is written down, and the gate fails when it changes.
+- [x] **9.1 Names and shapes of the calls are settled** (2026-12-31). What there was to decide was gathered during 0.8.0, kiran's agent was asked, and the maintainer took [all eleven points](freeze.md). There is a [guide](../guides/moving-to-0.9.md) and a script for rigs written before.
+  - *Done when* the list of public calls is written down, and the gate fails when it changes: [`docs/frozen.txt`](../frozen.txt), 413 names and numbers ([ADR 0036](../adr/0036-what-is-frozen.md)).
 - [ ] **Release 0.9.0**, then only repairs.
 
 ## 1.0.0 — Stable

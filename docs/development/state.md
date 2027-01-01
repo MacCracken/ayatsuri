@@ -7,7 +7,7 @@
 
 ## Version
 
-**0.8.0**, released on 2026-12-31.
+**0.9.0**, cut on 2026-12-31. Its tag is the maintainer's to set. 0.8.0 is the last one on GitHub until then.
 
 ## Where it stands
 
@@ -38,14 +38,14 @@
   - A row of bones lies along points: a ponytail that a rope of tawami swings, which any player of glTF shows ([ADR 0033](../adr/0033-a-tail-is-a-row-of-bones.md)).
   - Loose hair is combed by a few locks, in a program or in a window ([ADR 0035](../adr/0035-hair-is-combed-by-a-few-locks.md)), and lies in the `.glb` as a chunk of its own ([ADR 0034](../adr/0034-hair-is-a-chunk-of-its-own.md)). What kiran has to do to show it is [R17](plan.md#r17-in-full).
 - **0.8.0, hardening, is released**: a [hardening pass](../audit/2026-12-31-hardening.md) and a [security audit](../audit/2026-12-31-security.md), with nothing open. What a stranger's file can ask for has limits, every public call is fuzzed and run by a suite, and every example of the guides is compiled and run. It was tried from GitHub in five fresh projects on all three targets.
-- **Next** is 0.9.0, the freeze ([roadmap](roadmap.md#090--the-freeze)): [eleven points](freeze.md) about names, calls and promises are for the maintainer, each with a recommendation and what kiran says to it.
+- **0.9.0, the freeze, is done**: [eleven points](freeze.md) about names, calls and promises are decided, and what stays until 2.0.0 is written down ([ADR 0036](../adr/0036-what-is-frozen.md), [the list](../frozen.txt)). The gate compares it with the code. For rigs written before there are a [guide](../guides/moving-to-0.9.md) and a script.
+- **Next** is 1.0.0 ([roadmap](roadmap.md#100--stable)). Until then there are only repairs.
 - **Known limits since 0.7.0**
   - Loose hair was never drawn by soorat here, only measured, and painted by a script: the component for that is kiran's (R17).
   - Hair was moved with tawami 0.6.0, whose bodies stand still in their world. That is right for a trunk that carries all of it and a head that turns. Arms that swing under long hair take bodies that can be led. tawami 0.7.0 has them, and the cape lies on such, but hair wasn't tried with them yet.
   - Strands are kept out of the part that they grow on, and of no other. Where one meets a shoulder head-on, a link can turn by more than 40°: 4 of 300 on the sample head.
   - Blender drops the hair when it writes the file again.
 - **Known limits since 0.6.0**
-  - Bones of a file have no names until a game gives them some: soorat doesn't hand them out (R14).
   - Hands and feet of a figure from a file don't reach for anything: that is in the second bundle, which refuses such a rig.
   - soorat takes about 1 ms for the matrices of a person who walks straight on, where ayatsuri takes 0.02 ms: a bone that turns about one axis, beside the middle, goes a long way there (R16). It costs a game with ten such figures 10 ms a frame, with kiran alone as well.
 - **Decided on 2026-12-28**: katachi's writer carries the numbers of bones and weights ([ADR 0010](../adr/0010-katachi-carries-the-numbers.md)). It is in katachi since 0.1.1, and so in the 0.1.2 that the second bundle takes.
@@ -57,7 +57,7 @@
 
 ## Tests
 
-- **Of the library**: thirty-six suites with 1,677 checks, on x86_64, aarch64 and Windows (wine), and with checked array bounds. What they measure, 190 numbers, the bytes of four files among them, is the same on all of them to the last digit
+- **Of the library**: thirty-eight suites with 1,722 checks, on x86_64, aarch64 and Windows (wine), and with checked array bounds. What they measure, 190 numbers, the bytes of four files among them, is the same on all of them to the last digit
 - a second calculation in 60 digits for poses and for movements, and in exact fractions for weights, `tests/reference/`, whose tables of expected values the gate checks
 - a second calculation in 60 digits for limbs that reach, which finds their bend by halving and turns nothing by quaternions
 - a second calculation in 45 digits for poses that are mixed and for poses in a fade, which has turns as matrices and no polynomials that are given
@@ -71,23 +71,24 @@
 - 1,200 random changes that make the same rig from a CYML file, a TOML file and a written program, whose bytes are the same on all three targets
 - rigs from 250 random files, as soorat's loader hands them out: bones in any order, turned, sized and mirrored at rest. At 3,000 moments the joints are those of soorat's own player, bit for bit. And 40 figures that are made here, each from a file as well, with its bones turned in any way: 16,000 ticks of a game in which both look alike within 1.2e-6
 - time that goes back and forth at any speed for 300,000 ticks: the nearest f64 to the exact sum
-- **in a world of kiran 2.0.0**, by its released bundles, on all three targets (`tests/kiran`, `tests/others`): one movement as kiran has shown it before, and four fades as this library gives them by itself, both bit for bit; a person who is sent along a path at three speeds, whose feet slip by less than 0.2 mm; one whom its steps lead, for 300 m and around a circle; one that is loaded in the middle of a fade; and one that runs into a ball of impetus's
+- **in a world of kiran 2.0.1**, by its released bundles, on all three targets (`tests/kiran`, `tests/others`): one movement as kiran has shown it before, and four fades as this library gives them by itself, both bit for bit; a person who is sent along a path at three speeds, whose feet slip by less than 0.2 mm; one whom its steps lead, for 300 m and around a circle; one that is loaded in the middle of a fade; six changes of level, after which each plays what is in their own file; and one that runs into a ball of impetus's
 - a person who walks and runs in a cape of tawami 0.7.0, in no moment of which any place of the cloth is in the figure
-- all 57 examples of the README and the guides, word for word, in programs that look whether they do what the text says (`tests/guides`)
+- all 58 examples of the README and the guides, word for word, in programs that look whether they do what the text says (`tests/guides`)
 - **by hand**, as it needs more than a machine of CI has: `scripts/gates.sh screen` draws an arm, a horse and the cart on a graphics card
 - capsules measured for 400 heaps of vertices: each holds all of its own, and takes at most 3 % more room than what the vertices were laid on
 - an eighth fuzzer: 6,000 files, half of them spoiled, and capsules of any numbers; once 200,000
-- **hair**, in `tests/hair` with tawami 0.6.0, on all three targets with the same bytes: a ponytail of eight bones through two movements, in the figure at no moment by two counts, and 5.2e-7 m from it in another reader at most; 300 loose strands, the same from a program, CYML and TOML, combed a second time in Python within 6e-8 m, read by a game with soorat 2.4.1, whose roots are where the model has them within 2e-15 m; and, on x86_64, swinging through both movements without a strand in the figure by tawami's count
+- **hair**, in `tests/hair` with tawami 0.6.0, on all three targets with the same bytes: a ponytail of eight bones through two movements, in the figure at no moment by two counts, and 5.2e-7 m from it in another reader at most; 300 loose strands, the same from a program, CYML and TOML, combed a second time in Python within 6e-8 m, read by a game with soorat 2.4.3, whose roots are where the model has them within 2e-15 m; and, on x86_64, swinging through both movements without a strand in the figure by tawami's count
+- the names of 46 bones of two files, by way of soorat 2.4.3 and by a second reader; and eight threads that move figures of one rig, each to the same bits as alone, on all three targets
 - a tenth fuzzer: 90,000 calls in any order, of every public call that the other nine don't make; the gate fails when there is one that none of them makes
 - a ninth fuzzer: 400 models with random hair, combed while memory is refused at times, and 8,000 files of it that are torn
 - a seventh fuzzer: 60 windows with 9,600 changes and pulls while memory is refused at times, and 3,000 lists with bytes changed, cut and doubled; once forty times as many
 - **Of what the plan rests on**: four probes, on x86_64, aarch64 and Windows (wine), with the same findings and the same 11 files on all three; three second calculations in Python; Khronos's validator and soorat on the files with bones.
-- `bash scripts/gates.sh` runs all of it in about two minutes, most of which is qemu. In CI a missing target or tool is a failure, not a skipped part. CI passes: for 0.8.0 on GitHub, in four minutes, with a real aarch64. The release after it took 38 seconds
+- `bash scripts/gates.sh` runs all of it in about two minutes, most of which is qemu. On a machine that others work on too, `TOGETHER=3 CORES=4` before it takes ten. In CI a missing target or tool is a failure, not a skipped part. CI passes: for 0.8.0 on GitHub, in four minutes, with a real aarch64. The release after it took 38 seconds
 - **On a real aarch64**: until 2026-12-29 that target was qemu alone. Then the whole section `aarch64` ran on a Raspberry Pi with the toolchain for it: 1,117 checks, and all 150 numbers and 106 files as on x86_64, to the last bit. Since then CI has a machine of that kind
 
 ## Speed
 
-`cyrius bench tests` on one core of a Ryzen 7 5800H with a load of about 4 on 16 threads, 2026-12-29, for 64 bones: turned 18 µs, matrices in f64 17 µs, joints for soorat 10 µs, soorat's matrices 26 µs. With a load of 20 to 25, on 2026-12-31: a rig of 64 bones from a file 0.18 ms, its tick in a fade 138 µs, where the same rig made here takes 152; its capsules 0.12 ms in a tick, and 0.12 s, once, to measure them by 10,000 vertices. With a load of 20, where those take 2.1 to 2.2 times as long, the pose of a movement in which all 64 bones turn takes 95 µs when it is
+`cyrius bench tests` on one core of a Ryzen 7 5800H with a load of about 4 on 16 threads, 2026-12-29, for 64 bones: turned 18 µs, matrices in f64 17 µs, joints for soorat 10 µs, soorat's matrices 26 µs. With a load of 20 to 25, on 2026-12-31: a rig of 64 bones from a file 0.18 ms, the names of its bones 0.06 ms (with a load of 40), its tick in a fade 138 µs, where the same rig made here takes 152; its capsules 0.12 ms in a tick, and 0.12 s, once, to measure them by 10,000 vertices. With a load of 20, where those take 2.1 to 2.2 times as long, the pose of a movement in which all 64 bones turn takes 95 µs when it is
 even and 30 µs when it is soft; joints take 18 µs there since phase 2.1. A surface of 10,000 vertices, with a load of about 4: bound to a
 bone in 0.4 ms, a run over all of it 4.2 ms, a bend 2.4 ms. Its file takes katachi 0.46 s, as straight as it is, and bones add nothing that can be measured. With a load of 7 to 8, a figure of 10,000 vertices and 15 bones finds its weights in 0.24 s (0.37 to 0.49 s with a load of 15 to 20), a belt of 4,000 vertices takes those of the figure in 0.19 s, and `check` looks at one pose of both in 23 ms. A limb reaches for a place in 6 µs, and a horse gets its trot in 9 ms. In a game a figure of 64 bones takes 54 µs in a tick with one movement and 72 µs in a fade, with soorat's joints; a fade begins in 0.21 ms, two movements in step take 0.14 ms, and a hundred figures in fades 7.2 ms (load 16, `tests/go.bcyr`). In a window (load 30, `tests/list.bcyr`), on a surface of 10,000 vertices with 15 bones: one move of the mouse 7.7 ms with the bent surface, a key taken back 1.2 µs, a stroke over 200 vertices 2.2 ms, a bone taken out and put back 2.8 ms; a list of 1,000 keys is read in 16 ms. What was measured for later phases is in
 the [notes](../architecture/README.md).
@@ -97,10 +98,10 @@ Hair, on 2026-12-31: with a load of 5, 300 places on a head 0.064 ms in a tick, 
 ## Dependencies
 
 - stdlib — see `cyrius.cyml`
-- soorat 2.1.0, its core: joints and matrices ([ADR 0006](../adr/0006-soorats-bones-and-keys.md)). 0.6.0 needs no newer one, and is tried with 2.4.1 as well, which kiran 2.0.0 has
+- soorat 2.1.0, its core: joints and matrices ([ADR 0006](../adr/0006-soorats-bones-and-keys.md)). 0.6.0 needs no newer one, and is tried with 2.4.2 as well, which kiran 2.0.1 has, and with 2.4.3
 - For the second bundle only, behind the feature `rig`: katachi 0.1.2 with hisab 3.6.0, and sharira 2.2.0 in f64 for reaching and steps
 - `tests/hair` has a manifest of its own, with the versions above and tawami 0.6.0, and `tests/others` has tawami 0.7.0
-- `tests/kiran` and `tests/others` have manifests of their own, with kiran 2.0.0 and what it is released with: soorat 2.4.1, hisab 3.6.2, raasta 2.1.1, impetus 2.1.1, chitra 1.5.0, sankoch 2.10.2, and mabda 4.5.4 for the graphics card
+- `tests/kiran` and `tests/others` have manifests of their own, with kiran 2.0.1 and what it is released with: soorat 2.4.2 (`tests/others` has 2.4.3, which tells the names of bones), hisab 3.6.2, raasta 2.1.1, impetus 2.1.1, chitra 1.5.0, sankoch 2.10.2, and mabda 4.5.4 for the graphics card
 - The probes have a manifest of their own with all four, and katachi 0.1.0 in it
 
 ## Users
